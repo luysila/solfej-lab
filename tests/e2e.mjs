@@ -1209,7 +1209,7 @@ if (run('Z')) {
     return e.getClientRects().length && cs.visibility !== 'hidden' && cs.display !== 'contents';
   }).map((e) => {
     const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
-    const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(' ').slice(0, 80);
+    const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).filter(Boolean).join(' ').slice(0, 80);
     const val = e.matches('input, select, textarea') ? `=${e.type === 'checkbox' ? e.checked : e.value}` : '';
     return [e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''),
       [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v)).join(','),
