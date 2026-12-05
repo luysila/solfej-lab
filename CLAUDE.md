@@ -22,7 +22,7 @@ perdeyi ölçer, sesi tolerans içinde yeterince tutunca bir sonrakinin kilidini
 
 ## Testler
 - `npm test` → birim testleri (Node 18+, ek paket gerekmez). Her değişiklikten sonra çalıştır; hepsi geçmeli.
-- `npm run e2e` → (A–M geliştirici sitesinde, N iki siteyi karşılaştırır) gerçek Chromium + "sanal şarkıcı" (hedefi +9 sent tiz söyleyen osilatör) ile uçtan uca test.
+- `npm run e2e` → (A–M geliştirici sitesinde; A tam sınav ve K alıştırma kullanıcı sitesinde de, FAST ayarlar.json ile; N iki siteyi karşılaştırır) gerçek Chromium + "sanal şarkıcı" (hedefi +9 sent tiz söyleyen osilatör) ile uçtan uca test.
   Önce bir kez `npm install` ve `npx playwright install chromium`. Ekran görüntüleri `tests/.screenshots/`.
 - Birim testleri `js/pure.js` ve `js/config.js`'i doğrudan içe aktarır (ayrı bir çıkarma adımı yok).
   Ayrıca `index.html`'deki sürüm etiketinin ve import map'in (içe aktarma haritası) tutarlı olduğunu,

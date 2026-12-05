@@ -4,6 +4,8 @@
 //               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet
 //               · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
 //  • A–M geliştirici sitesinde (gelistirici/index.html) çalışır: ayar paneli, ad düzenleme ve konsol API'si orada.
+//    A (tam sınav) ve K (alıştırma) ayrıca kullanıcı sitesinde de çalışır; orada hızlandırma (FAST) ayarlar.json ile verilir,
+//    yalnız geliştiriciye özgü adımlar (ayarlar paneli, solfejLab) atlanır; ekran görüntüleri u-e2e-*.png.
 //  • Sayfa localhost'tan sunulur (güvenli bağlam → getUserMedia).
 //  • Mikrofon = "sanal şarkıcı": o anki hedef sesi (+9 sent tiz) söyleyen osilatör → MediaStream.
 //  • CDN'ler: senaryo 'offline' → hepsi engellenir (yedek yollar); 'stub' → Tone.js / VexFlow taklitleri.
@@ -120,6 +122,8 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);
+  // Hafıza anahtarı: geliştirici sitesinde 'solfejlab.dev.' öneki (testler iki sitede de aynı kodla okur)
+  await context.addInitScript(`window.__key = (k) => (window.SOLFEJ_APP_MODE === 'gelistirici' ? 'solfejlab.dev.' : 'solfejlab.') + k;`);
   await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear(); ${overrides ? `localStorage.setItem('${pre}config.v1', ${JSON.stringify(JSON.stringify(overrides))});` : ''} } } catch (e) {} })();`);
   const requests = [];
   await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io/, (route) => {
@@ -154,9 +158,12 @@ async function go(page, key) { await page.evaluate((k) => { location.hash = k; }
 async function waitFor(page, fn, arg, timeout = 30000) { await page.waitForFunction(fn, arg, { timeout, polling: 50 }); }
 
 // ═══ SENARYO A: CDN'ler kapalı → yedek ses (sentez) + YIN; tam sınav ═══
-if (run('A')) {
-  log('A) çevrimdışı CDN senaryosu');
-  const { context, page, consoleMsgs, requests } = await openPage('offline', FAST);
+async function scenarioA(site = 'dev') {
+  const dev = site === 'dev', pfx = dev ? '' : 'u-';   // kullanıcı sitesi: ekran görüntüleri u-… adıyla
+  log(`A) çevrimdışı CDN senaryosu · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi`);
+  // Kullanıcı sitesinde tarayıcıda yalnız kişisel ayarlar saklanır: hızlandırma (FAST) yayın ayarı olarak (ayarlar.json) verilir
+  const { context, page, consoleMsgs, requests } = await openPage('offline', dev ? FAST : null, dev ? {} : { site: 'user', published: FAST });
+  if (!dev) assert.equal(await page.evaluate(() => typeof window.solfejLab), 'undefined');
   await page.waitForFunction(() => window.__dbg.piano.state === 'failed', null, { timeout: 20000 });
   let s = await snap(page);
   log('başlangıç:', JSON.stringify(s));
@@ -164,7 +171,7 @@ if (run('A')) {
   assert.match(s.engine, /sentez/);
   assert.match(await page.textContent('#examInfo'), /15 soru · 5 tek ses, 5 iki ses, 5 üç ses/);
   assert.match(await page.textContent('#subLine'), /±20 sent içinde 0,25 saniye/);
-  await page.screenshot({ path: `${OUT}/e2e-1-idle.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${pfx}e2e-1-idle.png`, fullPage: true });
 
   // Şarkıcı senaryosu: soru 2 (index 1) oktav aşağı; soru 4 (index 3) sessiz → geç; soru 7 (index 6) ikinci seste
   // önce ilk sesi tutar (kilit testi); soru 9 (index 8) bir kez tekrar çalınır.
@@ -197,7 +204,7 @@ if (run('A')) {
     if (!midShot && s.state === 'LISTENING' && s.q === 10 && s.note === 1) {
       await page.waitForTimeout(260);
       midShot = true;
-      await page.screenshot({ path: `${OUT}/e2e-2-mid-question.png`, fullPage: true });
+      await page.screenshot({ path: `${OUT}/${pfx}e2e-2-mid-question.png`, fullPage: true });
       const tunerText = await page.evaluate(() => ({ cents: document.getElementById('centsVal').textContent, zone: document.getElementById('tuner').dataset.zone, sustain: document.getElementById('sustainText').textContent, pts: 0 }));
       log('soru 11 ikinci ses sırasında ibre:', JSON.stringify(tunerText));
     }
@@ -220,7 +227,7 @@ if (run('A')) {
       score: diag.score, tendency: diag.overall.tendency, bias: diag.overall.biasCents, hardest: diag.hardest,
       byType: Object.fromEntries(Object.entries(diag.byType).map(([k, t]) => [k, { acc: t.accuracy, time: Math.round(t.meanTimeMs), bias: +t.biasCents.toFixed(1), diff: +t.difficulty.toFixed(2), rep: t.replaysPerQuestion }])),
       messages: diag.messages,
-      history: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1') || '[]'),
+      history: JSON.parse(localStorage.getItem(window.__key('history.v1')) || '[]'),
       summaryVisible: !document.getElementById('summaryPanel').hidden,
       rows: document.querySelectorAll('#sumRows tr:not(.sub-row)').length, subRows: document.querySelectorAll('#sumRows tr.sub-row').length,
       inversions: sess.questions.filter((q) => q.kind === 'triple').map((q) => q.inversion),
@@ -252,10 +259,11 @@ if (run('A')) {
   assert.equal(R.historyItems, 1);
   assert.equal(R.chartBars, 1);
   log('teşhis ekranı:', R.sumScore, '|', R.sumTendency, '|', R.sumHardest, '| şerit:', R.segs);
-  await page.screenshot({ path: `${OUT}/e2e-3-summary.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${pfx}e2e-3-summary.png`, fullPage: true });
   const sum = await page.$('#summaryPanel');
-  await sum.screenshot({ path: `${OUT}/e2e-3b-summary-panel.png` });
+  await sum.screenshot({ path: `${OUT}/${pfx}e2e-3b-summary-panel.png` });
 
+  if (dev) {   // ── ayarlar paneli (Standart sınav, JSON) ve konsol API'si yalnız geliştirici sitesinde ──
   // Aynı tohum (seed) → aynı sorular (öğretmen aynı seti paylaşabilir)
   const same = await page.evaluate(() => JSON.stringify(window.solfejLab.generateSession(4242).map((q) => q.title)));
   assert.equal(same, JSON.stringify(R.titles));
@@ -279,7 +287,7 @@ if (run('A')) {
   assert.ok(afterApply.chip);
   assert.match(afterApply.sub, /±15 sent içinde 0,40 saniye/);
   assert.match(afterApply.ticks, /−15/);
-  await page.screenshot({ path: `${OUT}/e2e-4-settings.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${pfx}e2e-4-settings.png`, fullPage: true });
   // Geçersiz: tolerans > uyarı bandı → reddedilmeli
   await page.fill('#set-TOLERANCE_CENTS', '60');
   await page.click('#applySettings');
@@ -315,6 +323,7 @@ if (run('A')) {
   await page.evaluate(() => window.solfejLab.setConfig({ UI: { VEXFLOW_PANEL: true } }));
   await page.waitForFunction(() => /yüklenemedi/.test(document.getElementById('staffMsg').textContent), null, { timeout: 20000 });
   log('porte (CDN kapalı):', await page.textContent('#staffMsg'));
+  }
 
   // ── Yeniden yükleme: geçmiş korunur ──
   await page.reload();
@@ -323,7 +332,7 @@ if (run('A')) {
   log('yeniden yükleme sonrası geçmiş:', JSON.stringify(hist));
   assert.equal(hist.items, 1);
   assert.equal(hist.bars, 1);
-  assert.ok(hist.staffOn, '"Portede göster" tercihi korunmalı');
+  if (dev) assert.ok(hist.staffOn, '"Portede göster" tercihi korunmalı');
 
   // ── Serbest çalışma: E♭ majör, oktav aşağıdan söyleme ──
   await go(page, 'serbest');
@@ -343,7 +352,7 @@ if (run('A')) {
   log('serbest çalışma:', pr.state, '|', pr.names, '|', pr.noteStates, '|', pr.status);
   assert.equal(pr.names, 'E♭ G B♭');
   assert.equal(pr.noteStates, 'done,done,done');
-  await page.screenshot({ path: `${OUT}/e2e-5-practice.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${pfx}e2e-5-practice.png`, fullPage: true });
 
   const cdn = [...new Set(requests.map((u) => new URL(u).host + new URL(u).pathname.split('/').slice(0, 3).join('/')))];
   log('CDN istekleri (engellendi):', cdn.join(' · '));
@@ -353,6 +362,7 @@ if (run('A')) {
   assert.equal(unexpected.length, 0);
   await context.close();
 }
+if (run('A')) { await scenarioA('dev'); await scenarioA('user'); }   // aynı senaryo kullanıcı sitesinde de
 
 // ═══ SENARYO B: Tone.js ve VexFlow taklitleri → piyano yolu + porte çizim kodu ═══
 if (run('B')) {
@@ -864,9 +874,10 @@ if (run('J')) {
 }
 
 // ═══ SENARYO K: serbest çalışma alıştırma dizileri — 7 iki ses (her sorudan sonra cevap), durdurana kadar yalnız çevrimler ═══
-if (run('K')) {
-  log('K) alıştırma dizileri');
-  const { context, page, consoleMsgs } = await openPage('offline', FAST, { hash: 'serbest' });
+async function scenarioK(site = 'dev') {
+  const dev = site === 'dev', pfx = dev ? '' : 'u-';   // kullanıcı sitesi: ekran görüntüleri u-… adıyla
+  log(`K) alıştırma dizileri · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi`);
+  const { context, page, consoleMsgs } = await openPage('offline', dev ? FAST : null, dev ? { hash: 'serbest' } : { hash: 'serbest', site: 'user', published: FAST });
   await page.click('#practiceTabs [data-ptab="drill"]');
   assert.equal(await page.isVisible('#drillSetup'), true);
   assert.equal(await page.isHidden('#singleFields'), true);
@@ -890,7 +901,7 @@ if (run('K')) {
   assert.match(st1, /^Bu soru: .+ ✓/);
   await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 60000);
   const r1 = await page.evaluate(() => ({ visible: !document.getElementById('drillResult').hidden, items: [...document.querySelectorAll('#drillList li')].map((li) => li.textContent), meta: document.getElementById('drillMeta').textContent, summaryHidden: document.getElementById('summaryPanel').hidden,
-    hist: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1') || '[]').map((h) => ({ mode: h.mode, answered: h.answered, complete: h.complete })) }));
+    hist: JSON.parse(localStorage.getItem(window.__key('history.v1')) || '[]').map((h) => ({ mode: h.mode, answered: h.answered, complete: h.complete })) }));
   log('sonuç:', r1.meta, '|', r1.items[0]);
   assert.equal(r1.visible, true);
   assert.equal(r1.items.length, 7);
@@ -898,7 +909,7 @@ if (run('K')) {
   assert.match(r1.meta, /^7 soru · tam \d/);
   assert.equal(r1.summaryHidden, true, 'alıştırmada sınav teşhis ekranı açılmaz');
   assert.deepEqual(r1.hist, [{ mode: 'drill', answered: 7, complete: true }]);
-  await page.screenshot({ path: `${OUT}/e2e-18-drill-result.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/${pfx}e2e-18-drill-result.png`, fullPage: true });
   // Ben durdurana kadar, yalnız çevrim akorları (major/minor), cevap gösterme
   await page.click('#drillSetup .cx-chip[data-value="double"]');
   await page.click('#drillSetup .cx-chip[data-value="triple"]');
@@ -916,7 +927,7 @@ if (run('K')) {
   assert.equal(mid.progressHidden, true);
   await page.click('#drillStopBtn');
   await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 10000);
-  const r2 = await page.evaluate(() => ({ items: [...document.querySelectorAll('#drillList li')].map((li) => li.textContent), hist: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1')).map((h) => ({ mode: h.mode, complete: h.complete, total: h.total, answered: h.answered })) }));
+  const r2 = await page.evaluate(() => ({ items: [...document.querySelectorAll('#drillList li')].map((li) => li.textContent), hist: JSON.parse(localStorage.getItem(window.__key('history.v1'))).map((h) => ({ mode: h.mode, complete: h.complete, total: h.total, answered: h.answered })) }));
   log('durduruldu:', r2.items.length, 'soru ·', r2.items[0]);
   assert.ok(r2.items.length >= 9 && r2.items.every((t) => /çevrim/.test(t)));
   assert.deepEqual(r2.hist[1], { mode: 'drill', complete: true, total: r2.items.length, answered: r2.items.length });
@@ -937,6 +948,7 @@ if (run('K')) {
   assert.equal(consoleMsgs.filter((m) => /PAGEERROR/.test(m)).length, 0);
   await context.close();
 }
+if (run('K')) { await scenarioK('dev'); await scenarioK('user'); }   // aynı senaryo kullanıcı sitesinde de
 
 // ═══ SENARYO L: klavye kısayolları ═══
 if (run('L')) {
