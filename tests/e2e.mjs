@@ -1332,6 +1332,31 @@ if (run('Y')) {
       await context.close();
     }
   }
+  // Aşama 5: zorlanılan konular — satır, "Bunları çalış", kayıt
+  {
+    const { context, page } = await openPage('offline', FAST, { theme: 'yeni', hash: 'ana-sayfa', width: 1280, height: 900 });
+    assert.equal(await page.evaluate(() => document.getElementById('weakLine').hidden), true, 'kayıt yokken satır gizli');
+    await page.evaluate(() => localStorage.setItem('solfejlab.dev.zayif.v1', JSON.stringify({ v: 1, items: { 'aralik:d5': { streak: 0, misses: 2, at: 1 }, 'akor:diminished:1': { streak: 1, misses: 1, at: 2 } } })));
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg && window.solfejLab);
+    const line = await page.evaluate(() => ({ hidden: document.getElementById('weakLine').hidden, text: document.getElementById('weakLine').textContent }));
+    log('zorlandıkların:', JSON.stringify(line));
+    assert.equal(line.hidden, false);
+    assert.equal(line.text, "Üzerinde çalıştıkların: Eksilmiş 5'li (triton) · Eksilmiş akor · 1. çevrim (6)Bunları çalış");
+    await page.screenshot({ path: `${OUT}/y-6-zorlandiklarin.png` });
+    await page.click('#weakBtn');
+    await waitFor(page, () => window.__dbg.state === 'LISTENING' && window.__dbg.session?.drill, null, 15000);
+    const q = await page.evaluate(() => window.__dbg.session.questions.map((x) => x.type.id + ':' + x.inversion));
+    log('"Bunları çalış" soruları:', q.join(' '));
+    assert.equal(q.length, 10);
+    assert.ok(q.every((x) => x === 'd5:0' || x === 'diminished:1'), 'yalnız zorlanılan öğeler');
+    await page.click('#drillStopBtn');
+    await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 10000);
+    const st = await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.dev.zayif.v1')));
+    assert.ok(st && st.v === 1 && st.items, 'kayıt güncellendi');
+    assert.equal(await page.evaluate(() => localStorage.getItem('solfejlab.zayif.v1')), null, 'geliştirici kendi önekini kullanır');
+    await context.close();
+  }
   // Kullanıcı sitesi: tema yalnız ayarlar.json'dan; teknik çipler gizli; tema anahtarı yok
   {
     const { context, page } = await openPage('offline', { UI: { THEME: 'yeni' } }, { site: 'user', hash: 'sinav', published: { UI: { THEME: 'yeni' } } });

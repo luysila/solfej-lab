@@ -154,3 +154,16 @@ html[data-theme="yeni"] .drawer-nav > #menuList { position: static; width: auto;
 html[data-theme="yeni"] .drawer-nav > #menuList a { min-height: 44px; display: flex; align-items: center; }
 html[data-theme="yeni"] .drawer-slot > .panel { margin: 0; }
 html[data-theme="yeni"] .audio-slot:not(:empty) { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
+
+/* ── Aşama 5: zorlanılan konular ── */
+html[data-theme="yeni"] .home-top { display: grid; gap: 10px; }
+html[data-theme="yeni"] .home-top .home-hint { margin: 0; }
+html[data-theme="yeni"] .weak-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--panel); }
+html[data-theme="yeni"] .weak-line[hidden] { display: none; }
+html[data-theme="yeni"] .weak-text { flex: 1 1 220px; font-size: 14px; }
+@media (min-width: 1100px) {
+  html[data-theme="yeni"] #sec-practice:not([hidden]) { grid-template-rows: auto auto 1fr; }
+  html[data-theme="yeni"] #homeTop { grid-column: 1; grid-row: 2; }
+  html[data-theme="yeni"] #sec-practice > .ws-slot { grid-row: 3; }
+  html[data-theme="yeni"] #practicePanel { grid-row: 1 / span 3; }
+}

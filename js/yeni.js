@@ -2,16 +2,17 @@
 // Yeni tema (CONFIG.UI.THEME = 'yeni') davranışları; klasik temada bu dosyanın hiçbir işlevi bir şey yapmaz.
 //  • Ana ekran: doğrudan tek ses çalışması (Serbest çalışma bölümü "ana ekran" kipinde; büyük "▶ Çal")
 //  • "Önceki testlerim": sağ altta küçük düğme, açılıp kapanan panel; "En iyin" satırı
+//  • Zorlanılan konular: kayıt (solfejlab.zayif.v1), "Üzerinde çalıştıkların" satırı, "Bunları çalış"
 //  • Yerleşim: geniş ekranda (≥ 1100 px) solda çalışma alanı, sağda seçenekler; telefon ve tablette tek sütun,
 //    seçenekler ve bölümler "⋮" ile soldan açılan yan panelde. Öğeler kopyalanmaz, yerinden taşınır (placeYeniLayout);
 //    klasik temada her şey özgün yerine döner.
 // Görünüm farkları css/tema-yeni.css'te; burada yalnız davranış.
 
 import { CONFIG } from './config.js';
-import { bestExam, historyLine, isYeniTema, normalizeDrill } from './pure.js';
+import { bestExam, historyLine, isYeniTema, normalizeDrill, normalizeWeak, updateWeak, weakItems } from './pure.js';
 import { drillActive, el, examActive, mode, setText, starting } from './ui.js';
 import { onStartDrill } from './app.js';
-import { T } from './settings.js';
+import { T, storageGet, storageSet } from './settings.js';
 import { loadHistory } from './summary.js';
 
 const $ = (id) => document.getElementById(id);
@@ -29,6 +30,31 @@ export function homeDrillDef() {
   return normalizeDrill({ kinds: ['single'], count: 0, reveal: 'end', playback: CONFIG.AUDIO.PRACTICE_PLAYBACK }, CONFIG);
 }
 export function onHomePlay() { onStartDrill(homeDrillDef()); }
+
+// ── Zorlanılan konular ──
+export const WEAK_KEY = 'solfejlab.zayif.v1';      // geliştirici sitesinde solfejlab.dev.zayif.v1 (storageKey)
+export function loadWeak() { return normalizeWeak(storageGet(WEAK_KEY, null)); }
+/** Oturum bitince (sınav ya da alıştırma): cevaplanan sorularla kayıt güncellenir */
+export function recordWeak(sess) {
+  if (!isYeniTema() || !sess) return;
+  storageSet(WEAK_KEY, updateWeak(loadWeak(), sess.results, CONFIG));
+  renderWeakLine();
+}
+/** "Üzerinde çalıştıkların: Eksilmiş akor · Triton" + "Bunları çalış" (liste boşsa gizli) */
+export function renderWeakLine() {
+  if (!isYeniTema()) return;
+  const items = weakItems(loadWeak());
+  $('weakLine').hidden = !items.length;
+  setText($('weakList'), items.slice(0, 4).map((i) => i.label).join(' · ') + (items.length > 4 ? ` · +${items.length - 4}` : ''));
+}
+/** "Bunları çalış": yalnız zorlanılan öğelerden alıştırma (cevap her sorudan sonra) */
+export function onWeakPractice() {
+  const items = weakItems(loadWeak());
+  if (!items.length) return;
+  const kinds = [...new Set(items.map((i) => i.kind))];
+  const def = normalizeDrill({ kinds, count: CONFIG.WEAK.FOCUS_COUNT, reveal: 'end', playback: CONFIG.AUDIO.PRACTICE_PLAYBACK }, CONFIG);
+  onStartDrill({ ...def, weakKeys: items.map((i) => i.key) });
+}
 
 // ── "Önceki testlerim" paneli ──
 export function historyPopOpen() { return !$('historyPop').hidden; }
@@ -119,12 +145,15 @@ export function toggleDrawer() { if (drawerOpen()) closeDrawer(); else openDrawe
 
 /** renderAll her durum değişiminde çağırır: ana ekrandaki "▶ Çal" düğmesi */
 export function renderYeni() {
-  const b = $('homePlayBtn');
-  if (b) b.disabled = starting || drillActive() || examActive();
+  const busy = starting || drillActive() || examActive();
+  $('homePlayBtn').disabled = busy;
+  $('weakBtn').disabled = busy;
 }
 
 export function bindYeni() {
   $('homePlayBtn').addEventListener('click', onHomePlay);
+  $('weakBtn').addEventListener('click', onWeakPractice);
+  renderWeakLine();
   // Yan panel: "⋮" açar; karartılmış arka plan, kapat düğmesi, Esc ve bölüm seçimi kapatır
   $('optsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleDrawer(); });
   $('drawerClose').addEventListener('click', () => { closeDrawer(); $('optsBtn').focus(); });

@@ -923,3 +923,58 @@ test('nextFromBag: torba yenilenince ilk nota son notayla aynı olmaz', () => {
     for (let i = 0; i < 60; i++) { const pc = M.nextFromBag(st, rng); assert.notEqual(pc, prev); prev = pc; }
   }
 });
+
+test('Zorlanılan konular: ekleme, 3 başarıdan sonra çıkarma, ölçütler', () => {
+  const cfg = M.DEFAULT_CONFIG;
+  const note = (t = 1500, bias = 3) => ({ verified: true, timeMs: t, near: { n: 10, sum: bias * 10 } });
+  const r = (kind, typeId, midi, status, extra = {}) => ({ kind, typeId, inversion: extra.inv || 0, notes: [{ midi }], status, noteResults: extra.notes || [note()] });
+  // Zorlanma: geçilen, kısmi, yavaş, büyük sapma
+  let st = M.updateWeak(null, [
+    r('single', 'single', 66, 'skipped'),                                   // Fa♯ geçildi
+    r('double', 'd5', 60, 'partial'),                                       // triton kısmi
+    r('triple', 'diminished', 60, 'done', { inv: 1, notes: [note(9000)] }), // eksilmiş 1. çevrim yavaş
+    r('single', 'single', 62, 'done', { notes: [note(1500, 30)] }),        // Re büyük sapma
+    r('single', 'single', 64, 'done'),                                      // Mi sorunsuz → eklenmez
+    r('single', 'single', 65, 'pending'),                                   // cevaplanmadı → yok sayılır
+  ], cfg, 1000);
+  assert.deepEqual(Object.keys(st.items).sort(), ['akor:diminished:1', 'aralik:d5', 'ses:2', 'ses:6']);
+  assert.deepEqual(M.weakItems(st).map((i) => i.label).sort(), ["Eksilmiş akor · 1. çevrim (6)", 'Fa♯ sesi', 'Re sesi', M.TYPE_BY_ID.d5.label].sort());
+  // Fa♯: iki kez başarı → kalır; üçüncü başarı → çıkar; arada zorlanma seriyi sıfırlar
+  const ok = r('single', 'single', 54, 'done');                             // Fa♯3 (aynı nota adı, başka oktav)
+  st = M.updateWeak(st, [ok, ok], cfg, 2000);
+  assert.equal(st.items['ses:6'].streak, 2);
+  st = M.updateWeak(st, [r('single', 'single', 66, 'timeout')], cfg, 3000);
+  assert.equal(st.items['ses:6'].streak, 0);
+  assert.equal(st.items['ses:6'].misses, 2);
+  st = M.updateWeak(st, [ok, ok, ok], cfg, 4000);
+  assert.equal(st.items['ses:6'], undefined, '3 başarı → listeden çıkar');
+  // Bozuk kayıt ayıklanır
+  assert.deepEqual(M.normalizeWeak({ items: { 'kötü': {}, 'ses:3': { streak: 1, misses: 2, at: 5 } } }).items, { 'ses:3': { streak: 1, misses: 2, at: 5 } });
+});
+
+test('Zorlanılan konular: ağırlıklı seçim ve alıştırmaya katma (sınav etkilenmez)', () => {
+  const items = [{ key: 'a', misses: 9 }, { key: 'b', misses: 1 }];
+  const rng = M.mulberry32(7);
+  let a = 0;
+  for (let i = 0; i < 2000; i++) if (M.pickWeighted(items, rng).key === 'a') a++;
+  assert.ok(a > 1650 && a < 1950, `ağırlık 9:1 → ~%90 (${a})`);
+  assert.equal(M.pickWeighted(items, rng, 'a').key, 'b', 'hemen önceki öğe tekrar seçilmez');
+  const yeni = M.deepMerge(M.DEFAULT_CONFIG, { UI: { THEME: 'yeni' } });
+  const store = { v: 1, items: { 'aralik:d5': { streak: 0, misses: 3, at: 1 }, 'akor:diminished:1': { streak: 0, misses: 1, at: 1 } } };
+  const dr = M.normalizeDrill({ kinds: ['double'], intervals: ['M3', 'P5'], count: 0 }, yeni);
+  let weak = 0, total = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const qs = M.generateDrillChunk(dr, 10, yeni, M.mulberry32(seed), { bag: {}, weak: store });
+    total += qs.length;
+    weak += qs.filter((q) => q.type.id === 'd5').length;
+    assert.ok(qs.every((q) => q.kind === 'double'), 'yalnız seçili soru tipleri (akor eklenmez)');
+  }
+  assert.ok(weak / total > 0.3 && weak / total < 0.5, `triton ~%40 (${(weak / total).toFixed(2)})`);
+  // Klasik temada karışım yok; "Bunları çalış" yalnız zorlanılan öğelerden
+  const plain = M.generateDrillChunk(dr, 10, M.DEFAULT_CONFIG, M.mulberry32(3), { weak: store });
+  assert.ok(plain.every((q) => q.type.id !== 'd5'));
+  const focus = M.generateDrillChunk({ ...M.normalizeDrill({ kinds: ['double', 'triple'], count: 10 }, yeni), weakKeys: ['aralik:d5', 'akor:diminished:1'] }, 10, yeni, M.mulberry32(5));
+  assert.equal(focus.length, 10);
+  assert.ok(focus.every((q) => (q.type.id === 'd5') || (q.type.id === 'diminished' && q.inversion === 1)));
+  for (let i = 1; i < focus.length; i++) assert.notEqual(focus[i].weakKey, focus[i - 1].weakKey, 'art arda aynı öğe yok');
+});

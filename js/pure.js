@@ -586,7 +586,130 @@ export function drillToConfig(dr, base = CONFIG, counts = drillCounts(dr, dr.cou
 }
 /** Bir soru parçası üretir (count sorulu dizide tamamı, "durdurana kadar"da sıradaki parça) */
 export function generateDrillChunk(dr, n, base = CONFIG, rng = Math.random, opts = {}) {
-  return generateSession(drillToConfig(dr, base, drillCounts(dr, n, rng)), rng, opts);
+  if (dr.weakKeys?.length) return generateWeakChunk(dr.weakKeys, n, drillToConfig(dr, base), rng);   // "Bunları çalış"
+  const qs = generateSession(drillToConfig(dr, base, drillCounts(dr, n, rng)), rng, opts);
+  return opts.weak && isYeniTema(base) ? mixWeak(qs, opts.weak, dr.kinds, base, rng) : qs;   // yeni tema: zorlanılanlar daha sık
+}
+
+// ───────────────────────────────────────────────────────────────────────
+// ZORLANILAN KONULAR (yeni tema) — öğe anahtarları: 'ses:6' (Fa♯) · 'aralik:d5' · 'akor:diminished:1'
+//  Kayıt: { v: 1, items: { [anahtar]: { streak, misses, at } } }  (solfejlab.zayif.v1)
+// ───────────────────────────────────────────────────────────────────────
+export const PC_SOLFEGE = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+/** Sonuç ya da sorudan öğe anahtarı */
+export function weakKey(r) {
+  const typeId = r.typeId ?? r.type?.id, midi = r.notes?.[0]?.midi;
+  if (r.kind === 'single') return `ses:${((midi % 12) + 12) % 12}`;
+  if (r.kind === 'double') return `aralik:${typeId}`;
+  return `akor:${typeId}:${r.inversion || 0}`;
+}
+/** Öğrenciye görünen ad: "Fa♯ sesi" · "Eksilmiş 5'li (triton)" · "Eksilmiş akor · 1. çevrim (6)" */
+export function weakLabel(key) {
+  const [k, id, inv] = key.split(':');
+  if (k === 'ses') return `${PC_SOLFEGE[+id] ?? '?'} sesi`;
+  const t = TYPE_BY_ID[id];
+  if (k === 'aralik') return t?.label ?? id;
+  return `${(t?.label ?? id).replace(/ *[(][^)]*[)]$/, '')} akor${+inv ? ` · ${INVERSION_LABEL(+inv)}` : ''}`;   // "Eksilmiş (°)" → "Eksilmiş akor"
+}
+/** Bir soruda zorlanıldı mı? (tam doğrulanmadı · yavaş · büyük sapma) */
+export function struggled(r, cfg = CONFIG) {
+  if (r.status !== 'done') return true;
+  const notes = r.noteResults || [];
+  const meanTime = notes.length ? notes.reduce((s, n) => s + (n.timeMs || 0), 0) / notes.length : 0;
+  const near = notes.reduce((a, n) => ({ n: a.n + (n.near?.n || 0), sum: a.sum + (n.near?.sum || 0) }), { n: 0, sum: 0 });
+  const bias = near.n ? Math.abs(near.sum / near.n) : 0;
+  return meanTime > cfg.WEAK.SLOW_MS || bias > cfg.WEAK.BIAS_CENTS;
+}
+/** Dışarıdan gelen kaydı ayıklar */
+export function normalizeWeak(raw) {
+  const items = {};
+  if (isPlainObject(raw?.items)) {
+    for (const [k, v] of Object.entries(raw.items)) {
+      if (!/^(ses:\d{1,2}|aralik:[\w-]+|akor:[\w-]+:[012])$/.test(k) || !isPlainObject(v)) continue;
+      items[k] = { streak: Math.max(0, Math.floor(+v.streak || 0)), misses: Math.max(1, Math.floor(+v.misses || 1)), at: +v.at || 0 };
+    }
+  }
+  return { v: 1, items };
+}
+/**
+ * Bir oturumun cevaplanan sorularıyla kaydı günceller: zorlanılan öğe eklenir (seri sıfırlanır),
+ * listede olup başarıyla yapılan öğenin serisi artar; CLEAR_STREAK'e ulaşınca çıkar.
+ */
+export function updateWeak(store, results, cfg = CONFIG, now = Date.now()) {
+  const out = normalizeWeak(store);
+  for (const r of results || []) {
+    if (r.status === 'pending' || r.status === 'unanswered') continue;
+    const key = weakKey(r), it = out.items[key];
+    if (struggled(r, cfg)) out.items[key] = { streak: 0, misses: (it?.misses || 0) + 1, at: now };
+    else if (it) {
+      it.streak++;
+      if (it.streak >= cfg.WEAK.CLEAR_STREAK) delete out.items[key];
+    }
+  }
+  const keys = Object.keys(out.items).sort((a, b) => out.items[b].at - out.items[a].at);
+  for (const k of keys.slice(cfg.WEAK.MAX_ITEMS)) delete out.items[k];
+  return out;
+}
+/** Listedeki öğeler (en çok zorlanılan önce); kinds verilirse yalnız o soru tiplerinden */
+export function weakItems(store, kinds = null) {
+  const kindOf = (k) => (k.startsWith('ses:') ? 'single' : k.startsWith('aralik:') ? 'double' : 'triple');
+  return Object.entries(normalizeWeak(store).items)
+    .filter(([k]) => !kinds || kinds.includes(kindOf(k)))
+    .sort((a, b) => b[1].misses - a[1].misses || b[1].at - a[1].at)
+    .map(([k, v]) => ({ key: k, kind: kindOf(k), misses: v.misses, streak: v.streak, label: weakLabel(k) }));
+}
+/** Ağırlıklı seçim: çok zorlanılan daha sık (ağırlık = misses); avoid: hemen önceki anahtar */
+export function pickWeighted(items, rng = Math.random, avoid = null) {
+  const pool = items.length > 1 && avoid ? items.filter((i) => i.key !== avoid) : items;
+  const total = pool.reduce((s, i) => s + i.misses, 0);
+  let x = rng() * total;
+  for (const i of pool) { x -= i.misses; if (x < 0) return i; }
+  return pool[pool.length - 1] ?? null;
+}
+/** Anahtardan soru: tek ses (nota adı), aralık türü ya da akor + çevrim; sığmazsa null */
+export function questionFromKey(key, cfg = CONFIG, rng = Math.random) {
+  const [k, id, inv] = key.split(':');
+  const kind = k === 'ses' ? 'single' : k === 'aralik' ? 'double' : 'triple';
+  const type = kind === 'single' ? TYPE_BY_ID.single : TYPE_BY_ID[id];
+  if (!type) return null;
+  const inversion = kind === 'triple' ? +inv || 0 : 0;
+  const v = kind === 'single' ? pickSingleVoicing(+id, cfg, rng) : pickVoicing(type, cfg, rng, null, inversion);
+  if (!v) return null;
+  const notes = orderForSinging(v.notes, cfg.SING_ORDER);
+  return { index: 0, kind, type, inversion, notes, key: v.key, title: questionTitle(type, notes, inversion), weak: true };
+}
+/** Alıştırma ve serbest çalışma: soruların bir kısmı (WEAK.SHARE olasılıkla) zorlanılan öğelerden; ardışık aynı nota adı olmaz */
+export function mixWeak(questions, store, kinds, cfg = CONFIG, rng = Math.random) {
+  const items = weakItems(store, kinds);
+  if (!items.length || !(cfg.WEAK.SHARE > 0)) return questions;
+  let prev = null;
+  return questions.map((q, i) => {
+    let out = q;
+    if (rng() < cfg.WEAK.SHARE) {
+      const w = pickWeighted(items, rng, prev?.weakKey);
+      const nq = w && questionFromKey(w.key, cfg, rng);
+      const sameNote = nq && prev && nq.kind === 'single' && prev.kind === 'single' && nq.notes[0].midi % 12 === prev.notes[0].midi % 12;
+      const nextSame = nq && questions[i + 1]?.kind === 'single' && nq.kind === 'single' && questions[i + 1].notes[0].midi % 12 === nq.notes[0].midi % 12;
+      if (nq && !sameNote && !nextSame) out = { ...nq, index: q.index, weakKey: w.key };
+    }
+    prev = out;
+    return out;
+  });
+}
+/** "Bunları çalış": bütün sorular zorlanılan öğelerden (ağırlıklı, art arda aynı öğe olmadan) */
+export function generateWeakChunk(keys, n, cfg = CONFIG, rng = Math.random) {
+  const items = keys.map((key) => ({ key, misses: 1 }));
+  const out = [];
+  let prev = null;
+  for (let i = 0; out.length < n && i < n * 4; i++) {
+    const w = pickWeighted(items, rng, prev);
+    const q = w && questionFromKey(w.key, cfg, rng);
+    if (!q) continue;
+    out.push({ ...q, index: out.length, weakKey: w.key });
+    prev = w.key;
+  }
+  if (!out.length) throw Object.assign(new Error('Çalışılacak öğe kalmadı'), { code: 'WEAK' });
+  return out;
 }
 
 // ───────────────────────────────────────────────────────────────────────
@@ -1405,6 +1528,12 @@ export function validateConfig(cfg) {
   if (!INVERSIONS.some((v) => cfg.CHORD_RULES?.INVERSIONS?.[v.key] > 0)) errs.push('CHORD_RULES.INVERSIONS: en az bir akor durumunun ağırlığı 0\'dan büyük olmalı');
   oneOf(cfg.SING_ORDER, ['bass', 'root'], 'SING_ORDER');
   num(cfg.PRACTICE?.DRILL_CHUNK, 3, 50, 'PRACTICE.DRILL_CHUNK');
+  num(cfg.WEAK?.SLOW_MS, 500, 60000, 'WEAK.SLOW_MS');
+  num(cfg.WEAK?.BIAS_CENTS, 1, 100, 'WEAK.BIAS_CENTS');
+  num(cfg.WEAK?.CLEAR_STREAK, 1, 10, 'WEAK.CLEAR_STREAK');
+  num(cfg.WEAK?.SHARE, 0, 1, 'WEAK.SHARE');
+  num(cfg.WEAK?.MAX_ITEMS, 1, 50, 'WEAK.MAX_ITEMS');
+  num(cfg.WEAK?.FOCUS_COUNT, 1, 50, 'WEAK.FOCUS_COUNT');
   for (const id of SHORTCUT_ACTIONS) {
     const k = cfg.SHORTCUTS?.[id];
     if (typeof k !== 'string' || k.length > 20) errs.push(`SHORTCUTS.${id}: tuş adı (en fazla 20 karakter) olmalı; boş = kısayol yok`);

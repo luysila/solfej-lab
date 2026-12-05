@@ -6,28 +6,28 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi</title>
 
-<link rel="stylesheet" href="./css/style.css?v=202612052212">
+<link rel="stylesheet" href="./css/style.css?v=202612052222">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="./css/tema-yeni.css?v=202612052212">
+<link rel="stylesheet" href="./css/tema-yeni.css?v=202612052222">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "./js/app.js": "./js/app.js?v=202612052212",
-    "./js/audio.js": "./js/audio.js?v=202612052212",
-    "./js/config.js": "./js/config.js?v=202612052212",
-    "./js/custom.js": "./js/custom.js?v=202612052212",
-    "./js/drill.js": "./js/drill.js?v=202612052212",
-    "./js/keys.js": "./js/keys.js?v=202612052212",
-    "./js/mic.js": "./js/mic.js?v=202612052212",
-    "./js/nav.js": "./js/nav.js?v=202612052212",
-    "./js/pure.js": "./js/pure.js?v=202612052212",
-    "./js/settings.js": "./js/settings.js?v=202612052212",
-    "./js/staff.js": "./js/staff.js?v=202612052212",
-    "./js/summary.js": "./js/summary.js?v=202612052212",
-    "./js/ui.js": "./js/ui.js?v=202612052212",
-    "./js/yeni.js": "./js/yeni.js?v=202612052212"
+    "./js/app.js": "./js/app.js?v=202612052222",
+    "./js/audio.js": "./js/audio.js?v=202612052222",
+    "./js/config.js": "./js/config.js?v=202612052222",
+    "./js/custom.js": "./js/custom.js?v=202612052222",
+    "./js/drill.js": "./js/drill.js?v=202612052222",
+    "./js/keys.js": "./js/keys.js?v=202612052222",
+    "./js/mic.js": "./js/mic.js?v=202612052222",
+    "./js/nav.js": "./js/nav.js?v=202612052222",
+    "./js/pure.js": "./js/pure.js?v=202612052222",
+    "./js/settings.js": "./js/settings.js?v=202612052222",
+    "./js/staff.js": "./js/staff.js?v=202612052222",
+    "./js/summary.js": "./js/summary.js?v=202612052222",
+    "./js/ui.js": "./js/ui.js?v=202612052222",
+    "./js/yeni.js": "./js/yeni.js?v=202612052222"
   }
 }
 </script>
@@ -296,8 +296,6 @@
         <div class="actions"><a class="btn small" href="#sinav" data-text="btnBackToExam">Sınava dön</a></div>
       </div>
     <div id="practiceControls">
-      <!-- Yeni tema, ana ekran (tek ses): tek kısa talimat -->
-      <p class="home-hint only-yeni" data-text="homeHint">Dinle, sonra “na” hecesiyle söyle.</p>
       <!-- Alt sekmeler: Tek soru (kendin seçersin) · Alıştırma (rastgele soru dizisi) -->
       <div class="tabs" id="practiceTabs" role="tablist" aria-label="Serbest çalışma türü">
         <button class="tab" type="button" role="tab" data-ptab="single" aria-selected="true" data-text="practiceTabSingle">Tek soru</button>
@@ -341,6 +339,11 @@
         <button class="btn primary" id="drillAgainBtn" type="button" data-text="btnDrillAgain">▶ Yeniden</button>
         <button class="btn ghost" id="drillCloseBtn" type="button" data-text="btnClose">Kapat</button>
       </div>
+    </div>
+    <!-- Yeni tema: ana ekranın tek kısa talimatı ve "Üzerinde çalıştıkların" satırı (çalışma alanının üstünde, telefonda da görünür) -->
+    <div class="home-top only-yeni" id="homeTop">
+      <p class="home-hint" data-text="homeHint">Dinle, sonra “na” hecesiyle söyle.</p>
+      <div class="weak-line" id="weakLine" hidden><span class="weak-text"><span data-text="weakLabel">Üzerinde çalıştıkların</span>: <b id="weakList"></b></span><button class="btn small" id="weakBtn" type="button" data-text="btnWeakPractice">Bunları çalış</button></div>
     </div>
     <div class="ws-slot" id="practiceSlot"></div>
   </section>
@@ -480,6 +483,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="./js/app.js?v=202612052212"></script>
+<script type="module" src="./js/app.js?v=202612052222"></script>
 </body>
 </html>

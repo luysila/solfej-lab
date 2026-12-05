@@ -76,6 +76,19 @@ export const CONFIG = {
     DRILL_CHUNK: 10,              // "Ben durdurana kadar" dizisinde bir seferde üretilen soru sayısı
   },
 
+  // ══ 2b'. ZORLANILAN KONULAR (yalnız yeni temada; standart sınavın dağılımı değişmez) ══════════
+  // Bir soru "zorlanıldı" sayılır: tam doğrulanmadıysa (kısmi, geçildi, süre doldu) ya da sesleri ortalama SLOW_MS'den
+  // uzun sürede doğrulandıysa ya da ortalama sapma ±BIAS_CENTS'ten büyükse. Öğe: tek ses (nota adı), aralık türü,
+  // akor türü + çevrim. Öğe art arda CLEAR_STREAK kez başarıyla yapılınca listeden çıkar.
+  WEAK: {
+    SLOW_MS: 6000,                // bir sesin doğrulanması ortalama bundan uzun sürdüyse zorlanıldı
+    BIAS_CENTS: 15,               // ortalama sapma (mutlak, sent) bundan büyükse zorlanıldı
+    CLEAR_STREAK: 3,              // art arda bu kadar başarı → "zorlandıkların" listesinden çıkar
+    SHARE: 0.4,                   // alıştırma ve serbest çalışmada her sorunun zorlanılan bir öğeyle değiştirilme olasılığı
+    MAX_ITEMS: 12,                // listede en fazla bu kadar öğe (en eskiler düşer)
+    FOCUS_COUNT: 10,              // "Bunları çalış" alıştırmasının soru sayısı
+  },
+
   // ══ 2c. KLAVYE KISAYOLLARI (Ayarlar → Kısayollar; geçici varsayılanlar) ═════════
   // Tuş adı, tuşun ürettiği karakterdir (Türkçe Q/F klavyede etiket): 'R', '1', '?'; özel: 'Enter', 'Space', 'Escape'. Boş = kısayol yok.
   SHORTCUTS: {
@@ -295,6 +308,8 @@ export const CONFIG = {
     btnHistoryFab: 'Önceki testlerim',
     histPopEmpty: 'Henüz kayıtlı test yok.',
     bestLabel: 'En iyin',
+    weakLabel: 'Üzerinde çalıştıkların',
+    btnWeakPractice: 'Bunları çalış',
     btnOptions: 'Seçenekler',
     btnPublishDownload: 'Yayın ayarlarını indir',
     btnPublishLoad: 'Yayındaki ayarları yükle',

@@ -35,8 +35,8 @@
 // ═════════════════════════════════════════════════════════════════════════
 
 import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
-import { bindYeni } from './yeni.js';
-import { customExamToConfig, drillToConfig, generateDrillChunk } from './pure.js';
+import { bindYeni, loadWeak, recordWeak } from './yeni.js';
+import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
 import { analyser, assignRmsLinear, detector, ensureMic, explainError, medianFilter, micStream, refreshDevices, rmsLinear, settings, setupDetector, startMic, timeBuf } from './mic.js';
@@ -142,7 +142,7 @@ export function nextQuestion() {
   if (!session) return;
   // "Ben durdurana kadar" alıştırması: sona yaklaşınca sıradaki soru parçası üretilir
   if (session.drill && !session.drill.count && session.index >= session.questions.length - 2) {
-    session.appendQuestions(generateDrillChunk(session.drill, CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, session.drillRng, { bag: session.singleBag }));
+    session.appendQuestions(generateDrillChunk(session.drill, CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, session.drillRng, { bag: session.singleBag, weak: session.weak }));
   }
   if (session.isLast) { finishSession(); return; }
   session.index++;
@@ -199,6 +199,7 @@ export function finishSession() {
   if (lastDiag && save && CONFIG.HISTORY.ENABLED && (!session.aborted || CONFIG.HISTORY.SAVE_UNFINISHED || (session.drill && !session.drill.count))) {
     addHistory(makeHistoryEntry(session, lastDiag, cfg));
   }
+  recordWeak(session);                              // yeni tema: zorlanılan konular (sınav da kaydedilir; sınav soruları etkilenmez)
   cancelFlow();
   fsm.go(S.SUMMARY);
 }
@@ -343,7 +344,8 @@ export async function onStartDrill(def) {
   const seed = nextSeed(), rng = mulberry32(seed);
   let questions;
   const bag = {};                                   // tek ses torbası: "durdurana kadar"da parçalar arasında sürer (yeni tema)
-  try { questions = generateDrillChunk(def, def.count || CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, rng, { bag }); }
+  const weak = isYeniTema() ? loadWeak() : null;    // yeni tema: zorlanılan öğeler daha sık
+  try { questions = generateDrillChunk(def, def.count || CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, rng, { bag, weak }); }
   catch (err) { assignStarting(false); showAlert(`Alıştırma oluşturulamadı: ${err.message}`); renderAll(); return; }
   assignStarting(false);
   hardReset();
@@ -351,6 +353,7 @@ export async function onStartDrill(def) {
   assignSession(new ExamSession(questions, { seed, startedAt: Date.now(), cfg: drillToConfig(def, CONFIG), drill: def }));
   session.drillRng = rng;                           // "durdurana kadar": sonraki parçalar aynı rastgele diziden
   session.singleBag = bag;
+  session.weak = weak;
   applySessionCfg();
   loadQuestion(session.current);
   fsm.go(S.PLAYING, { fresh: true });
