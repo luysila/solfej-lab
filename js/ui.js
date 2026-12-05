@@ -12,6 +12,7 @@ import { T, btnName, configOverrides, editNames, savePrefs, setTextKey, unlockFo
 import { hardReset, onStateChange, rafId } from './app.js';
 import { renderExamPanel } from './custom.js';
 import { practiceTab, renderPracticePanel } from './drill.js';
+import { isHome, renderYeni } from './yeni.js';
 
 // ───────────────────────────────────────────────────────────────────────
 // 5) ARAYÜZ
@@ -321,10 +322,13 @@ export function renderStatus() {
     }
   } else if (mode === 'exam') {
     msg = starting ? 'Hazırlanıyor… (ilk kullanımda mikrofon izni istenir)'
+      : isYeniTema() ? `“${btnName('btnStart')}” düğmesine basın.`   // yeni tema: tek kısa talimat
       : `“${btnName('btnStart')}” düğmesine basın. Her soruda sesler aynı anda çalınır; ardından ${singFrom()} “na” hecesiyle sırayla söylersiniz.`;
   } else {
     switch (st) {
-      case S.IDLE:      msg = practiceTab === 'drill'
+      case S.IDLE:      msg = isHome() ? ''                // yeni tema ana ekranı: talimat düğmenin üstünde
+        : isYeniTema() ? (practiceTab === 'drill' ? `Seçenekleri belirle, sonra “${btnName('btnDrillStart')}”.` : `Seç, sonra “${btnName('btnPlay')}”.`)
+        : practiceTab === 'drill'
         ? `Soru tiplerini ve seçenekleri belirleyip “${btnName('btnDrillStart')}” düğmesine basın. Sorular rastgele gelir; cevap seçtiğiniz zamanda açılır.`
         : `Bir ses, aralık ya da akor seçip “${btnName('btnPlay')}” düğmesine basın. İlk kullanımda mikrofon izni istenir.`; break;
       case S.PLAYING:   msg = `Çalıyor — ${singFrom()} sesleri ayırt etmeye çalışın…`; break;
@@ -419,6 +423,7 @@ export function renderAll() {
   scheduleStaffDraw();
   if (!rafId) drawContour(performance.now());      // mikrofon kapalıyken ana döngü çizmez: porte durum değişiminde güncellenir
   if (editNames) unlockForEditing();                // ad düzenleme modunda devre dışı düğmelere de tıklanabilsin
+  if (isYeniTema()) renderYeni();                  // yeni tema: ana ekrandaki "▶ Çal"
 }
 
 export function showAlert(msg) { ui.alert.textContent = msg; ui.alert.hidden = false; }

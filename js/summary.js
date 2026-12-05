@@ -2,10 +2,11 @@
 // Teşhis ekranı (sınav sonucu) ve "Önceki testlerim" (localStorage geçmişi, puan grafiği).
 
 import { CONFIG } from './config.js';
-import { KINDS, KIND_DETAIL, KIND_LABEL, MINUS, TENDENCY_LABEL, clamp, fmtSigned, normalizeHistory, tendencyOf } from './pure.js';
+import { KINDS, KIND_DETAIL, KIND_LABEL, MINUS, TENDENCY_LABEL, clamp, isYeniTema, fmtSigned, normalizeHistory, tendencyOf } from './pure.js';
 import { biasRange, dateFmt, el, fmtDuration, lastDiag, nf0, nf1, nf2, nfMax1, prefersReducedMotion, session, setText, shortDay, showNotice, ui } from './ui.js';
 import { T, storageGet, storageRemove, storageSet } from './settings.js';
 import { loadUiState, saveUiState } from './nav.js';
+import { renderHistoryPop } from './yeni.js';
 
 // ── Teşhis ekranı ──
 export function renderSummary(d, sess) {
@@ -138,6 +139,7 @@ export function bindHistoryFilter() {
   }
 }
 export function renderHistory() {
+  if (isYeniTema()) renderHistoryPop();             // yeni tema: sağ alttaki "Önceki testlerim" paneli
   for (const b of ui.historyFilter.querySelectorAll('[data-hf]')) b.setAttribute('aria-pressed', String(b.dataset.hf === historyFilter));
   const all = CONFIG.HISTORY.ENABLED ? loadHistory() : [];
   const list = historyFilter === 'all' ? all : all.filter((e) => (e.mode ?? 'exam') === historyFilter);

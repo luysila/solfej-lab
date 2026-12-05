@@ -9,27 +9,28 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi · Geliştirici</title>
 
-<link rel="stylesheet" href="../css/style.css?v=202612052132">
+<link rel="stylesheet" href="../css/style.css?v=202612052143">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052132">
+<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052143">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "../js/app.js": "../js/app.js?v=202612052132",
-    "../js/audio.js": "../js/audio.js?v=202612052132",
-    "../js/config.js": "../js/config.js?v=202612052132",
-    "../js/custom.js": "../js/custom.js?v=202612052132",
-    "../js/drill.js": "../js/drill.js?v=202612052132",
-    "../js/keys.js": "../js/keys.js?v=202612052132",
-    "../js/mic.js": "../js/mic.js?v=202612052132",
-    "../js/nav.js": "../js/nav.js?v=202612052132",
-    "../js/pure.js": "../js/pure.js?v=202612052132",
-    "../js/settings.js": "../js/settings.js?v=202612052132",
-    "../js/staff.js": "../js/staff.js?v=202612052132",
-    "../js/summary.js": "../js/summary.js?v=202612052132",
-    "../js/ui.js": "../js/ui.js?v=202612052132"
+    "../js/app.js": "../js/app.js?v=202612052143",
+    "../js/audio.js": "../js/audio.js?v=202612052143",
+    "../js/config.js": "../js/config.js?v=202612052143",
+    "../js/custom.js": "../js/custom.js?v=202612052143",
+    "../js/drill.js": "../js/drill.js?v=202612052143",
+    "../js/keys.js": "../js/keys.js?v=202612052143",
+    "../js/mic.js": "../js/mic.js?v=202612052143",
+    "../js/nav.js": "../js/nav.js?v=202612052143",
+    "../js/pure.js": "../js/pure.js?v=202612052143",
+    "../js/settings.js": "../js/settings.js?v=202612052143",
+    "../js/staff.js": "../js/staff.js?v=202612052143",
+    "../js/summary.js": "../js/summary.js?v=202612052143",
+    "../js/ui.js": "../js/ui.js?v=202612052143",
+    "../js/yeni.js": "../js/yeni.js?v=202612052143"
   }
 }
 </script>
@@ -53,10 +54,11 @@
     </div>
     <!-- Menü: yukarıdan açılan dikey bölüm listesi (seçince, dışarı tıklayınca ya da Esc ile kapanır) -->
     <nav class="menu" id="menuList" aria-label="Bölümler" hidden>
-      <a href="#ana-sayfa" data-sec="ana-sayfa"><span data-text="navHome">Ana sayfa</span></a>
+      <a href="#ana-sayfa" data-sec="ana-sayfa"><span data-text="navHome">Ana sayfa</span><span class="only-yeni" data-text="navHomeYeni">Tek ses</span></a>
       <a href="#sinav" data-sec="sinav"><span data-text="navExam">Sınav</span></a>
       <a href="#kendi-sinavim" data-sec="kendi-sinavim" class="sub"><span data-text="navCustom">Kendi sınavını hazırla</span></a>
       <a href="#serbest" data-sec="serbest"><span data-text="navPractice">Serbest çalışma</span></a>
+      <a href="#alistirma" data-sec="alistirma" class="only-yeni"><span data-text="navDrill">Alıştırma</span></a>
       <a href="#gecmis" data-sec="gecmis"><span data-text="navHistory">Önceki testlerim</span></a>
       <a href="#ayarlar" data-sec="ayarlar"><span data-text="navSettings">Ayarlar</span></a>
       <a href="#yardim" data-sec="yardim"><span data-text="navHelp">Yardım</span></a>
@@ -285,6 +287,8 @@
         <div class="actions"><a class="btn small" href="#sinav" data-text="btnBackToExam">Sınava dön</a></div>
       </div>
     <div id="practiceControls">
+      <!-- Yeni tema, ana ekran (tek ses): tek kısa talimat -->
+      <p class="home-hint only-yeni" data-text="homeHint">Dinle, sonra “na” hecesiyle söyle.</p>
       <!-- Alt sekmeler: Tek soru (kendin seçersin) · Alıştırma (rastgele soru dizisi) -->
       <div class="tabs" id="practiceTabs" role="tablist" aria-label="Serbest çalışma türü">
         <button class="tab" type="button" role="tab" data-ptab="single" aria-selected="true" data-text="practiceTabSingle">Tek soru</button>
@@ -308,6 +312,7 @@
       </div>
       <div class="cx" id="drillSetup" hidden></div>
       <div class="actions mainbar">
+        <button class="btn primary big only-yeni" id="homePlayBtn" type="button" data-text="btnHomePlay">▶ Çal</button>
         <button class="btn primary" id="playBtn" type="button" data-ponly="single" data-text="btnPlay">▶ Çal &amp; Başla</button>
         <button class="btn primary" id="drillStartBtn" type="button" data-ponly="drill" hidden data-text="btnDrillStart">▶ Alıştırmayı başlat</button>
         <button class="btn" id="replayBtn" type="button" disabled data-text="btnReplay">↻ Tekrar Çal</button>
@@ -437,6 +442,15 @@
     <button class="btn small primary" id="editDoneBtn" type="button">Bitir</button>
   </div>
 
+  <!-- Yeni tema: "Önceki testlerim" sağ altta küçük düğme + açılır panel (js/yeni.js) -->
+  <button class="hist-fab only-yeni" id="historyFab" type="button" aria-expanded="false" aria-controls="historyPop"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="sr-only" data-text="btnHistoryFab">Önceki testlerim</span></button>
+  <section class="hist-pop only-yeni" id="historyPop" hidden aria-labelledby="histPopTitle">
+    <div class="panel-head"><h2 id="histPopTitle" data-text="panelHistory">Önceki testlerim</h2><button class="btn small ghost" id="historyPopClose" type="button" data-text="btnClose">Kapat</button></div>
+    <p class="best-line" id="bestLine" hidden></p>
+    <p class="small-note" id="histPopEmpty" data-text="histPopEmpty">Henüz kayıtlı test yok.</p>
+    <ol class="hist-compact" id="histPopList"></ol>
+  </section>
+
   <!-- Kısayol listesi ("?" ile açılır, Esc ile kapanır) -->
   <dialog class="sc-dialog" id="shortcutHelp" aria-labelledby="scHelpTitle">
     <div class="panel-head"><h2 id="scHelpTitle" data-text="scHelpTitle">Klavye kısayolları</h2><button class="btn small ghost" id="scHelpClose" type="button" data-text="btnClose">Kapat</button></div>
@@ -456,6 +470,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="../js/app.js?v=202612052132"></script>
+<script type="module" src="../js/app.js?v=202612052143"></script>
 </body>
 </html>

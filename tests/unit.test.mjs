@@ -865,3 +865,28 @@ test('gelistirici/index.html kökteki index.html\'den üretilmiş ve güncel (np
   assert.ok(!/(href|src)="[^"]*gelistirici/.test(root), 'kullanıcı sitesinde geliştirici sitesine bağlantı olmamalı');
   assert.ok(!/noindex/.test(root));
 });
+
+// ── Yeni tema ──
+test('Yeni tema: isYeniTema ve UI.THEME doğrulaması', () => {
+  assert.equal(M.CONFIG.UI.THEME, 'klasik', 'varsayılan klasik (kullanıcı sitesi değişmez)');
+  assert.equal(M.isYeniTema(), false);
+  assert.equal(M.isYeniTema({ UI: { THEME: 'yeni' } }), true);
+  const bad = M.deepMerge(M.DEFAULT_CONFIG, { UI: { THEME: 'mor' } });
+  assert.match(M.validateConfig(bad).join(), /UI\.THEME/);
+});
+
+test('Önceki testlerim satırı ve "En iyin" (alıştırmalar sayılmaz)', () => {
+  const at = (d) => new Date(d).getTime();
+  const list = [
+    { at: at('2026-12-03T10:00'), mode: 'exam', score: 92 },
+    { at: at('2026-12-06T10:00'), mode: 'exam', score: 78 },
+    { at: at('2026-12-05T10:00'), mode: 'drill', score: 100, answered: 7 },
+    { at: at('2026-12-04T10:00'), score: 88.5, name: 'Triton' },
+  ];
+  assert.equal(M.historyLine(list[1]), '6 Aralık 2026 · Sınav · 78/100');
+  assert.equal(M.historyLine(list[2]), '5 Aralık 2026 · Alıştırma · 7 soru · 100/100');
+  assert.equal(M.historyLine(list[3]), '4 Aralık 2026 · Triton · 88,5/100');
+  assert.deepEqual(M.bestExam(list), { score: 92, at: list[0].at, text: 'En iyin: 92 · 3 Aralık' });
+  assert.equal(M.bestExam([list[2]]), null);
+  assert.equal(M.bestExam([]), null);
+});

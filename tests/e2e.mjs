@@ -316,6 +316,8 @@ async function scenarioA(site = 'dev', theme = null) {
   assert.equal(reset.tol, 20);
   assert.equal(reset.stored, null);
   assert.equal(reset.chip, false);
+  // Geliştirici sitesinde "Varsayılana dön" yayın ayarlarına döner (temada varsayılan yeni): senaryonun temasına geri dön
+  await page.evaluate((t) => window.solfejLab.setConfig({ UI: { THEME: t } }), theme || 'klasik');
 
   // ── Porte görünümü varsayılan açık; ayrı VexFlow paneli varsayılan gizli ──
   await go(page, 'sinav');
@@ -675,6 +677,7 @@ if (run('H')) {
   await shown('ayarlar');
   assert.deepEqual(await visible(), ['ayarlar']);
   await page.evaluate(() => window.solfejLab.resetConfig());
+  await page.evaluate(() => window.solfejLab.setConfig({ UI: { THEME: 'klasik' } }));   // sıfırlama geliştiricide yeni temaya döner
   // Sınav: başlat → dinlerken Duraklat → soru süresi durur, durum "Duraklatıldı" → Devam
   await go(page, 'sinav');
   assert.equal(await page.evaluate(() => !!document.querySelector('#examSlot #workspace')), true);
@@ -934,7 +937,14 @@ async function scenarioK(site = 'dev', theme = null) {
   log('durduruldu:', r2.items.length, 'soru ·', r2.items[0]);
   assert.ok(r2.items.length >= 9 && r2.items.every((t) => /çevrim/.test(t)));
   assert.deepEqual(r2.hist[1], { mode: 'drill', complete: true, total: r2.items.length, answered: r2.items.length });
-  // Önceki testlerim: "Alıştırma" etiketi ve süzgeç
+  // Önceki testlerim: "Alıştırma" etiketi ve süzgeç (yeni temada sağ alttaki panel)
+  if (theme === 'yeni') {
+    await page.click('#historyFab');
+    const items = await page.evaluate(() => [...document.querySelectorAll('#histPopList li')].map((li) => li.textContent));
+    assert.equal(items.length, 2);
+    assert.ok(items.every((t) => /· Alıştırma · \d+ soru ·/.test(t)), 'panelde iki alıştırma');
+    await page.click('#historyFab');
+  } else {
   await go(page, 'gecmis');
   assert.equal(await page.locator('#historyList li').count(), 2);
   assert.match(await page.textContent('#historyList li >> nth=0'), /Alıştırma/);
@@ -942,6 +952,7 @@ async function scenarioK(site = 'dev', theme = null) {
   assert.equal(await page.locator('#historyList li').count(), 0);
   await page.click('#historyFilter [data-hf="drill"]');
   assert.equal(await page.locator('#historyList li').count(), 2);
+  }
   // Tek soruya dönünce alıştırma kapanır; tek soru çalışır
   await go(page, 'serbest');
   await page.click('#practiceTabs [data-ptab="single"]');
@@ -1178,7 +1189,7 @@ if (run('M')) {
   if (wk) {
     for (const [name, dev, phone, tablet] of [['webkit-iphone13', devices['iPhone 13'], true, false], ['webkit-ipad', devices['iPad (gen 7)'], false, true]]) {
       const context = await wk.newContext({ ...dev });
-      await context.addInitScript(`try { localStorage.clear(); } catch (e) {}`);
+      await context.addInitScript(`try { localStorage.clear(); localStorage.setItem('solfejlab.dev.config.v1', '{"UI":{"THEME":"klasik"}}'); } catch (e) {}`);   // M: klasik tema
       await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io/, (r) => r.abort());
       const page = await context.newPage();
       const errs = [];
@@ -1228,6 +1239,49 @@ if (run('Y')) {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'klasik');
     await page.click('label:has(#themeToggle)');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'yeni');
+    await context.close();
+  }
+  // Aşama 2: ana ekran = tek ses çalışması; "Önceki testlerim" sağ altta; seçenekler üstte
+  {
+    const { context, page } = await openPage('offline', FAST, { theme: 'yeni', hash: 'ana-sayfa' });
+    const h = await page.evaluate(() => {
+      const vis = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0; };
+      return { practice: !document.getElementById('sec-practice').hidden, home: !document.getElementById('sec-home').hidden,
+        play: vis('#homePlayBtn'), tabs: vis('#practiceTabs'), fields: vis('#singleFields'), notes: vis('#notes'), coach: vis('#coachLine'),
+        fab: vis('#historyFab'), pop: vis('#historyPop'), drillLink: !!document.querySelector('#menuList a[data-sec="alistirma"]'), tiles: vis('.tiles') };
+    });
+    log('yeni tema · ana ekran:', JSON.stringify(h));
+    assert.deepEqual(h, { practice: true, home: false, play: true, tabs: false, fields: false, notes: true, coach: true, fab: true, pop: false, drillLink: true, tiles: false });
+    await page.screenshot({ path: `${OUT}/y-2-ana-ekran.png`, fullPage: true });
+    // "▶ Çal": tek seslerden durdurana kadar alıştırma
+    await page.click('#homePlayBtn');
+    await waitFor(page, () => window.__dbg.state === 'COMPLETE' && window.__dbg.session?.drill, null, 15000);
+    const d = await page.evaluate(() => ({ kinds: [...new Set(window.__dbg.session.questions.map((q) => q.kind))].join(), until: window.__dbg.session.drill.count, n: window.__dbg.exercise.notes.length }));
+    assert.deepEqual(d, { kinds: 'single', until: 0, n: 1 });
+    await waitFor(page, () => window.__dbg.session?.index >= 2, null, 20000);
+    await page.click('#drillStopBtn');
+    await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 10000);
+    // Önceki testlerim: düğmeyle aç / kapa; tarih · tür · puan; en yeni üstte
+    await page.click('#historyFab');
+    const pop = await page.evaluate(() => ({ open: !document.getElementById('historyPop').hidden, items: [...document.querySelectorAll('#histPopList li')].map((li) => li.textContent), best: document.getElementById('bestLine').hidden }));
+    log('önceki testlerim paneli:', JSON.stringify(pop));
+    assert.equal(pop.open, true);
+    assert.equal(pop.items.length, 1);
+    assert.match(pop.items[0], /^\d{1,2} \S+ \d{4} · Alıştırma · \d+ soru · [\d,]+\/100$/);
+    assert.equal(pop.best, true, 'sınav yokken "En iyin" gizli');
+    await page.screenshot({ path: `${OUT}/y-3-onceki-testlerim.png` });
+    await page.click('#historyFab');
+    assert.equal(await page.evaluate(() => document.getElementById('historyPop').hidden), true, 'yeniden basınca kapanır');
+    // #gecmis adresi: ana ekran + panel açık
+    await page.evaluate(() => { location.hash = 'gecmis'; });
+    await waitFor(page, () => !document.getElementById('historyPop').hidden && location.hash === '#ana-sayfa', null, 5000);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.getElementById('historyPop').hidden), true, 'Esc kapatır');
+    // #alistirma → Alıştırma sekmesi (kurulum görünür); #serbest → tek soru
+    await page.evaluate(() => { location.hash = 'alistirma'; });
+    await waitFor(page, () => document.querySelector('#practiceTabs [data-ptab="drill"]').getAttribute('aria-selected') === 'true' && !document.getElementById('drillSetup').hidden, null, 5000);
+    await go(page, 'serbest');
+    assert.equal(await page.evaluate(() => document.querySelector('#practiceTabs [data-ptab="single"]').getAttribute('aria-selected')), 'true');
     await context.close();
   }
   // Kullanıcı sitesi: tema yalnız ayarlar.json'dan; teknik çipler gizli; tema anahtarı yok

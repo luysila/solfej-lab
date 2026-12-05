@@ -10,6 +10,8 @@ import { drawContour, examStaffOn, readContourColors, setExamStaff, staffView, u
 import { renderHistory } from './summary.js';
 import { applyShortcutHints, renderShortcuts } from './keys.js';
 import { practicePlayback } from './app.js';
+import { currentSection, showSection } from './nav.js';
+import { toggleHistoryPop } from './yeni.js';
 
 // ── Ayarlar paneli (şema ile üretilir: yeni ayar eklemek için SETTINGS_SCHEMA'ya bir satır yeter) ──
 // ── Arayüz adları (CONFIG.TEXTS) — yazılar textContent ile; [data-text="yol"] taşıyan her öğe düzenlenebilir ──
@@ -557,9 +559,11 @@ export function applyOverrides(over, { persist = true } = {}) {
 /** Yapılandırma değişince arayüz ve alt sistemleri günceller */
 export function onConfigChanged(prev) {
   if (!uiReady) return;
-  if (applyTheme()) {                               // tema değişti: tuval renkleri ve porte görünürlüğü yeniden
+  if (applyTheme()) {                               // tema değişti: tuval renkleri, porte görünürlüğü ve açık bölüm yeniden
     readContourColors();
     setExamStaff(examStaffOn(), { persist: false });
+    toggleHistoryPop(false);
+    if (currentSection) showSection(currentSection);
   }
   paintGaugeBackground();
   buildTicks();

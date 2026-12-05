@@ -1272,6 +1272,25 @@ export function buildAdvice(d, cfg = CONFIG) {
 export const round1 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10) / 10);
 export const round3 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 1000);
 
+// ── Yeni tema: "Önceki testlerim" paneli (tarihe göre kısa satırlar) ve "En iyin" ──
+const DATE_LONG = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+const DATE_SHORT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long' });
+const fmtScore = (s) => (Number.isFinite(s) ? String(Math.round(s * 10) / 10).replace('.', ',') : '—');
+/** "6 Aralık 2026 · Sınav · 78/100" (özel sınavda adı, alıştırmada "Alıştırma · 7 soru") */
+export function historyLine(h) {
+  const what = h.mode === 'drill' ? `Alıştırma · ${h.answered ?? 0} soru` : h.name ? h.name : 'Sınav';
+  return `${DATE_LONG.format(new Date(h.at))} · ${what} · ${fmtScore(h.score)}/100`;
+}
+/** En iyi sınav sonucu (alıştırmalar sayılmaz; eşitlikte en yenisi): { score, at, text: "En iyin: 92 · 3 Aralık" } ya da null */
+export function bestExam(list, label = 'En iyin') {
+  let best = null;
+  for (const h of list || []) {
+    if (h.mode === 'drill' || !Number.isFinite(h.score)) continue;
+    if (!best || h.score > best.score || (h.score === best.score && h.at > best.at)) best = h;
+  }
+  return best && { score: best.score, at: best.at, text: `${label}: ${fmtScore(best.score)} · ${DATE_SHORT.format(new Date(best.at))}` };
+}
+
 export function makeHistoryEntry(session, diag, cfg = CONFIG) {
   return {
     v: 1,

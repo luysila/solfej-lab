@@ -4,13 +4,16 @@
 // Sınav ve Serbest çalışma aynı çalışma alanını (#workspace) kullanır; alan bölümler arasında taşınır (setMode).
 
 import { examActive, mode, ui } from './ui.js';
+import { isYeniTema } from './pure.js';
+import { practiceTab, setPracticeTab } from './drill.js';
+import { setHomeMode, toggleHistoryPop } from './yeni.js';
 import { pauseFlow, setMode } from './app.js';
 import { setExamTab } from './custom.js';
 import { storageGet, storageSet } from './settings.js';
 
 /** Adres → bölüm. "kendi-sinavim" Sınav bölümünü "Kendi sınavını hazırla" sekmesiyle açar. */
 export const SECTIONS = {
-  'ana-sayfa': 'sec-home', sinav: 'sec-exam', 'kendi-sinavim': 'sec-exam', serbest: 'sec-practice',
+  'ana-sayfa': 'sec-home', sinav: 'sec-exam', 'kendi-sinavim': 'sec-exam', serbest: 'sec-practice', alistirma: 'sec-practice',
   gecmis: 'sec-history', ayarlar: 'sec-settings', yardim: 'sec-help',
 };
 export const SECTION_ORDER = ['ana-sayfa', 'sinav', 'serbest', 'gecmis', 'ayarlar', 'yardim'];
@@ -32,7 +35,12 @@ export function goSection(key) {
 /** Bölümü gösterir. Çalışma sürerken başka bölüme geçilirse kendiliğinden duraklar. */
 export function showSection(key) {
   if (!SECTIONS[key]) key = 'ana-sayfa';
-  const id = SECTIONS[key];
+  // Yeni tema: ana ekran = tek ses çalışması (Serbest çalışma bölümü, ana ekran kipi);
+  // "Önceki testlerim" ayrı bölüm değil, ana ekranın üstünde açılan panel
+  const yeni = isYeniTema();
+  if (yeni && key === 'gecmis') { showSection('ana-sayfa'); history.replaceState(null, '', `${location.pathname}${location.search}#ana-sayfa`); toggleHistoryPop(true); return; }
+  const home = yeni && key === 'ana-sayfa';
+  const id = home ? 'sec-practice' : SECTIONS[key];
   const work = id === 'sec-exam' ? 'exam' : id === 'sec-practice' ? 'practice' : null;
   const examBusy = examActive();                    // sınav sürüyor (duraklatılmış da olabilir)
   // Çalışma alanından ayrılırken duraklat (sınav sürerken serbest çalışmaya geçmek de ayrılmaktır)
@@ -44,6 +52,12 @@ export function showSection(key) {
   ui.practiceControls.hidden = work === 'practice' && examBusy;
   if (work === 'exam' || (work === 'practice' && !examBusy)) (work === 'exam' ? ui.examSlot : ui.practiceSlot).append(ui.workspace);
   if (work === 'exam') setExamTab(key === 'kendi-sinavim' ? 'custom' : 'std');   // #kendi-sinavim → "Kendi sınavını hazırla" sekmesi
+  if (work === 'practice' && !examBusy) {
+    setHomeMode(home);
+    // Alt sekme: ana ekran ve #alistirma → Alıştırma; #serbest → son seçilen (kaydedilmez, kullanıcının seçimi korunur)
+    const tab = home || key === 'alistirma' ? 'drill' : (loadUiState().practiceTab === 'drill' ? 'drill' : 'single');
+    if (tab !== practiceTab) setPracticeTab(tab, { save: false });
+  }
 
   for (const sec of document.querySelectorAll('main > .section')) sec.hidden = sec.id !== id;
   for (const a of ui.menuList.querySelectorAll('a[data-sec]')) {

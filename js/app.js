@@ -35,6 +35,7 @@
 // ═════════════════════════════════════════════════════════════════════════
 
 import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
+import { bindYeni } from './yeni.js';
 import { customExamToConfig, drillToConfig, generateDrillChunk } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
@@ -518,6 +519,7 @@ export function frame(ts) {
 // ───────────────────────────────────────────────────────────────────────
 export let historyClearArmed = 0;
 export function bindEvents() {
+  bindYeni();                                       // yeni tema: ana ekran "▶ Çal", "Önceki testlerim" paneli
   ui.startBtn.addEventListener('click', () => onStartExam({ repeat: examTab === 'custom' }));   // özel sekmedeki teşhis ekranında aynı özel sınav
   ui.examPause.addEventListener('click', togglePause);
   ui.drillSkip.addEventListener('click', onSkip);
