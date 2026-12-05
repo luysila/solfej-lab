@@ -67,6 +67,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/drill.js` | Serbest çalışma "Alıştırma" alt sekmesi: kurulum çipleri (`buildDrillUI`, `renderDrill`), sekme (`setPracticeTab`, `renderPracticePanel`), sonuç listesi (`showDrillResult`); başlatma `app.js` → `onStartDrill` |
 | `js/nav.js` | Bölümler ve menü: `showSection`, `goSection`, adres çubuğu (`SECTIONS`), geri tuşu, son bölüm (`solfejlab.ui.v1`), menü aç/kapa; bölüm değişince `pauseFlow` |
 | `js/yeni.js` | Yeni tema davranışları: ana ekran (`isHome`, `homeDrillDef`), "Önceki testlerim" paneli (`toggleHistoryPop`, `renderHistoryPop`), yerleşim ve yan panel (`placeYeniLayout`, `openDrawer`), zorlanılan konular (`loadWeak`, `recordWeak`, `renderWeakLine`, `onWeakPractice`) |
+| `js/duzen.js` | Yeni tema düzeni (istek-4 A1): panel ve porte tutamakları (`bindPanelResizer`, `bindStaffResizer`), `applyLayout` (CSS değişkenleri, kart sırası), Ayarlar → Görünüm → Düzen (`buildLayoutIntro`), geliştirici düzenleme modu (`setEditMode`, `bindReorder`); kişisel düzen `solfejlab.layout.v1` |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
 - Modüller birbirini adla içe aktarır (`import { … } from './ui.js'`); okunan değişken her zaman günceldir.
@@ -92,7 +93,7 @@ Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
 - Dış kütüphaneler sürümü sabitlenmiş CDN adresleriyle ve yedek adresle yüklenir; yüklenemezse uygulama çalışmaya devam etmeli.
 - Kullanıcı verisi yalnızca tarayıcıda (geliştirici sitesinde `solfejlab.dev.` önekiyle): `solfejlab.history.v1`, `solfejlab.config.v1`, `solfejlab.prefs.v1`,
   `solfejlab.ui.v1` (arayüz durumu: son bölüm, görünüm seçimleri), `solfejlab.exams.v1` (kayıtlı özel sınavlar),
-  `solfejlab.zayif.v1` (yeni tema: zorlanılan konular).
+  `solfejlab.zayif.v1` (yeni tema: zorlanılan konular), `solfejlab.layout.v1` (yeni tema: kişisel düzen).
   Kayıt biçimini değiştirirsen anahtarın sürüm numarasını artır.
 - Nota yazımı harf adımı + yarım sesle yapılır (D♭ majör = D♭–F–A♭); çift diyez/bemolden kaçınılır.
 - Dışarıdan gelen metinler (içe aktarılan JSON vb.) DOM'a `textContent` ile yazılır, `innerHTML` ile değil.
@@ -281,3 +282,20 @@ Dikkat: geliştiricide yeni tema açıkken başka bir ayar yayınlamak için ind
 - `docs/istek-2.md`: bölüm bölüm sayfa ve Aşama 1–7. `docs/istek-3.md`: iki site (kullanıcı / geliştirici) ve yayın ayarları.
 - 10 haftalık yol haritası, kullanıcının Claude hesabındaki "İşitme Eğitimi Platformu Yol Haritası" belgesinde
   (Claude Code oradan okuyamaz; gerekirse kullanıcıdan ilgili bölümü iste).
+
+## İstek 4 (docs/istek-4.md): düzen, koyu mod, mobil ses ve algılama, ezgi tekrarı
+Görünüm ve davranış değişiklikleri yalnız yeni temada (klasik kullanıcı sitesi aynı kalır; e2e Z). İstisna: A4–A5 mobil ses ve
+algılama düzeltmeleri 'e bağlı (geliştiricide açık, kullanıcıda ayarlar.json ile açılana kadar kapalı).
+Uçtan uca: senaryo O (Bölüm A).
+- **A1 Düzen** (, , tema-yeni.css → "istek-4 A1"): geniş ekranda (≥ 1100 px) çalışma alanı ile panel
+  arasındaki tutamak (, etkin bölüme taşınır): sürükle (pointer olayları), odaktayken ←/→ (, Shift ×4),
+  çift tıklama varsayılan. Sınırlar  (pure): en az  280, en fazla ekranın  %50'si ve
+  çalışma alanına  480 bırakan değer. Porte yüksekliği  (↑/↓). Telefon ve tablette tutamak yok.
+  Ayarlar → Görünüm → "Düzen" (yalnız yeni temada, anında uygulanır): panel sağda/solda, genişlik, porte yüksekliği, yazı boyutu
+  (tüm arayüz  ile: küçük 0,9 · normal 1 · büyük 1,12 · çok büyük 1,25), yoğunluk (sıkı / normal / ferah: ),
+  yönlendirme yazısı (), "Düzeni sıfırla". Kişinin düzeni 'de (),
+   (ayarlar.json) yalnız varsayılan: . Kart sırası CSS  ile (DOM taşınmaz): kaplar
+   (workspace · tuner · options), kartlar ; yeni temada  ve seçenek panelleri esnek sütun, ara kaplar
+  (, , ) . Geliştirici "Düzen düzenleme modu": kart sürükle-bırak
+  (ya da odakta ↑/↓); düzenleme modundayken sıra, panel genişliği ve diğer düzen değerleri kişisel kayda değil 'a
+  yazılır → "Yayın ayarlarını indir" ile ayarlar.json'a girer. Klasikte  her izi temizler. Not:   ölçekli (zoom'lu) değer verir; kayıtlar ölçeksiz CSS pikselidir.

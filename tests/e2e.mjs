@@ -2,7 +2,7 @@
 //  Çalıştırma: bir kez `npm install` ve `npx playwright install chromium`, sonra `npm run e2e`
 //  Tek senaryo: `ONLY=A npm run e2e` (A tam sınav · B Tone/VexFlow taklidi · C sınav provası · D telefon · E zorlanan şarkıcı
 //               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet
-//               · Y yeni tema · Z kullanıcı sitesi (klasik) parmak izi · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
+//               · O düzen, koyu mod, görünür düzeltmeler (istek-4 A) · Y yeni tema · Z kullanıcı sitesi (klasik) parmak izi · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
 //  • A–M geliştirici sitesinde (gelistirici/index.html) çalışır: ayar paneli, ad düzenleme ve konsol API'si orada.
 //    A (tam sınav) ve K (alıştırma) ayrıca kullanıcı sitesinde de çalışır; orada hızlandırma (FAST) ayarlar.json ile verilir,
 //    yalnız geliştiriciye özgü adımlar (ayarlar paneli, solfejLab) atlanır; ekran görüntüleri u-e2e-*.png.
@@ -1366,6 +1366,138 @@ if (run('Y')) {
     const r2 = await openPage('offline', { UI: { THEME: 'yeni' } }, { site: 'user', hash: 'sinav' });   // kişisel ayarda tema yok sayılır
     assert.equal(await r2.page.evaluate(() => document.documentElement.dataset.theme), 'klasik', 'kullanıcı sitesi temayı tarayıcı ayarından almaz');
     await r2.context.close();
+  }
+}
+
+// ═══ SENARYO O: istek-4 Bölüm A — düzen (A1), koyu mod (A2), görünür düzeltmeler (A3); yalnız yeni temada ═══
+if (run('O')) {
+  log('O) düzen, koyu mod, görünür düzeltmeler (yeni tema)');
+  // A1: panel tutamağı (sürükle, klavye, çift tıklama, sınırlar), panel solda, yazı boyutu, yoğunluk, porte yüksekliği
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', FAST, { theme: 'yeni', hash: 'sinav', width: 1440, height: 900 });
+    const geo = () => page.evaluate(() => {
+      const r = (id) => document.getElementById(id).getBoundingClientRect();
+      const h = r('panelResizer');
+      return { panel: Math.round(r('examPanel').width), panelL: Math.round(r('examPanel').left), ws: Math.round(r('examSlot').left), wsW: Math.round(r('examSlot').width),
+        handle: Math.round(h.left + h.width / 2), visible: h.width > 0, stored: JSON.parse(localStorage.getItem(window.__key('layout.v1')) || 'null') };
+    });
+    let g = await geo();
+    log('düzen başlangıç:', JSON.stringify(g));
+    assert.equal(g.panel, 360, 'varsayılan panel genişliği');
+    assert.ok(g.visible, 'geniş ekranda tutamak görünür');
+    const drag = async (sel, dx, dy = 0) => {
+      const b = await page.locator(sel).boundingBox();
+      const x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 200);
+      await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2, { steps: 4 }); await page.mouse.move(x + dx, y + dy, { steps: 4 }); await page.mouse.up();
+    };
+    await drag('#panelResizer', -100);
+    g = await geo();
+    assert.ok(Math.abs(g.panel - 460) <= 3, `sola sürükle → panel ~460 (${g.panel})`);
+    assert.equal(g.stored.panelWidth, g.panel, 'kişisel düzen kaydedildi (layout.v1)');
+    await page.focus('#panelResizer');
+    await page.keyboard.press('ArrowRight');
+    g = await geo();
+    assert.equal(g.panel, g.stored.panelWidth);
+    assert.ok(Math.abs(g.panel - 444) <= 3, `→ 16 px daraltır (${g.panel})`);
+    await drag('#panelResizer', -900);
+    g = await geo();
+    assert.ok(g.panel <= 720 && g.wsW >= 480, `en fazla ekranın yarısı, çalışma alanı ≥ 480 (${g.panel}, ${g.wsW})`);
+    await drag('#panelResizer', 900);
+    assert.equal((await geo()).panel, 280, 'en az 280');
+    await page.dblclick('#panelResizer');
+    g = await geo();
+    assert.equal(g.panel, 360, 'çift tıklama → varsayılan');
+    assert.equal(g.stored, null, 'kişisel değer silindi');
+    // Ayarlar → Görünüm → Düzen
+    await go(page, 'ayarlar');
+    await page.click('#settingsPanel [data-tab="view"].tab');
+    assert.equal(await page.locator('#layoutBox').isVisible(), true, 'Düzen grubu yeni temada görünür');
+    await page.click('#layoutBox [data-value="sol"]');
+    await page.click('#layoutFont [data-value="buyuk"]');
+    await page.click('#layoutDensity [data-value="ferah"]');
+    await go(page, 'sinav');
+    g = await geo();
+    const look = await page.evaluate(() => ({ zoom: getComputedStyle(document.querySelector('.app')).zoom, pad: getComputedStyle(document.getElementById('examPanel')).paddingTop }));
+    log('panel solda, büyük yazı, ferah:', JSON.stringify({ ...g, ...look }));
+    assert.ok(g.panelL < g.ws, 'panel solda');
+    assert.equal(+look.zoom, 1.12, 'yazı boyutu "büyük" → tüm arayüz ×1,12');
+    assert.equal(look.pad, '22px', 'yoğunluk "ferah"');
+    assert.ok(Math.abs(g.panel - 360 * 1.12) <= 2, 'ekranda ölçekli genişlik');
+    const before = g.panel;
+    await drag('#panelResizer', 60);                                  // panel solda: sağa sürükle → genişler
+    g = await geo();
+    assert.ok(Math.abs(g.panel - before - 60) <= 3, `solda sağa sürükle → genişler (${before} → ${g.panel})`);
+    assert.ok(Math.abs(g.stored.panelWidth - (360 + 60 / 1.12)) <= 3, `kayıt ölçeksiz CSS pikseli (${g.stored.panelWidth})`);
+    await page.screenshot({ path: `${OUT}/o-1-duzen-solda.png` });
+    // Porte yüksekliği (porte açıkken alt kenar)
+    await page.click('#staffTopSwitch');
+    const ch = () => page.evaluate(() => Math.round(document.getElementById('contour').getBoundingClientRect().height));
+    const h0 = await ch();
+    await drag('#staffResizer', 0, 56);
+    const h1 = await ch();
+    assert.ok(Math.abs(h1 - h0 - 56) <= 4, `porte alt kenarından uzar (${h0} → ${h1})`);
+    await page.focus('#staffResizer');
+    await page.keyboard.press('ArrowUp');
+    assert.ok(Math.abs((await ch()) - h1 + 16 * 1.12) <= 3, '↑ kısaltır');
+    // Düzeni sıfırla
+    await go(page, 'ayarlar');
+    await page.click('#layoutReset');
+    await go(page, 'sinav');
+    g = await geo();
+    assert.deepEqual([g.panel, g.stored, g.panelL > g.ws], [360, null, true], 'sıfırla → varsayılan (sağda, 360)');
+    // Geliştirici: düzen düzenleme modu → sıra ve panel genişliği CONFIG.LAYOUT'a, ayarlar.json'a girer
+    await go(page, 'ayarlar');
+    await page.click('label:has(#layoutEditToggle)');
+    await go(page, 'sinav');
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('layout-edit')), true);
+    await page.focus('#tuner');
+    await page.keyboard.press('ArrowUp');                              // "Porte ve öneriler" kartı yukarı
+    const ord = await page.evaluate(() => ({ cfg: window.solfejLab.CONFIG.LAYOUT.ORDER.workspace, tunerTop: document.getElementById('tuner').getBoundingClientRect().top, notesTop: document.querySelector('[data-card="notes"]').getBoundingClientRect().top }));
+    assert.deepEqual(ord.cfg, ['tuner', 'notes']);
+    assert.ok(ord.tunerTop < ord.notesTop, 'kart ekranda da üstte');
+    // Seçenekler panelinde sürükle-bırak: "Ses ayarları" grubunu en üste
+    const sesBox = await page.locator('#examAudioSlot').boundingBox(), tabsBox = await page.locator('#examTabs').boundingBox();
+    await page.mouse.move(sesBox.x + 30, sesBox.y + 10); await page.mouse.down();
+    await page.mouse.move(sesBox.x + 30, sesBox.y - 40, { steps: 5 }); await page.mouse.move(tabsBox.x + 30, tabsBox.y + 2, { steps: 8 }); await page.mouse.up();
+    assert.equal((await page.evaluate(() => window.solfejLab.CONFIG.LAYOUT.ORDER.options))[0], 'ses', 'sürükle-bırak: ses ayarları en üstte');
+    await drag('#panelResizer', -40);
+    const pw = await page.evaluate(() => window.solfejLab.CONFIG.LAYOUT.PANEL_WIDTH);
+    assert.ok(Math.abs(pw - 400) <= 3, `düzenleme modunda genişlik yayın ayarına (${pw})`);
+    assert.equal((await geo()).stored, null, 'düzenleme modunda kişisel kayıt yok');
+    await page.screenshot({ path: `${OUT}/o-2-duzenleme-modu.png` });
+    await go(page, 'ayarlar');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#publishDownload')]);
+    const pub = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+    log('ayarlar.json (düzen):', JSON.stringify(pub.LAYOUT));
+    assert.deepEqual(pub.LAYOUT.ORDER.workspace, ['tuner', 'notes']);
+    assert.equal(pub.LAYOUT.ORDER.options[0], 'ses');
+    assert.equal(pub.LAYOUT.PANEL_WIDTH, pw);
+    await page.click('label:has(#layoutEditToggle)');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // A1: ayarlar.json'daki düzen kullanıcı sitesinde varsayılan; kişinin düzeni önde. Telefonda tutamak yok, yazı boyutu geçerli
+  {
+    const PUBL = { UI: { THEME: 'yeni' }, LAYOUT: { PANEL_WIDTH: 420, ORDER: { workspace: ['tuner', 'notes'] } } };
+    const { context, page } = await openPage('offline', null, { site: 'user', hash: 'sinav', width: 1440, height: 900, published: PUBL });
+    let w = await page.evaluate(() => Math.round(document.getElementById('examPanel').getBoundingClientRect().width));
+    assert.equal(w, 420, 'kullanıcı sitesi ayarlar.json düzeniyle açılır');
+    assert.ok(await page.evaluate(() => document.getElementById('tuner').getBoundingClientRect().top < document.querySelector('[data-card="notes"]').getBoundingClientRect().top), 'yayındaki kart sırası');
+    await page.evaluate(() => localStorage.setItem('solfejlab.layout.v1', JSON.stringify({ v: 1, panelWidth: 300 })));
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg);
+    w = await page.evaluate(() => Math.round(document.getElementById('examPanel').getBoundingClientRect().width));
+    assert.equal(w, 300, 'kişinin düzeni ayarlar.json\'ın önünde');
+    assert.equal(await page.locator('#layoutEditToggle').count(), 0, 'kullanıcı sitesinde düzenleme modu yok');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => localStorage.setItem('solfejlab.layout.v1', JSON.stringify({ v: 1, fontScale: 'cokbuyuk', density: 'siki' })));
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg);
+    const ph = await page.evaluate(() => ({ handle: document.getElementById('panelResizer').getClientRects().length, zoom: getComputedStyle(document.querySelector('.app')).zoom, over: document.documentElement.scrollWidth - innerWidth }));
+    log('telefon düzeni:', JSON.stringify(ph));
+    assert.deepEqual([ph.handle, +ph.zoom], [0, 1.25], 'telefonda tutamak yok; yazı boyutu geçerli');
+    assert.ok(ph.over <= 0, 'telefonda yatay taşma yok');
+    await context.close();
   }
 }
 

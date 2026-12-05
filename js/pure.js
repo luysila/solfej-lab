@@ -93,6 +93,56 @@ export const THEMES = ['klasik', 'yeni'];
 /** Yeni tema mı? (CONFIG.UI.THEME; özel sınav oturumunda da genel ayar geçerlidir) */
 export const isYeniTema = (cfg = CONFIG) => cfg?.UI?.THEME === 'yeni';
 
+// ── Düzen (yeni tema, istek-4 A1): panel genişliği, porte yüksekliği, yazı boyutu, yoğunluk, kart sırası ──
+// Kişinin düzeni tarayıcıda (solfejlab.layout.v1); CONFIG.LAYOUT (ayarlar.json) yalnız varsayılandır.
+export const PANEL_SIDES = ['sag', 'sol'];
+export const FONT_SCALES = { kucuk: 0.9, normal: 1, buyuk: 1.12, cokbuyuk: 1.25 };   // tüm arayüzün ölçeği
+export const DENSITIES = ['siki', 'normal', 'ferah'];
+export const COLOR_MODES = ['acik', 'koyu', 'sistem'];
+/** Sıralanabilen kartlar: kap adı → kart adları (varsayılan sıra) */
+export const LAYOUT_CARDS = { workspace: ['notes', 'tuner'], tuner: ['porte', 'oneri'], options: ['sekme', 'kontrol', 'ses'] };
+export const STAFF_HEIGHT_RANGE = [140, 520];
+/** Kayıtlı sırayı ayıklar: bilinmeyen ve yinelenen adlar atılır, eksik kartlar varsayılan sırayla sona eklenir */
+export function normalizeOrder(list, defaults) {
+  const out = [];
+  for (const n of Array.isArray(list) ? list : []) if (defaults.includes(n) && !out.includes(n)) out.push(n);
+  for (const n of defaults) if (!out.includes(n)) out.push(n);
+  return out;
+}
+/** Kişisel düzen kaydı (solfejlab.layout.v1): yalnız geçerli alanlar kalır */
+export function normalizeLayoutPrefs(raw) {
+  const out = { v: 1 };
+  if (!isPlainObject(raw)) return out;
+  if (PANEL_SIDES.includes(raw.side)) out.side = raw.side;
+  if (Number.isFinite(raw.panelWidth) && raw.panelWidth >= 200 && raw.panelWidth <= 1600) out.panelWidth = Math.round(raw.panelWidth);
+  if (Number.isFinite(raw.staffHeight)) out.staffHeight = Math.round(clamp(raw.staffHeight, ...STAFF_HEIGHT_RANGE));
+  if (raw.fontScale in FONT_SCALES) out.fontScale = raw.fontScale;
+  if (DENSITIES.includes(raw.density)) out.density = raw.density;
+  return out;
+}
+/** Etkin düzen: CONFIG.LAYOUT (varsayılan) + kişinin değiştirdikleri */
+export function effectiveLayout(L, prefs = {}) {
+  return {
+    side: prefs.side ?? L.PANEL_SIDE,
+    panelWidth: prefs.panelWidth ?? L.PANEL_WIDTH,
+    staffHeight: prefs.staffHeight ?? L.STAFF_HEIGHT,
+    fontScale: prefs.fontScale ?? L.FONT_SCALE,
+    density: prefs.density ?? L.DENSITY,
+    order: Object.fromEntries(Object.entries(LAYOUT_CARDS).map(([k, d]) => [k, normalizeOrder(L.ORDER?.[k], d)])),
+  };
+}
+/**
+ * Panel genişliğinin sınırları (px, ölçeksiz CSS pikseli). avail: bölümün iç genişliği, viewport: ekran genişliği,
+ * gap: çalışma alanı ile panel arası. En az PANEL_MIN; en fazla ekranın PANEL_MAX_FRAC'ı ve çalışma alanına WORKSPACE_MIN bırakan değer.
+ */
+export function panelWidthBounds(avail, viewport, L, gap = 20) {
+  const max = Math.min(viewport * L.PANEL_MAX_FRAC, avail - L.WORKSPACE_MIN - gap);
+  return { min: L.PANEL_MIN, max: Math.max(L.PANEL_MIN, Math.floor(max)) };
+}
+export const clampPanelWidth = (w, avail, viewport, L, gap = 20) => { const b = panelWidthBounds(avail, viewport, L, gap); return Math.round(clamp(w, b.min, b.max)); };
+/** Renk modu: 'sistem' → cihazın tercihi (prefers-color-scheme). @returns {'acik'|'koyu'} */
+export const resolveColorMode = (mode, systemDark) => (mode === 'koyu' || (mode === 'sistem' && systemDark) ? 'koyu' : 'acik');
+
 /**
  * Özel ayarlardan yalnızca izin verilen yolları bırakır (kullanıcı sitesinde kişisel ayarlar).
  * Bir yol, kendisini ve altındaki her şeyi kapsar: 'SHORTCUTS' → SHORTCUTS.replay …
@@ -1577,6 +1627,21 @@ export function validateConfig(cfg) {
   oneOf(cfg.UI?.VIEW_MODE, VIEW_MODES, 'UI.VIEW_MODE');
   oneOf(cfg.UI?.THEME, THEMES, 'UI.THEME');
   oneOf(cfg.UI?.VIEW_MODE_MOBILE, VIEW_MODES, 'UI.VIEW_MODE_MOBILE');
+  const L = cfg.LAYOUT;                                          // düzen (yeni tema)
+  oneOf(L?.PANEL_SIDE, PANEL_SIDES, 'LAYOUT.PANEL_SIDE');
+  num(L?.PANEL_MIN, 200, 600, 'LAYOUT.PANEL_MIN');
+  num(L?.PANEL_WIDTH, 200, 1600, 'LAYOUT.PANEL_WIDTH');
+  if (L?.PANEL_WIDTH < L?.PANEL_MIN) errs.push('LAYOUT.PANEL_WIDTH, LAYOUT.PANEL_MIN değerinden küçük olamaz');
+  num(L?.PANEL_MAX_FRAC, 0.2, 0.8, 'LAYOUT.PANEL_MAX_FRAC');
+  num(L?.WORKSPACE_MIN, 300, 1200, 'LAYOUT.WORKSPACE_MIN');
+  num(L?.STAFF_HEIGHT, ...STAFF_HEIGHT_RANGE, 'LAYOUT.STAFF_HEIGHT');
+  num(L?.KEY_STEP, 2, 100, 'LAYOUT.KEY_STEP');
+  oneOf(L?.FONT_SCALE, Object.keys(FONT_SCALES), 'LAYOUT.FONT_SCALE');
+  oneOf(L?.DENSITY, DENSITIES, 'LAYOUT.DENSITY');
+  for (const [k, names] of Object.entries(L?.ORDER || {})) {
+    if (!LAYOUT_CARDS[k]) { errs.push(`LAYOUT.ORDER.${k}: bilinmeyen kap`); continue; }
+    if (!Array.isArray(names) || names.some((n) => !LAYOUT_CARDS[k].includes(n))) errs.push(`LAYOUT.ORDER.${k}: yalnız ${LAYOUT_CARDS[k].join(', ')}`);
+  }
   num(cfg.HISTORY?.MAX_ENTRIES, 1, 1000, 'HISTORY.MAX_ENTRIES');
   for (const [p, v] of textLeaves(cfg.TEXTS)) {                // arayüz adları: boş olamaz, uzunluk sınırı
     if (typeof v !== 'string' || !v.trim()) errs.push(`TEXTS.${p}: ad boş olamaz`);

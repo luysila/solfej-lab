@@ -14,6 +14,7 @@ import { drillActive, el, examActive, mode, setText, starting } from './ui.js';
 import { onStartDrill } from './app.js';
 import { T, storageGet, storageSet } from './settings.js';
 import { loadHistory } from './summary.js';
+import { applyLayout } from './duzen.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -128,6 +129,7 @@ export function placeYeniLayout() {
   else if (menu.previousSibling !== anchors.menu) anchors.menu.after(menu);
   if (!narrow) closeDrawer();
   document.documentElement.classList.toggle('yeni-narrow', narrow);
+  applyLayout();                                    // düzen: panel tutamağı etkin bölüme, genişlik bölüme göre sınırlanır
 }
 export const drawerOpen = () => document.documentElement.classList.contains('drawer-open');
 export function openDrawer() {

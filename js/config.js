@@ -191,6 +191,26 @@ export const CONFIG = {
     COACH_FAR_CENTS: 70,          // ortalama sapma bunu aşarsa "epey pes/tiz" söyleyişi (yoksa "biraz pes/tiz")
   },
 
+  // ══ 7b. DÜZEN (yalnız yeni temada; istek-4 A1) ══════════════════════
+  // Bunlar varsayılandır (ayarlar.json ile yayınlanır); kişinin değiştirdiği düzen tarayıcısında saklanır (solfejlab.layout.v1)
+  // ve bunların önüne geçer. Geniş ekranda (≥ 1100 px) panel kenarı sürüklenerek, porte alt kenarından boyutlandırılır.
+  LAYOUT: {
+    PANEL_SIDE: 'sag',            // seçenekler paneli: 'sag' (sağda) | 'sol' (solda)
+    PANEL_WIDTH: 360,             // panel genişliği (px)
+    PANEL_MIN: 280,               // panel en az (px)
+    PANEL_MAX_FRAC: 0.5,          // panel en fazla ekranın bu oranı
+    WORKSPACE_MIN: 480,           // çalışma alanına en az bu kadar kalır (px)
+    STAFF_HEIGHT: 230,            // porte/grafik alanının yüksekliği (px)
+    KEY_STEP: 16,                 // tutamak odaktayken ←/→ (↑/↓) her basışta bu kadar px
+    FONT_SCALE: 'normal',         // yazı boyutu (tüm arayüzü ölçekler): 'kucuk' | 'normal' | 'buyuk' | 'cokbuyuk'
+    DENSITY: 'normal',            // boşluklar: 'siki' | 'normal' | 'ferah'
+    // Kart sırası (geliştirici sitesinde "Düzen düzenleme modu" ile sürükle-bırak; "Yayın ayarlarını indir" ile ayarlar.json'a girer)
+    //  workspace: çalışma alanı (notes = Okunacak sesler, tuner = porte ve öneriler kartı)
+    //  tuner: kartın içi (porte = porte/grafik, oneri = Öneriler ve süreklilik)
+    //  options: seçenekler paneli (sekme = alt sekmeler, kontrol = seçenekler ve düğmeler, ses = ses ayarları)
+    ORDER: { workspace: ['notes', 'tuner'], tuner: ['porte', 'oneri'], options: ['sekme', 'kontrol', 'ses'] },
+  },
+
   // ══ 8. KAYIT — "Önceki Testlerim" ═══════════════════════════════════
   HISTORY: {
     ENABLED: true,
@@ -314,6 +334,34 @@ export const CONFIG = {
     weakLabel: 'Üzerinde çalıştıkların',
     btnWeakPractice: 'Bunları çalış',
     btnOptions: 'Seçenekler',
+    // Düzen (yeni tema, istek-4 A1)
+    layoutSide: 'Seçenekler paneli',
+    layoutRight: 'Sağda',
+    layoutLeft: 'Solda',
+    layoutPanelWidth: 'Panel genişliği',
+    layoutStaffHeight: 'Porte yüksekliği',
+    layoutFont: 'Yazı boyutu',
+    fontSmall: 'Küçük',
+    fontNormal: 'Normal',
+    fontLarge: 'Büyük',
+    fontXL: 'Çok büyük',
+    layoutDensity: 'Yoğunluk',
+    densTight: 'Sıkı',
+    densNormal: 'Normal',
+    densRoomy: 'Ferah',
+    layoutCoachFont: 'Yönlendirme yazısı boyutu',
+    btnLayoutReset: 'Düzeni sıfırla',
+    layoutEditMode: 'Düzen düzenleme modu',
+    layoutEditNote: 'Kartları sürükleyin (ya da seçip ↑/↓). Sıra ve panel genişliği “Yayın ayarlarını indir” ile ayarlar.json’a girer.',
+    panelResizerLabel: 'Panel genişliği (sürükleyin ya da ←/→)',
+    staffResizerLabel: 'Porte yüksekliği (sürükleyin ya da ↑/↓)',
+    cardNotes: 'Okunacak sesler',
+    cardTuner: 'Porte ve öneriler',
+    cardStaff: 'Porte',
+    cardCoach: 'Öneriler · süreklilik',
+    cardTabs: 'Sekmeler',
+    cardControls: 'Seçenekler ve düğmeler',
+    cardAudio: 'Ses ayarları',
     btnPublishDownload: 'Yayın ayarlarını indir',
     btnPublishLoad: 'Yayındaki ayarları yükle',
     publishNote: 'Bu dosyayı proje klasörüne koy ve GitHub’a gönder; kullanıcı sitesi bu ayarlarla açılır.',

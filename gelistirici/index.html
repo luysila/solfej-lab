@@ -9,28 +9,29 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi · Geliştirici</title>
 
-<link rel="stylesheet" href="../css/style.css?v=202612052233">
+<link rel="stylesheet" href="../css/style.css?v=202612052329">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052233">
+<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052329">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "../js/app.js": "../js/app.js?v=202612052233",
-    "../js/audio.js": "../js/audio.js?v=202612052233",
-    "../js/config.js": "../js/config.js?v=202612052233",
-    "../js/custom.js": "../js/custom.js?v=202612052233",
-    "../js/drill.js": "../js/drill.js?v=202612052233",
-    "../js/keys.js": "../js/keys.js?v=202612052233",
-    "../js/mic.js": "../js/mic.js?v=202612052233",
-    "../js/nav.js": "../js/nav.js?v=202612052233",
-    "../js/pure.js": "../js/pure.js?v=202612052233",
-    "../js/settings.js": "../js/settings.js?v=202612052233",
-    "../js/staff.js": "../js/staff.js?v=202612052233",
-    "../js/summary.js": "../js/summary.js?v=202612052233",
-    "../js/ui.js": "../js/ui.js?v=202612052233",
-    "../js/yeni.js": "../js/yeni.js?v=202612052233"
+    "../js/app.js": "../js/app.js?v=202612052329",
+    "../js/audio.js": "../js/audio.js?v=202612052329",
+    "../js/config.js": "../js/config.js?v=202612052329",
+    "../js/custom.js": "../js/custom.js?v=202612052329",
+    "../js/drill.js": "../js/drill.js?v=202612052329",
+    "../js/duzen.js": "../js/duzen.js?v=202612052329",
+    "../js/keys.js": "../js/keys.js?v=202612052329",
+    "../js/mic.js": "../js/mic.js?v=202612052329",
+    "../js/nav.js": "../js/nav.js?v=202612052329",
+    "../js/pure.js": "../js/pure.js?v=202612052329",
+    "../js/settings.js": "../js/settings.js?v=202612052329",
+    "../js/staff.js": "../js/staff.js?v=202612052329",
+    "../js/summary.js": "../js/summary.js?v=202612052329",
+    "../js/ui.js": "../js/ui.js?v=202612052329",
+    "../js/yeni.js": "../js/yeni.js?v=202612052329"
   }
 }
 </script>
@@ -96,16 +97,16 @@
 
   <!-- ══ Sınav ══ -->
   <section class="section" id="sec-exam" data-sec="sinav" hidden>
-    <div class="panel" id="examPanel">
+    <div class="panel" id="examPanel" data-cards="options">
       <div class="panel-head"><h2 data-text="panelExam">Sınav</h2></div>
       <!-- Alt sekmeler: Standart sınav · Kendi sınavını hazırla (#kendi-sinavim) -->
-      <div class="tabs" id="examTabs" role="tablist" aria-label="Sınav türü">
+      <div class="tabs" id="examTabs" data-card="sekme" role="tablist" aria-label="Sınav türü">
         <button class="tab" type="button" role="tab" data-etab="std" aria-selected="true" data-text="examTabStd">Standart sınav</button>
         <button class="tab" type="button" role="tab" data-etab="custom" aria-selected="false" data-text="examTabCustom">Kendi sınavını hazırla</button>
       </div>
     <div id="examControls">
-      <p class="exam-info" id="examInfo"></p>
-      <div class="actions mainbar">
+      <p class="exam-info" id="examInfo" data-card="kontrol"></p>
+      <div class="actions mainbar" data-card="kontrol">
         <button class="btn primary" id="startBtn" type="button" data-text="btnStart">▶ Teste Başla</button>
         <button class="btn" id="examReplayBtn" type="button" disabled data-text="btnExamReplay">↻ Tekrar Çal</button>
         <button class="btn" id="examPauseBtn" type="button" disabled data-text="btnPause">⏸ Duraklat</button>
@@ -114,9 +115,9 @@
       </div>
     </div>
       <!-- Kendi sınavını hazırla: kompakt pencere (js/custom.js üretir) -->
-      <div class="cx" id="customExam" hidden></div>
+      <div class="cx" id="customExam" data-card="kontrol" hidden></div>
       <!-- Yeni tema: ses ayarları (mikrofon, eşik, oktav, görünüm) seçeneklerin altında -->
-      <div class="audio-slot only-yeni" id="examAudioSlot"></div>
+      <div class="audio-slot only-yeni" id="examAudioSlot" data-card="ses"></div>
     </div>
 
   <!-- ── Sınav sonucu: teşhis ekranı ── -->
@@ -167,11 +168,13 @@
     </div>
   </section>
 
+    <!-- Yeni tema, geniş ekran: çalışma alanı ile seçenekler paneli arasındaki tutamak (sürükle; ←/→; çift tıklama varsayılan). js/duzen.js etkin bölüme taşır -->
+    <div class="panel-resizer only-yeni" id="panelResizer" role="separator" aria-orientation="vertical" tabindex="0"><span class="sr-only" data-text="panelResizerLabel">Panel genişliği</span></div>
     <div class="ws-slot" id="examSlot">
       <!-- ── Çalışma alanı: Sınav ve Serbest çalışma bölümleri arasında taşınır (kopyalanmaz) ── -->
-      <div class="workspace" id="workspace">
+      <div class="workspace" id="workspace" data-cards="workspace">
       <!-- ── Okunacak sesler ── -->
-      <section class="panel" aria-label="Okunacak sesler">
+      <section class="panel" data-card="notes" aria-label="Okunacak sesler">
         <div class="panel-head">
           <h2><span data-text="panelNotes">Okunacak sesler</span> <span class="ex-title" id="exTitle"></span></h2>
           <!-- Yeni tema: porte iki modda da tek anahtarla, başlık satırında (varsayılan kapalı) -->
@@ -195,7 +198,7 @@
       </section>
 
       <!-- ── Akort aleti ── -->
-      <section class="panel tuner" id="tuner" data-zone="none" aria-label="Akort ibresi">
+      <section class="panel tuner" id="tuner" data-card="tuner" data-cards="tuner" data-zone="none" aria-label="Akort ibresi">
         <div class="panel-head"><h2 data-text="panelTuner">Akort</h2></div>
         <div class="readouts">
           <div class="target">
@@ -215,7 +218,7 @@
         </div>
 
         <div class="contour">
-          <div class="contour-head">
+          <div class="contour-head" data-card="porte">
             <span class="ch-staff">Porte · <span class="ch-time">son <span id="staffSpan">6</span> sn · </span>okunan perde, nota yazımına göre</span>
             <span class="ch-cents" hidden>Perde grafiği · son <span id="contourSpan">6</span> sn · hedefe göre sapma (sent)</span>
             <span class="contour-legend">
@@ -226,7 +229,7 @@
               <span class="ch-staff"><i class="key-line k-guide"></i><span data-text="legendGuide">Hedef</span></span>
             </span>
           </div>
-          <div class="view-row">
+          <div class="view-row" data-card="porte">
             <canvas id="contour" role="img" aria-label="Okunan perde, nota portesi üzerinde"></canvas>
             <!-- Dikey akort aleti: aşağı pes, yukarı tiz; uçlar bir yarım ses aşağı/yukarı -->
             <div class="vgauge" aria-hidden="true">
@@ -235,10 +238,12 @@
               <div class="ticks" id="ticks"></div>
             </div>
           </div>
-          <p class="coach idle" id="coachLine" role="status" aria-live="polite"></p>
+          <!-- Yeni tema: porte yüksekliği alt kenardan sürüklenir (js/duzen.js) -->
+          <div class="staff-resizer only-yeni" id="staffResizer" data-card="porte" role="separator" aria-orientation="horizontal" tabindex="0"><span class="sr-only" data-text="staffResizerLabel">Porte yüksekliği</span></div>
+          <p class="coach idle" id="coachLine" data-card="oneri" role="status" aria-live="polite"></p>
         </div>
 
-        <div class="sustain">
+        <div class="sustain" data-card="oneri">
           <div class="sustain-head"><span data-text="labelSustain">Süreklilik (sustain)</span><span class="mono" id="sustainText">0,00 / 0,25 s</span></div>
           <div class="bar"><div class="fill" id="sustainFill"></div></div>
         </div>
@@ -292,7 +297,7 @@
 
   <!-- ══ Serbest çalışma ══ -->
   <section class="section" id="sec-practice" data-sec="serbest" hidden>
-    <div class="panel" id="practicePanel">
+    <div class="panel" id="practicePanel" data-cards="options">
       <div class="panel-head"><h2 data-text="panelPractice">Serbest çalışma</h2></div>
       <div class="busy" id="practiceBusy" hidden>
         <p data-text="practiceBusyMsg">Sürmekte olan bir sınav var; serbest çalışma için önce sınavı bitirin.</p>
@@ -300,11 +305,11 @@
       </div>
     <div id="practiceControls">
       <!-- Alt sekmeler: Tek soru (kendin seçersin) · Alıştırma (rastgele soru dizisi) -->
-      <div class="tabs" id="practiceTabs" role="tablist" aria-label="Serbest çalışma türü">
+      <div class="tabs" id="practiceTabs" data-card="sekme" role="tablist" aria-label="Serbest çalışma türü">
         <button class="tab" type="button" role="tab" data-ptab="single" aria-selected="true" data-text="practiceTabSingle">Tek soru</button>
         <button class="tab" type="button" role="tab" data-ptab="drill" aria-selected="false" data-text="practiceTabDrill">Alıştırma</button>
       </div>
-      <div class="fields" id="singleFields">
+      <div class="fields" id="singleFields" data-card="kontrol">
         <label class="field"><span>Kök ses</span><select id="rootSelect"></select></label>
         <label class="field"><span>Kök oktavı</span><select id="octaveSelect"></select></label>
         <label class="field"><span>Ses / aralık / akor</span><select id="typeSelect"></select></label>
@@ -320,8 +325,8 @@
           <option value="both" data-text="playbackBoth">Önce ayrı, sonra birlikte</option>
         </select></label>
       </div>
-      <div class="cx" id="drillSetup" hidden></div>
-      <div class="actions mainbar">
+      <div class="cx" id="drillSetup" data-card="kontrol" hidden></div>
+      <div class="actions mainbar" data-card="kontrol">
         <button class="btn primary big only-yeni" id="homePlayBtn" type="button" data-text="btnHomePlay">▶ Çal</button>
         <button class="btn primary" id="playBtn" type="button" data-ponly="single" data-text="btnPlay">▶ Çal &amp; Başla</button>
         <button class="btn primary" id="drillStartBtn" type="button" data-ponly="drill" hidden data-text="btnDrillStart">▶ Alıştırmayı başlat</button>
@@ -332,7 +337,7 @@
         <button class="btn ghost" id="resetBtn" type="button" data-ponly="single" disabled data-text="btnReset">⟲ Sıfırla</button>
       </div>
     </div>
-      <div class="audio-slot only-yeni" id="practiceAudioSlot"></div>
+      <div class="audio-slot only-yeni" id="practiceAudioSlot" data-card="ses"></div>
     </div>
     <!-- Alıştırma sonucu: sorulan aralık/akorlar (durumlarıyla), sonuç ve süre -->
     <div class="panel" id="drillResult" hidden>
@@ -487,6 +492,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="../js/app.js?v=202612052233"></script>
+<script type="module" src="../js/app.js?v=202612052329"></script>
 </body>
 </html>

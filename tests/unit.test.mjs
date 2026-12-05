@@ -978,3 +978,42 @@ test('Zorlanılan konular: ağırlıklı seçim ve alıştırmaya katma (sınav 
   assert.ok(focus.every((q) => (q.type.id === 'd5') || (q.type.id === 'diminished' && q.inversion === 1)));
   for (let i = 1; i < focus.length; i++) assert.notEqual(focus[i].weakKey, focus[i - 1].weakKey, 'art arda aynı öğe yok');
 });
+
+// ── istek-4 A1: düzen ──
+test('Düzen: kişisel kayıt ayıklanır, varsayılanın önüne geçer; kart sırası onarılır', () => {
+  const L = M.DEFAULT_CONFIG.LAYOUT;
+  assert.deepEqual(M.normalizeLayoutPrefs({ side: 'sol', panelWidth: 412.4, staffHeight: 9999, fontScale: 'dev', density: 'ferah', x: 1 }),
+    { v: 1, side: 'sol', panelWidth: 412, staffHeight: 520, density: 'ferah' }, 'bilinmeyen ve geçersiz alanlar atılır, porte sınırda');
+  assert.deepEqual(M.normalizeLayoutPrefs('bozuk'), { v: 1 });
+  const e = M.effectiveLayout(L, { panelWidth: 420, fontScale: 'buyuk' });
+  assert.equal(e.panelWidth, 420, 'kişinin değeri geçerli');
+  assert.equal(e.side, L.PANEL_SIDE, 'değiştirmediği alan varsayılandan (ayarlar.json)');
+  assert.equal(e.fontScale, 'buyuk');
+  assert.deepEqual(M.effectiveLayout({ ...L, ORDER: { workspace: ['tuner', 'tuner', 'yok'] } }).order.workspace, ['tuner', 'notes'], 'yinelenen/bilinmeyen atılır, eksik sona');
+  assert.deepEqual(M.normalizeOrder(null, ['a', 'b']), ['a', 'b']);
+});
+
+test('Düzen: panel genişliği sınırları (en az 280, en fazla ekranın %50\'si, çalışma alanına en az 480)', () => {
+  const L = M.DEFAULT_CONFIG.LAYOUT;
+  assert.deepEqual(M.panelWidthBounds(1256, 1280, L), { min: 280, max: 640 }, 'geniş ekranda ekranın yarısı');
+  assert.deepEqual(M.panelWidthBounds(1076, 1100, L), { min: 280, max: 550 }, '1100 px: yarısı (550)');
+  assert.equal(M.panelWidthBounds(900, 1100, L).max, 400, 'dar bölüm: çalışma alanına 480 + aralık kalır');
+  assert.equal(M.clampPanelWidth(100, 1256, 1280, L), 280);
+  assert.equal(M.clampPanelWidth(5000, 1256, 1280, L), 640);
+  assert.equal(M.clampPanelWidth(360.4, 1256, 1280, L), 360);
+  assert.deepEqual(M.panelWidthBounds(500, 600, L), { min: 280, max: 280 }, 'yer yoksa en az değer');
+});
+
+test('Düzen: validateConfig LAYOUT sınırlarını denetler', () => {
+  const v = (over) => M.validateConfig(M.deepMerge(M.DEFAULT_CONFIG, { LAYOUT: over }));
+  assert.deepEqual(v({}), []);
+  assert.ok(v({ PANEL_SIDE: 'orta' }).some((e) => /PANEL_SIDE/.test(e)));
+  assert.ok(v({ PANEL_WIDTH: 250 }).some((e) => /PANEL_WIDTH/.test(e)), 'PANEL_MIN\'den küçük olamaz');
+  assert.ok(v({ FONT_SCALE: 'dev' }).some((e) => /FONT_SCALE/.test(e)));
+  assert.ok(v({ ORDER: { workspace: ['notes', 'x'] } }).some((e) => /ORDER\.workspace/.test(e)));
+  assert.ok(v({ ORDER: { yok: [] } }).some((e) => /ORDER\.yok/.test(e)));
+  // ayarlar.json'dan gelen sıra kabul edilir (dizi değerli sözlük ayıklamadan geçer)
+  const r = M.resolvePublished({ LAYOUT: { ORDER: { workspace: ['tuner', 'notes'] }, PANEL_WIDTH: 420 } });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.clean.LAYOUT.ORDER.workspace, ['tuner', 'notes']);
+});

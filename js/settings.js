@@ -12,6 +12,7 @@ import { applyShortcutHints, renderShortcuts } from './keys.js';
 import { practicePlayback } from './app.js';
 import { currentSection, showSection } from './nav.js';
 import { toggleHistoryPop } from './yeni.js';
+import { applyLayout, buildLayoutIntro, renderLayoutControls } from './duzen.js';
 
 // ── Ayarlar paneli (şema ile üretilir: yeni ayar eklemek için SETTINGS_SCHEMA'ya bir satır yeter) ──
 // ── Arayüz adları (CONFIG.TEXTS) — yazılar textContent ile; [data-text="yol"] taşıyan her öğe düzenlenebilir ──
@@ -217,6 +218,20 @@ export const SETTINGS_SCHEMA = [
     { path: 'PRACTICE.SHOW_RESULTS', label: 'Alıştırma bitince soru listesi', type: 'bool' },
     { path: 'PRACTICE.SAVE_HISTORY', label: 'Alıştırmaları "Önceki testlerim"e kaydet', type: 'bool' },
   ] },
+  // Düzen (yalnız yeni temada görünür; kişisel, anında uygulanır, solfejlab.layout.v1). Alanları yok: intro denetimleri kendisi saklar
+  { title: 'Düzen', tab: 'view', cls: 'only-yeni', intro: () => buildLayoutIntro(), fields: [] },
+  // Düzen varsayılanları (geliştirici; ayarlar.json'a girer). Kişinin düzeni bunların önüne geçer
+  { title: 'Düzen varsayılanları (yayın)', tab: 'view', devOnly: true, fields: [
+    { path: 'LAYOUT.PANEL_SIDE', label: 'Seçenekler paneli', type: 'select', options: [['sag', 'Sağda'], ['sol', 'Solda']] },
+    { path: 'LAYOUT.PANEL_WIDTH', label: 'Panel genişliği (px)', type: 'number', min: 200, max: 1600, step: 10 },
+    { path: 'LAYOUT.PANEL_MIN', label: 'Panel en az (px)', type: 'number', min: 200, max: 600, step: 10 },
+    { path: 'LAYOUT.PANEL_MAX_FRAC', label: 'Panel en fazla (ekranın %)', type: 'percent', min: 20, max: 80, step: 5 },
+    { path: 'LAYOUT.WORKSPACE_MIN', label: 'Çalışma alanı en az (px)', type: 'number', min: 300, max: 1200, step: 10 },
+    { path: 'LAYOUT.STAFF_HEIGHT', label: 'Porte yüksekliği (px)', type: 'number', min: 140, max: 520, step: 10 },
+    { path: 'LAYOUT.KEY_STEP', label: 'Tutamakta ok tuşu adımı (px)', type: 'number', min: 2, max: 100, step: 1 },
+    { path: 'LAYOUT.FONT_SCALE', label: 'Yazı boyutu', type: 'select', options: [['kucuk', 'Küçük'], ['normal', 'Normal'], ['buyuk', 'Büyük'], ['cokbuyuk', 'Çok büyük']] },
+    { path: 'LAYOUT.DENSITY', label: 'Yoğunluk', type: 'select', options: [['siki', 'Sıkı'], ['normal', 'Normal'], ['ferah', 'Ferah']] },
+  ] },
   { title: 'Görünüm', tab: 'view', fields: [
     { path: 'UI.VIEW_MODE', label: 'Görünüm varsayılanı', type: 'select', options: [['staff', 'Porte'], ['staff+graph', 'Porte + grafik'], ['graph', 'Grafik (sent)']] },
     { path: 'UI.VIEW_MODE_MOBILE', label: 'Görünüm varsayılanı (telefon)', type: 'select', options: [['staff', 'Porte'], ['staff+graph', 'Porte + grafik'], ['graph', 'Grafik (sent)']] },
@@ -245,6 +260,7 @@ export function buildSettingsForm() {
     if (!tabAllowed(group.tab) || (group.devOnly && !IS_DEV)) continue;   // kullanıcı sitesinde geliştirici grupları hiç kurulmaz
     const fs = el('fieldset', 'set-group');
     fs.dataset.tab = group.tab;
+    if (group.cls) fs.classList.add(group.cls);
     fs.append(el('legend', null, group.title));
     if (group.intro) fs.append(group.intro());
     const grid = el('div', 'settings-grid');
@@ -591,6 +607,8 @@ export function onConfigChanged(prev) {
   }
   updateVexPanel();
   applyCoachFont();
+  applyLayout();                                    // yeni tema: düzen (CONFIG.LAYOUT + kişisel düzen)
+  renderLayoutControls();
   applyShortcutHints();
   renderShortcuts();
   applyTexts();

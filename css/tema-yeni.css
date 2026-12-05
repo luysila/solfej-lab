@@ -234,7 +234,7 @@ html[data-theme="yeni"] .icon-btn { border-color: var(--ink); color: var(--ink);
 html[data-theme="yeni"] .chip { border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 999px; }
 
 /* Kartlar ve paneller: 1,5 px mürekkep kontur, 18 px köşe, yüzey dolgusu; gölge yok (yalnız önemlilerde sert gölge) */
-html[data-theme="yeni"] .panel { background: var(--surface); border: 1.5px solid var(--ink); border-radius: var(--radius); padding: 16px 18px; box-shadow: none; }
+html[data-theme="yeni"] .panel { background: var(--surface); border: 1.5px solid var(--ink); border-radius: var(--radius); padding: var(--pad-y, 16px) var(--pad-x, 18px); box-shadow: none; }
 html[data-theme="yeni"] .alert, html[data-theme="yeni"] .notice, html[data-theme="yeni"] .resume-banner { border: 1.5px solid var(--ink); border-radius: 14px; }
 html[data-theme="yeni"] .notice { background: #FFF1CF; }
 html[data-theme="yeni"] .alert { background: #FBE1D8; }
@@ -334,3 +334,74 @@ html[data-theme="yeni"] .about-list { color: rgba(246, 239, 227, .85); }
 /* Telefonda alt düğme çubuğu da krem; ana düğmeler 44 px'ten küçük değil */
 @media (max-width: 1099px) { html[data-theme="yeni"] .mainbar { border-top: 1.5px solid var(--ink); background: var(--cream); } }
 html[data-theme="yeni"] .sum-table th, html[data-theme="yeni"] .sum-table td { border-color: rgba(22, 22, 22, .15); }
+
+/* ── istek-4 A1: düzen (js/duzen.js) ──
+   Yazı boyutu: tüm arayüz ölçeklenir (zoom; --ui-zoom). Yoğunluk: boşluklar (--pad-y, --pad-x, --gap).
+   Geniş ekranda panel genişliği (--panel-w) ve yanı (data-panel-side), porte yüksekliği (--staff-h), kart sırası (CSS order). */
+html[data-theme="yeni"] .app { zoom: var(--ui-zoom, 1); }
+html[data-theme="yeni"][data-density="siki"] { --pad-y: 10px; --pad-x: 12px; --gap: 8px; }
+html[data-theme="yeni"][data-density="ferah"] { --pad-y: 22px; --pad-x: 26px; --gap: 20px; }
+html[data-theme="yeni"] .app, html[data-theme="yeni"] .section, html[data-theme="yeni"] .ws-slot,
+html[data-theme="yeni"] .workspace, html[data-theme="yeni"] .notes { gap: var(--gap, 12px); }
+html[data-theme="yeni"] .tuner { --view-h: var(--staff-h, 230px); }
+
+/* Kart sırası için kaplar esnek sütun; ara kaplar (display: contents) kartları doğrudan kaba bırakır */
+html[data-theme="yeni"] .tuner { display: flex; flex-direction: column; }
+html[data-theme="yeni"] .tuner > .contour { display: contents; }
+html[data-theme="yeni"] .tuner > .contour > .contour-head { margin-top: 14px; }
+html[data-theme="yeni"] .tuner > .panel-head, html[data-theme="yeni"] .tuner > .readouts { order: -1; }
+html[data-theme="yeni"] #staffPanel { order: 9; }
+html[data-theme="yeni"] #examPanel, html[data-theme="yeni"] #practicePanel { display: flex; flex-direction: column; }
+html[data-theme="yeni"] #examPanel[hidden], html[data-theme="yeni"] #practicePanel[hidden] { display: none; }
+html[data-theme="yeni"] #examControls:not([hidden]), html[data-theme="yeni"] #practiceControls:not([hidden]) { display: contents; }
+html[data-theme="yeni"] #examPanel > .panel-head, html[data-theme="yeni"] #practicePanel > .panel-head,
+html[data-theme="yeni"] #practiceBusy { order: -1; }
+html[data-theme="yeni"] #examPanel > *, html[data-theme="yeni"] #practicePanel > *, html[data-theme="yeni"] #practiceControls > * { min-width: 0; }
+
+/* Tutamaklar: yalnız geniş ekranda (telefon ve tablette sürükleyerek boyutlandırma yok) */
+html[data-theme="yeni"] .panel-resizer, html[data-theme="yeni"] .staff-resizer { display: none; }
+@media (min-width: 1100px) {
+  html[data-theme="yeni"] #sec-exam:not([hidden]), html[data-theme="yeni"] #sec-practice:not([hidden]) {
+    position: relative; grid-template-columns: minmax(min(var(--ws-min, 480px), 100%), 1fr) var(--panel-w, 360px);
+  }
+  html[data-theme="yeni"][data-panel-side="sol"] #sec-exam:not([hidden]), html[data-theme="yeni"][data-panel-side="sol"] #sec-practice:not([hidden]) {
+    grid-template-columns: var(--panel-w, 360px) minmax(min(var(--ws-min, 480px), 100%), 1fr);
+  }
+  html[data-theme="yeni"][data-panel-side="sol"] #summaryPanel, html[data-theme="yeni"][data-panel-side="sol"] #drillResult,
+  html[data-theme="yeni"][data-panel-side="sol"] #homeTop, html[data-theme="yeni"][data-panel-side="sol"] #sec-exam > .ws-slot,
+  html[data-theme="yeni"][data-panel-side="sol"] #sec-practice > .ws-slot { grid-column: 2; }
+  html[data-theme="yeni"][data-panel-side="sol"] #examPanel, html[data-theme="yeni"][data-panel-side="sol"] #practicePanel { grid-column: 1; }
+  html[data-theme="yeni"] .panel-resizer {
+    display: block; position: absolute; top: 0; bottom: 0; right: calc(var(--panel-w, 360px) + 4px); width: 12px; z-index: 5;
+    cursor: col-resize; touch-action: none; border-radius: 6px;
+  }
+  html[data-theme="yeni"][data-panel-side="sol"] .panel-resizer { right: auto; left: calc(var(--panel-w, 360px) + 4px); }
+  html[data-theme="yeni"] .panel-resizer::after {
+    content: ""; position: absolute; left: 4.5px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--line);
+  }
+  html[data-theme="yeni"] .panel-resizer:hover::after, html[data-theme="yeni"] .panel-resizer:focus-visible::after,
+  html[data-theme="yeni"].resizing .panel-resizer::after { background: var(--muted); }
+  html[data-theme="yeni"] .panel-resizer:focus-visible, html[data-theme="yeni"] .staff-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  html[data-theme="yeni"] .tuner:not(.no-staff) .staff-resizer { display: block; position: relative; height: 14px; margin: 2px 0 2px; cursor: row-resize; touch-action: none; border-radius: 6px; }
+  html[data-theme="yeni"] .staff-resizer::after {
+    content: ""; position: absolute; left: calc(50% - 24px); top: 5px; width: 48px; height: 4px; border-radius: 2px; background: var(--line);
+  }
+  html[data-theme="yeni"] .staff-resizer:hover::after, html[data-theme="yeni"].resizing-v .staff-resizer::after { background: var(--muted); }
+}
+html[data-theme="yeni"].resizing, html[data-theme="yeni"].resizing * { cursor: col-resize !important; user-select: none; }
+html[data-theme="yeni"].resizing-v, html[data-theme="yeni"].resizing-v * { cursor: row-resize !important; user-select: none; }
+
+/* Ayarlar → Görünüm → Düzen */
+html[data-theme="yeni"] .layout-box { display: grid; gap: 12px; margin-bottom: 8px; }
+html[data-theme="yeni"] .layout-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+html[data-theme="yeni"] .layout-line input[type="range"] { flex: 1 1 180px; }
+html[data-theme="yeni"] .layout-box .seg-ctl { display: flex; flex-wrap: wrap; }
+
+/* Geliştirici: düzen düzenleme modu — kartlar kesik çizgili, üstte etiket; sürüklenen kart soluk */
+html[data-theme="yeni"].layout-edit [data-card] { outline: 2px dashed rgba(var(--shadow-rgb), .45); outline-offset: 3px; cursor: grab; position: relative; }
+html[data-theme="yeni"].layout-edit [data-card]:focus-visible { outline-style: solid; outline-color: var(--accent); }
+html[data-theme="yeni"].layout-edit [data-card]::before {
+  content: "⠿ " attr(data-card-label); position: absolute; top: -12px; left: 10px; z-index: 6; pointer-events: none;
+  font: 700 11px/18px var(--font-body); padding: 0 8px; border-radius: 999px; border: 1px solid var(--ink); background: var(--mustard); color: #161616;
+}
+html[data-theme="yeni"].layout-edit .dragging { opacity: .55; }
