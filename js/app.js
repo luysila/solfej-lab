@@ -142,7 +142,7 @@ export function nextQuestion() {
   if (!session) return;
   // "Ben durdurana kadar" alıştırması: sona yaklaşınca sıradaki soru parçası üretilir
   if (session.drill && !session.drill.count && session.index >= session.questions.length - 2) {
-    session.appendQuestions(generateDrillChunk(session.drill, CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, session.drillRng));
+    session.appendQuestions(generateDrillChunk(session.drill, CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, session.drillRng, { bag: session.singleBag }));
   }
   if (session.isLast) { finishSession(); return; }
   session.index++;
@@ -342,13 +342,15 @@ export async function onStartDrill(def) {
   if (!ok) { assignStarting(false); renderAll(); return; }
   const seed = nextSeed(), rng = mulberry32(seed);
   let questions;
-  try { questions = generateDrillChunk(def, def.count || CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, rng); }
+  const bag = {};                                   // tek ses torbası: "durdurana kadar"da parçalar arasında sürer (yeni tema)
+  try { questions = generateDrillChunk(def, def.count || CONFIG.PRACTICE.DRILL_CHUNK, CONFIG, rng, { bag }); }
   catch (err) { assignStarting(false); showAlert(`Alıştırma oluşturulamadı: ${err.message}`); renderAll(); return; }
   assignStarting(false);
   hardReset();
   assignLastDiag(null);
   assignSession(new ExamSession(questions, { seed, startedAt: Date.now(), cfg: drillToConfig(def, CONFIG), drill: def }));
   session.drillRng = rng;                           // "durdurana kadar": sonraki parçalar aynı rastgele diziden
+  session.singleBag = bag;
   applySessionCfg();
   loadQuestion(session.current);
   fsm.go(S.PLAYING, { fresh: true });

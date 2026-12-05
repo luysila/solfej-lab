@@ -890,3 +890,36 @@ test('Önceki testlerim satırı ve "En iyin" (alıştırmalar sayılmaz)', () =
   assert.equal(M.bestExam([list[2]]), null);
   assert.equal(M.bestExam([]), null);
 });
+
+test('Yeni tema · tek ses torbası: 1000 tohumda 12 nota bitmeden tekrar yok, ardışık aynı nota adı yok', () => {
+  const yeni = M.deepMerge(M.DEFAULT_CONFIG, { UI: { THEME: 'yeni' } });
+  const dr = M.normalizeDrill({ kinds: ['single'], count: 0 }, yeni);
+  for (let seed = 1; seed <= 1000; seed++) {
+    const rng = M.mulberry32(seed), bag = {};
+    // "durdurana kadar": iki parça, torba parçalar arasında sürer
+    const qs = [...M.generateDrillChunk(dr, 20, yeni, rng, { bag }), ...M.generateDrillChunk(dr, 16, yeni, rng, { bag })];
+    const pcs = qs.map((q) => q.notes[0].midi % 12);
+    assert.equal(pcs.length, 36);
+    for (let i = 1; i < pcs.length; i++) assert.notEqual(pcs[i], pcs[i - 1], `tohum ${seed}: ardışık aynı nota (${i})`);
+    for (let b = 0; b < 3; b++) assert.equal(new Set(pcs.slice(b * 12, b * 12 + 12)).size, 12, `tohum ${seed}: torba ${b + 1} tekrarsız`);
+    for (const q of qs) assert.ok(q.notes[0].midi >= yeni.REGISTER.minMidi && q.notes[0].midi <= yeni.REGISTER.maxMidi);
+    // Standart sınav: 5 tek ses hepsi farklı nota adı
+    const ex = M.generateSession(yeni, M.mulberry32(seed)).filter((q) => q.kind === 'single').map((q) => q.notes[0].midi % 12);
+    assert.equal(new Set(ex).size, ex.length, `tohum ${seed}: sınavda tek sesler farklı`);
+  }
+});
+
+test('Klasik tema: soru üreticisi değişmedi (aynı tohum → aynı sorular, torba yok)', () => {
+  const a = M.generateSession(M.DEFAULT_CONFIG, M.mulberry32(4242)).map((q) => q.title);
+  const b = M.generateSession(M.DEFAULT_CONFIG, M.mulberry32(4242), { bag: {} }).map((q) => q.title);
+  assert.deepEqual(a, b);
+  assert.equal(a.length, 15);
+});
+
+test('nextFromBag: torba yenilenince ilk nota son notayla aynı olmaz', () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const rng = M.mulberry32(seed), st = {};
+    let prev = null;
+    for (let i = 0; i < 60; i++) { const pc = M.nextFromBag(st, rng); assert.notEqual(pc, prev); prev = pc; }
+  }
+});

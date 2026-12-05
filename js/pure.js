@@ -312,6 +312,29 @@ export function pickVoicing(type, cfg = CONFIG, rng = Math.random, avoid = null,
   return cands[Math.floor(rng() * cands.length)];
 }
 
+// ── Tek ses torbası (yeni tema): aynı nota adı (perde sınıfı) 12'si bitmeden tekrar gelmez ──
+/**
+ * Karıştırılmış torbadan sıradaki perde sınıfı (0 = Do … 11 = Si). state = { bag: [], last: null } diziler boyunca saklanır.
+ * Torba yenilenince ilk çıkan, son çıkanla aynı olmaz (ardışık iki soruda aynı nota adı hiç gelmez).
+ */
+export function nextFromBag(state, rng = Math.random) {
+  if (!state.bag?.length) {
+    const bag = shuffle([...Array(12).keys()], rng);   // sondan çekilir
+    if (state.last != null && bag[bag.length - 1] === state.last) [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+    state.bag = bag;
+  }
+  const pc = state.bag.pop();
+  state.last = pc;
+  return pc;
+}
+/** Verilen perde sınıfından bir tek ses: oktav register içinde rastgele (yazım pickVoicing'teki kurallarla) */
+export function pickSingleVoicing(pc, cfg = CONFIG, rng = Math.random, used = null) {
+  const { minMidi, maxMidi } = cfg.REGISTER;
+  const avoid = new Set(used || []);
+  for (let m = minMidi; m <= maxMidi; m++) if (m % 12 !== pc) avoid.add(`single:${m}`);   // başka nota adları elenir
+  return pickVoicing(TYPE_BY_ID.single, cfg, rng, avoid) || (used ? pickSingleVoicing(pc, cfg, rng, null) : null);
+}
+
 /** İki ses: havuzdan ağırlıklı, mümkün olduğunca tekrarsız ve art arda aynı olmayan aralıklar */
 export function planIntervals(count, rules = CONFIG.INTERVAL_RULES, rng = Math.random) {
   const w = (id) => rules.WEIGHTS?.[id] ?? 1;
@@ -562,8 +585,8 @@ export function drillToConfig(dr, base = CONFIG, counts = drillCounts(dr, dr.cou
   return cfg;
 }
 /** Bir soru parçası üretir (count sorulu dizide tamamı, "durdurana kadar"da sıradaki parça) */
-export function generateDrillChunk(dr, n, base = CONFIG, rng = Math.random) {
-  return generateSession(drillToConfig(dr, base, drillCounts(dr, n, rng)), rng);
+export function generateDrillChunk(dr, n, base = CONFIG, rng = Math.random, opts = {}) {
+  return generateSession(drillToConfig(dr, base, drillCounts(dr, n, rng)), rng, opts);
 }
 
 // ───────────────────────────────────────────────────────────────────────
@@ -652,7 +675,7 @@ export function questionTitle(type, notes, inversion = 0) {
  * Sınav oturumu üretir: QUESTION_COUNTS kadar tek / iki / üç ses sorusu.
  * @returns {Array<{index, kind, type, notes, key, title}>}
  */
-export function generateSession(cfg = CONFIG, rng = Math.random) {
+export function generateSession(cfg = CONFIG, rng = Math.random, { bag = {} } = {}) {   // bag: tek ses torbası (yeni tema; parçalar arasında sürer)
   const plan = [];
   for (const kind of KINDS) {
     const n = Math.max(0, Math.floor(cfg.QUESTION_COUNTS?.[kind] ?? 0));
@@ -667,7 +690,10 @@ export function generateSession(cfg = CONFIG, rng = Math.random) {
   const used = new Set();
   return plan.map(({ kind, type, inversion }, index) => {
     let inv = inversion;
-    let v = pickVoicing(type, cfg, rng, cfg.NO_REPEAT ? used : null, inv) || pickVoicing(type, cfg, rng, null, inv);
+    let v = isYeniTema(cfg) && type.kind === 'single'
+      ? pickSingleVoicing(nextFromBag(bag, rng), cfg, rng, cfg.NO_REPEAT ? used : null)   // yeni tema: tekrarsız torba
+      : null;
+    v ||= pickVoicing(type, cfg, rng, cfg.NO_REPEAT ? used : null, inv) || pickVoicing(type, cfg, rng, null, inv);
     if (!v && inv) { inv = 0; v = pickVoicing(type, cfg, rng, cfg.NO_REPEAT ? used : null, 0) || pickVoicing(type, cfg, rng, null, 0); }   // çevrim sığmazsa temel durum
     if (!v) {
       throw Object.assign(new Error(`Register ${midiName(cfg.REGISTER.minMidi)}–${midiName(cfg.REGISTER.maxMidi)} "${type.label}" için çok dar`), { code: 'REGISTER' });
