@@ -95,6 +95,9 @@ body {
   margin: 0 -12px; padding: 8px 12px; background: var(--topbar-bg); border-bottom: 1px solid var(--line);
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
+/* Tema: yalnız yeni temada görünen öğeler (yeni tema kuralları css/tema-yeni.css'te) */
+html:not([data-theme="yeni"]) .only-yeni { display: none !important; }
+
 /* Geliştirici sitesi: üst çubuğun en üstünde tam genişlikte şerit */
 .top:has(.dev-banner:not([hidden])) { flex-wrap: wrap; row-gap: 6px; }
 .dev-banner:not([hidden]) {

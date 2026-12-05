@@ -9,25 +9,27 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi · Geliştirici</title>
 
-<link rel="stylesheet" href="../css/style.css?v=202612052006">
+<link rel="stylesheet" href="../css/style.css?v=202612052132">
+<!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
+<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052132">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "../js/app.js": "../js/app.js?v=202612052006",
-    "../js/audio.js": "../js/audio.js?v=202612052006",
-    "../js/config.js": "../js/config.js?v=202612052006",
-    "../js/custom.js": "../js/custom.js?v=202612052006",
-    "../js/drill.js": "../js/drill.js?v=202612052006",
-    "../js/keys.js": "../js/keys.js?v=202612052006",
-    "../js/mic.js": "../js/mic.js?v=202612052006",
-    "../js/nav.js": "../js/nav.js?v=202612052006",
-    "../js/pure.js": "../js/pure.js?v=202612052006",
-    "../js/settings.js": "../js/settings.js?v=202612052006",
-    "../js/staff.js": "../js/staff.js?v=202612052006",
-    "../js/summary.js": "../js/summary.js?v=202612052006",
-    "../js/ui.js": "../js/ui.js?v=202612052006"
+    "../js/app.js": "../js/app.js?v=202612052132",
+    "../js/audio.js": "../js/audio.js?v=202612052132",
+    "../js/config.js": "../js/config.js?v=202612052132",
+    "../js/custom.js": "../js/custom.js?v=202612052132",
+    "../js/drill.js": "../js/drill.js?v=202612052132",
+    "../js/keys.js": "../js/keys.js?v=202612052132",
+    "../js/mic.js": "../js/mic.js?v=202612052132",
+    "../js/nav.js": "../js/nav.js?v=202612052132",
+    "../js/pure.js": "../js/pure.js?v=202612052132",
+    "../js/settings.js": "../js/settings.js?v=202612052132",
+    "../js/staff.js": "../js/staff.js?v=202612052132",
+    "../js/summary.js": "../js/summary.js?v=202612052132",
+    "../js/ui.js": "../js/ui.js?v=202612052132"
   }
 }
 </script>
@@ -158,6 +160,8 @@
       <section class="panel" aria-label="Okunacak sesler">
         <div class="panel-head">
           <h2><span data-text="panelNotes">Okunacak sesler</span> <span class="ex-title" id="exTitle"></span></h2>
+          <!-- Yeni tema: porte iki modda da tek anahtarla, başlık satırında (varsayılan kapalı) -->
+          <label class="switch mini only-yeni" id="staffTopSwitch"><input type="checkbox" id="staffTopToggle"><span class="track"></span><span class="switch-text"><span data-text="toggleStaffTop">Porteyi göster</span></span></label>
           <span class="stage" id="stateLabel" data-s="IDLE">Hazır</span>
         </div>
         <div class="exam-progress" id="examProgress" hidden>
@@ -415,6 +419,15 @@
         Tarayıcının yankı giderme, gürültü bastırma ve otomatik kazanç işlemleri kapatılır; ses kartınızın
         giriş kazancını sesiniz kırpılmayacak şekilde ayarlayın. Pembe çizgi, altındaki sinyallerin yok sayıldığı gürültü eşiğidir.
       </p>
+      <!-- Yeni tema: lisans atfı (Salamander CC BY 3.0 atıf ister) ana ekranlar yerine burada -->
+      <div class="about only-yeni" id="aboutLicenses">
+        <h3 class="set-h3" data-text="helpAbout">Hakkında ve lisanslar</h3>
+        <ul class="about-list">
+          <li>Piyano örnekleri: Salamander Grand Piano – Alexander Holm (CC BY 3.0)</li>
+          <li>Tone.js (MIT) · VexFlow (MIT) · pitchy, MPM (MIT, isteğe bağlı)</li>
+          <li>YIN perde algılama: de Cheveigné &amp; Kawahara (2002)</li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -443,6 +456,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="../js/app.js?v=202612052006"></script>
+<script type="module" src="../js/app.js?v=202612052132"></script>
 </body>
 </html>

@@ -160,6 +160,8 @@ export const CONFIG = {
   UI: {
     VIEW_MODE: 'staff+graph',     // görünüm varsayılanı: 'staff' (yalnız porte: hedef ve canlı nota başı) · 'staff+graph' (porte + akan çizgi) · 'graph' (sent grafiği)
                                   // Sınav ve Serbest çalışma için seçim ayrı ayrı hatırlanır (solfejlab.ui.v1)
+    THEME: 'klasik',              // tema: 'klasik' (bugünkü görünüm) · 'yeni' (sadeleştirilmiş ekran, yeni yerleşim ve tasarım; css/tema-yeni.css)
+                                  // Kullanıcı sitesi temayı yalnız ayarlar.json'dan alır; geliştirici sitesinde varsayılan 'yeni' (js/settings.js → setPublished)
     VIEW_MODE_MOBILE: 'staff',    // telefonda (kısa kenarı ≤ 600 px dokunmatik ekran) görünüm varsayılanı; masaüstü ve tablet VIEW_MODE'u kullanır
     VEXFLOW_PANEL: false,         // ayrı VexFlow porte paneli (yalnızca "Portede göster" açıkken; kütüphane CDN'den yüklenir)
     STAFF_WARN_YELLOW: false,     // portede canlı nota başı ve çizgi: true → sınırdayken (WARNING_CENTS içinde) sarı; false → yalnızca yeşil/kırmızı
@@ -282,6 +284,10 @@ export const CONFIG = {
     setTabAdv: 'Gelişmiş (JSON)',
     // İki site ve yayın ayarları (yalnız geliştirici sitesinde görünür)
     devBanner: 'GELİŞTİRİCİ MODU',
+    // Yeni tema
+    toggleThemeYeni: 'Yeni tema',
+    toggleStaffTop: 'Porteyi göster',
+    helpAbout: 'Hakkında ve lisanslar',
     btnPublishDownload: 'Yayın ayarlarını indir',
     btnPublishLoad: 'Yayındaki ayarları yükle',
     publishNote: 'Bu dosyayı proje klasörüne koy ve GitHub’a gönder; kullanıcı sitesi bu ayarlarla açılır.',

@@ -39,11 +39,11 @@ import { customExamToConfig, drillToConfig, generateDrillChunk } from './pure.js
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
 import { analyser, assignRmsLinear, detector, ensureMic, explainError, medianFilter, micStream, refreshDevices, rmsLinear, settings, setupDetector, startMic, timeBuf } from './mic.js';
-import { activeCfg, applyCoachFont, assignBgPaused, bgPaused, canPauseNow, drillActive, hideResumeBanner, paused, setPausedState, showResumeBanner } from './ui.js';
+import { activeCfg, applyCoachFont, applyTheme, assignBgPaused, bgPaused, canPauseNow, drillActive, hideResumeBanner, paused, setPausedState, showResumeBanner } from './ui.js';
 import { buildCustomUI, examTab } from './custom.js';
 import { applyPracticeExercise, bindDrill, buildDrillUI, hideDrillResult, showDrillResult } from './drill.js';
 import { after, assignExercise, assignLastDiag, assignLastReadoutTs, assignMode, assignNeedleTarget, assignSession, assignStarting, assignUiReady, buildNoteBoxes, buildTicks, cancelFlow, clearReadouts, coachState, coachWin, easeNeedle, examActive, exercise, fillSelects, fmtCents, fsm, gaugeHalf, gaugeRange, hideAlert, lastDiag, lastReadoutTs, mode, needleTarget, nf1, nf2, observeGauge, paintGaugeBackground, paintLevel, paintSustain, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, renderTimer, resetCoach, selectionChanged, session, setCoach, setText, setZone, showAlert, showNotice, starting, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
-import { contour, drawContour, examStaffOn, markContour, pushContour, scheduleStaffDraw, setExamStaff, setViewMode, setupContour, staffView, viewMode, viewModeFor } from './staff.js';
+import { contour, drawContour, examStaffOn, markContour, pushContour, scheduleStaffDraw, setExamStaff, setViewMode, setYeniStaff, setupContour, staffView, viewMode, viewModeFor } from './staff.js';
 import { addHistory, bindHistoryFilter, clearHistory, hideSummary, loadHistory, renderHistory, showSummary } from './summary.js';
 import { bindNav, goSection, initNav, loadUiState, saveUiState } from './nav.js';
 import { applyShortcutHints, bindKeys, renderShortcuts } from './keys.js';
@@ -547,6 +547,7 @@ export function bindEvents() {
   });
   for (const b of ui.viewSeg.querySelectorAll('[data-view]')) b.addEventListener('click', () => setViewMode(b.dataset.view));
   ui.examStaffToggle.addEventListener('change', () => setExamStaff(ui.examStaffToggle.checked));
+  ui.staffTopToggle.addEventListener('change', () => setYeniStaff(ui.staffTopToggle.checked));   // yeni tema: "Porteyi göster"
   ui.thr.addEventListener('input', () => {
     settings.rmsDb = +ui.thr.value;
     assignRmsLinear(dbToLin(settings.rmsDb));
@@ -629,6 +630,7 @@ export async function init() {
     if (['0', '1', '2'].includes(String(inv))) ui.inversion.value = String(inv);
   }
   document.getElementById('playbackSelect').value = PLAYBACK_MODES.includes(prefs.playback) ? prefs.playback : CONFIG.AUDIO.PRACTICE_PLAYBACK;
+  applyTheme();                                     // <html data-theme> (tuval renkleri bundan sonra okunur)
   buildSettingsForm();
   fillPresetSelect();
   paintGaugeBackground();

@@ -5,8 +5,8 @@ import { CONFIG, DEFAULT_CONFIG, IS_DEV, PUBLISHED_CONFIG_FILE, storageKey } fro
 import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerge, diffConfig, getPath, isPlainObject, midiName, pickOverrides, resolvePublished, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
 import { audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
 import { analyser, assignMedianFilter, medianFilter, settings, setupDetector } from './mic.js';
-import { applyCoachFont, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
-import { drawContour, staffView, updateVexPanel } from './staff.js';
+import { applyCoachFont, applyTheme, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
+import { drawContour, examStaffOn, readContourColors, setExamStaff, staffView, updateVexPanel } from './staff.js';
 import { renderHistory } from './summary.js';
 import { applyShortcutHints, renderShortcuts } from './keys.js';
 import { practicePlayback } from './app.js';
@@ -138,6 +138,27 @@ export function buildNamesIntro() {
   return box;
 }
 
+/** Geliştirici sitesi: "Yeni tema" anahtarı (kapalı = klasik, kullanıcı sitesinin bugünkü hâli); hemen uygulanır */
+export function buildThemeIntro() {
+  const box = el('div', 'set-intro');
+  const lab = el('label', 'switch');
+  const input = el('input');
+  input.type = 'checkbox';
+  input.id = 'themeToggle';
+  input.checked = CONFIG.UI.THEME === 'yeni';
+  input.addEventListener('change', () => {
+    const r = applyOverrides(deepMerge(configOverrides, { UI: { THEME: input.checked ? 'yeni' : 'klasik' } }));
+    if (!r.ok) showSettingsMsg(`Tema değiştirilemedi: ${r.errors.join(' · ')}`, true);
+  });
+  const txt = el('span', 'switch-text');
+  const name = el('span', null, T('toggleThemeYeni'));
+  name.dataset.text = 'toggleThemeYeni';
+  txt.append(name, el('small', null, 'Kapalıyken klasik tema (kullanıcı sitesinin bugünkü hâli). Kullanıcıya açmak için: Yayın ayarlarını indir.'));
+  lab.append(input, el('span', 'track'), txt);
+  box.append(lab);
+  return box;
+}
+
 export const MIDI_OPTIONS = Array.from({ length: 61 }, (_, i) => 36 + i);   // C2 – C7
 export const SETTINGS_SCHEMA = [
   { title: 'Sınav standardı', tab: 'std', fields: [
@@ -188,6 +209,8 @@ export const SETTINGS_SCHEMA = [
     { path: 'PITCH.MIN_CLARITY', label: 'En düşük netlik', type: 'number', min: 0.3, max: 0.99, step: 0.01 },
     { path: 'PITCH.MEDIAN_FRAMES', label: 'Medyan filtre (kare)', type: 'number', min: 1, max: 9, step: 1 },
   ] },
+  // Tema (yalnız geliştirici sitesinde): anahtar hemen uygular; kullanıcı sitesi temayı yalnız ayarlar.json'dan alır
+  { title: 'Tema', tab: 'view', devOnly: true, intro: () => buildThemeIntro(), fields: [] },
   { title: 'Serbest çalışma · alıştırma', tab: 'view', fields: [
     { path: 'PRACTICE.SHOW_RESULTS', label: 'Alıştırma bitince soru listesi', type: 'bool' },
     { path: 'PRACTICE.SAVE_HISTORY', label: 'Alıştırmaları "Önceki testlerim"e kaydet', type: 'bool' },
@@ -207,7 +230,7 @@ export const SETTINGS_SCHEMA = [
 // Standart sınav, Arayüz adları ve Gelişmiş (JSON) yalnız geliştirici sitesinde; sınav standardını ayarlar.json belirler.
 export const USER_TABS = ['audio', 'view', 'keys'];
 export const PERSONAL_PATHS = [
-  ...SETTINGS_SCHEMA.filter((g) => USER_TABS.includes(g.tab)).flatMap((g) => g.fields.map((f) => f.path)),
+  ...SETTINGS_SCHEMA.filter((g) => USER_TABS.includes(g.tab) && !g.devOnly).flatMap((g) => g.fields.map((f) => f.path)),
   'SHORTCUTS',
 ];
 export const tabAllowed = (tab) => IS_DEV || USER_TABS.includes(tab);
@@ -217,7 +240,7 @@ export const fieldId = (path) => `set-${path.replace(/\./g, '-')}`;
 export function buildSettingsForm() {
   ui.settingsForm.replaceChildren();
   for (const group of SETTINGS_SCHEMA) {
-    if (!tabAllowed(group.tab)) continue;           // kullanıcı sitesinde geliştirici grupları hiç kurulmaz
+    if (!tabAllowed(group.tab) || (group.devOnly && !IS_DEV)) continue;   // kullanıcı sitesinde geliştirici grupları hiç kurulmaz
     const fs = el('fieldset', 'set-group');
     fs.dataset.tab = group.tab;
     fs.append(el('legend', null, group.title));
@@ -438,7 +461,9 @@ let baseCfg = DEFAULT_CONFIG;
 export const baseConfig = () => baseCfg;
 function setPublished(clean) {
   publishedOverrides = deepClone(clean);
-  baseCfg = deepFreeze(deepMerge(DEFAULT_CONFIG, clean));
+  const base = deepMerge(DEFAULT_CONFIG, clean);
+  if (IS_DEV && clean.UI?.THEME === undefined) base.UI.THEME = 'yeni';   // geliştirici sitesinde varsayılan yeni tema
+  baseCfg = deepFreeze(base);
 }
 /** ayarlar.json'u okur ve denetler; yoksa ya da bozuksa {} (konsola uyarı). Açılışta ve "Yayındaki ayarları yükle"de. */
 export async function fetchPublished() {
@@ -472,7 +497,8 @@ export function onPublishDownload() {
   delete out.PRESETS;
   downloadJson(out, PUBLISHED_CONFIG_FILE);
   const n = textLeaves(out).length;
-  showSettingsMsg(n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).');
+  const theme = out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '';
+  showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
 }
 /** Geliştirici: yayındaki ayarlar.json'u panele yükler (bu tarayıcıdaki geliştirici değişiklikleri silinir) */
 let publishLoadArmed = 0;
@@ -531,6 +557,10 @@ export function applyOverrides(over, { persist = true } = {}) {
 /** Yapılandırma değişince arayüz ve alt sistemleri günceller */
 export function onConfigChanged(prev) {
   if (!uiReady) return;
+  if (applyTheme()) {                               // tema değişti: tuval renkleri ve porte görünürlüğü yeniden
+    readContourColors();
+    setExamStaff(examStaffOn(), { persist: false });
+  }
   paintGaugeBackground();
   buildTicks();
   updateHeaderText();

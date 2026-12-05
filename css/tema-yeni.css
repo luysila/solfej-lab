@@ -1,0 +1,38 @@
+/* Solfej Lab — css/tema-yeni.css
+   Yeni tema. Bütün kurallar html[data-theme="yeni"] altındadır: klasik temada (kullanıcı sitesinin bugünkü hâli) hiçbir şey
+   değişmez. Tema CONFIG.UI.THEME ile seçilir (js/ui.js → applyTheme); davranış farkları kodda isYeniTema() ile sorulur.
+   Bölümler: ── Aşama 1: sadeleştirme ── · ── Aşama 2: ana ekran ── · ── Aşama 3: yerleşim ── · ── Aşama 6: görsel tasarım ── */
+
+/* ── Aşama 1: sadeleştirme ── */
+/* Yalnız klasik temada görünen öğeler */
+html[data-theme="yeni"] .only-klasik { display: none !important; }
+
+/* Hz ve sent sayıları gösterilmez: sapma renk ve yönlendirme yazısıyla anlatılır */
+html[data-theme="yeni"] .tuner .readouts,
+html[data-theme="yeni"] #sustainText,
+html[data-theme="yeni"] #clarityText,
+html[data-theme="yeni"] #thrText { display: none !important; }
+
+/* Dikey akort göstergesi kaldırıldı; porte/grafik tam genişlik */
+html[data-theme="yeni"] .vgauge { display: none !important; }
+html[data-theme="yeni"] .view-row,
+html[data-theme="yeni"] .tuner.no-staff .view-row { grid-template-columns: minmax(0, 1fr); }
+
+/* Porte aç/kapa başlık satırında ("Porteyi göster"); sınavdaki eski "Porte" anahtarı yerine */
+html[data-theme="yeni"] #examStaffSwitch { display: none !important; }
+html[data-theme="yeni"] .switch.mini { margin-top: 0; gap: 8px; margin-left: auto; }
+html[data-theme="yeni"] .switch.mini .switch-text { font-size: 13px; }
+
+/* Uzun açıklamalar kısaltıldı: grafik başlığındaki teknik cümle, anahtarların alt açıklamaları, ana sayfadaki uzun cümle */
+html[data-theme="yeni"] .contour-head > .ch-staff,
+html[data-theme="yeni"] .contour-head > .ch-cents,
+html[data-theme="yeni"] .audio-row .switch-text small,
+html[data-theme="yeni"] #subLine { display: none !important; }
+
+/* Teknik çipler (algılama türü, örnekleme hızı, gecikme) öğrenciye gösterilmez; geliştirici sitesinde kalır */
+html[data-theme="yeni"][data-app-mode="kullanici"] .tech-info { display: none !important; }
+
+/* Lisans atfı sayfa altından Yardım → "Hakkında ve lisanslar"a taşındı */
+html[data-theme="yeni"] footer.attrib { display: none !important; }
+html[data-theme="yeni"] .about { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+html[data-theme="yeni"] .about-list { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }

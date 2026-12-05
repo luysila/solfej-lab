@@ -88,6 +88,11 @@ export function sanitizeOverrides(over, base = DEFAULT_CONFIG, path = '', warnin
   return { clean, warnings };
 }
 
+// ── Tema: davranış farkları kodda yalnız bu yardımcıyla sorulur (dağınık karşılaştırma yok) ──
+export const THEMES = ['klasik', 'yeni'];
+/** Yeni tema mı? (CONFIG.UI.THEME; özel sınav oturumunda da genel ayar geçerlidir) */
+export const isYeniTema = (cfg = CONFIG) => cfg?.UI?.THEME === 'yeni';
+
 /**
  * Özel ayarlardan yalnızca izin verilen yolları bırakır (kullanıcı sitesinde kişisel ayarlar).
  * Bir yol, kendisini ve altındaki her şeyi kapsar: 'SHORTCUTS' → SHORTCUTS.replay …
@@ -1396,6 +1401,7 @@ export function validateConfig(cfg) {
   num(cfg.UI?.COACH_FAR_CENTS, 30, 600, 'UI.COACH_FAR_CENTS');
   num(cfg.UI?.COACH_FONT_PX, 12, 40, 'UI.COACH_FONT_PX');
   oneOf(cfg.UI?.VIEW_MODE, VIEW_MODES, 'UI.VIEW_MODE');
+  oneOf(cfg.UI?.THEME, THEMES, 'UI.THEME');
   oneOf(cfg.UI?.VIEW_MODE_MOBILE, VIEW_MODES, 'UI.VIEW_MODE_MOBILE');
   num(cfg.HISTORY?.MAX_ENTRIES, 1, 1000, 'HISTORY.MAX_ENTRIES');
   for (const [p, v] of textLeaves(cfg.TEXTS)) {                // arayüz adları: boş olamaz, uzunluk sınırı

@@ -3,7 +3,7 @@
 
 import { CONFIG } from './config.js';
 import { loadUiState, saveUiState } from './nav.js';
-import { LETTERS, MINUS, S, VIEW_MODES, clamp, makeStaffMap, staffStep } from './pure.js';
+import { LETTERS, MINUS, S, VIEW_MODES, clamp, isYeniTema, makeStaffMap, staffStep } from './pure.js';
 import { loadScriptGlobal } from './audio.js';
 import { exercise, fsm, isNoteRevealed, mode, noteState, practiceTitle, session, setText, ui } from './ui.js';
 
@@ -17,18 +17,7 @@ export const contour = {
 export function setupContour() {
   const cv = ui.contour;
   contour.ctx = cv.getContext('2d');
-  const cs = getComputedStyle(document.documentElement);
-  const v = (name, fb) => cs.getPropertyValue(name).trim() || fb;
-  // Renkler css/style.css'teki :root değişkenlerinden (palet tek yerden değişir); ikinci değer yedek
-  contour.colors = {
-    accent: v('--accent', '#8aa4ff'), green: v('--green', '#34d399'), red: v('--red', '#f87171'),
-    yellow: v('--yellow', '#fbbf24'),
-    muted: v('--muted', '#8894ab'), grid: v('--chart-grid', 'rgba(148,163,184,.14)'), zero: v('--chart-zero', 'rgba(255,255,255,.30)'),
-    band: v('--chart-band', 'rgba(52,211,153,.12)'), mark: v('--chart-mark', 'rgba(148,163,184,.40)'),
-    staff: v('--staff-line', 'rgba(203,213,225,.42)'), clef: v('--staff-clef', 'rgba(226,232,240,.82)'), c4: v('--staff-c4', 'rgba(203,213,225,.30)'),
-    head: v('--staff-head', 'rgba(203,213,225,.78)'), guide: v('--staff-guide', 'rgba(138,164,255,.55)'),
-  };
-  contour.mono = v('--mono', 'monospace');
+  readContourColors();
   // CSS boyutu (genişlik %100, yükseklik --view-h) ekrandan okunur; iç çözünürlük = CSS boyutu × devicePixelRatio (en fazla 2)
   const measure = () => {
     const r = cv.getBoundingClientRect();
@@ -54,6 +43,21 @@ export function setupContour() {
     mq?.addEventListener?.('change', () => { schedule(); watchDpr(); }, { once: true });
   };
   watchDpr();
+}
+/** Tuval renklerini :root'tan okur (açılışta ve tema değişince) */
+export function readContourColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fb) => cs.getPropertyValue(name).trim() || fb;
+  // Renkler css/style.css'teki :root değişkenlerinden (palet tek yerden değişir); ikinci değer yedek
+  contour.colors = {
+    accent: v('--accent', '#8aa4ff'), green: v('--green', '#34d399'), red: v('--red', '#f87171'),
+    yellow: v('--yellow', '#fbbf24'),
+    muted: v('--muted', '#8894ab'), grid: v('--chart-grid', 'rgba(148,163,184,.14)'), zero: v('--chart-zero', 'rgba(255,255,255,.30)'),
+    band: v('--chart-band', 'rgba(52,211,153,.12)'), mark: v('--chart-mark', 'rgba(148,163,184,.40)'),
+    staff: v('--staff-line', 'rgba(203,213,225,.42)'), clef: v('--staff-clef', 'rgba(226,232,240,.82)'), c4: v('--staff-c4', 'rgba(203,213,225,.30)'),
+    head: v('--staff-head', 'rgba(203,213,225,.78)'), guide: v('--staff-guide', 'rgba(138,164,255,.55)'),
+  };
+  contour.mono = v('--mono', 'monospace');
 }
 /** midi: puanlamadaki gibi katlanmış perde (hedef.midi + sent/100) → porte basamağı burada, yazım bağlamıyla hesaplanır */
 export function pushContour(t, cents, held, midi = NaN, zone = 'none') {
@@ -499,10 +503,17 @@ export function setStaffEnabled(on, opts) { setViewMode(on ? 'staff+graph' : 'gr
 
 // ── Sınavdaki "Porte" anahtarı: kapalıyken porte/grafik alanı gizlenir; dikey gösterge ve yönlendirme kalır ──
 export function examStaffOn() { return loadUiState().examStaffOn !== false; }
+// Yeni tema: porte iki modda da tek anahtarla ("Porteyi göster", çalışma alanının başlığında); varsayılan kapalı
+export function yeniStaffOn() { return loadUiState().yeniStaffOn === true; }
+export function setYeniStaff(on) {
+  saveUiState({ yeniStaffOn: !!on });
+  setExamStaff(examStaffOn(), { persist: false });
+}
 export function setExamStaff(on, { persist = true } = {}) {
   ui.examStaffToggle.checked = on;
   ui.examStaffSwitch.hidden = mode !== 'exam';
-  ui.tuner.classList.toggle('no-staff', mode === 'exam' && !on);
+  ui.staffTopToggle.checked = yeniStaffOn();
+  ui.tuner.classList.toggle('no-staff', isYeniTema() ? !yeniStaffOn() : mode === 'exam' && !on);
   if (persist) saveUiState({ examStaffOn: on });
   drawContour(performance.now());
 }

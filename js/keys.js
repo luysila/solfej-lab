@@ -4,7 +4,7 @@
 // Değişiklikler özel ayar olarak saklanır (solfejlab.config.v1 → SHORTCUTS); "Kısayolları kopyala" değişenleri JSON verir.
 
 import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
-import { SHORTCUT_ACTIONS, deepMerge, diffConfig, keyLabel, keyName, matchShortcut, shortcutConflicts } from './pure.js';
+import { SHORTCUT_ACTIONS, isYeniTema, deepMerge, diffConfig, keyLabel, keyName, matchShortcut, shortcutConflicts } from './pure.js';
 import { el, exercise, mode, onNoteBoxPlay, setText, showNotice, ui } from './ui.js';
 import { T, applyOverrides, baseConfig, configOverrides, editNames, editing, showSettingsMsg } from './settings.js';
 import { SECTION_ORDER, goSection, toggleMenu } from './nav.js';
@@ -51,7 +51,8 @@ export function runShortcut(id) {
       onNoteBoxPlay(Math.min(exercise.index, exercise.notes.length - 1));
       return true;
     case 'view':    cycleViewMode(); return true;
-    case 'staff':   if (mode !== 'exam') return false; ui.examStaffToggle.click(); return true;
+    case 'staff':   if (isYeniTema()) { ui.staffTopToggle.click(); return true; }   // yeni tema: iki modda da "Porteyi göster"
+                    if (mode !== 'exam') return false; ui.examStaffToggle.click(); return true;
     case 'octave':  ui.fold.click(); return true;
     case 'menu':    toggleMenu(); return true;
     case 'help':    openShortcutHelp(); return true;

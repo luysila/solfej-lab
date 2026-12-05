@@ -2,7 +2,7 @@
 //  Çalıştırma: bir kez `npm install` ve `npx playwright install chromium`, sonra `npm run e2e`
 //  Tek senaryo: `ONLY=A npm run e2e` (A tam sınav · B Tone/VexFlow taklidi · C sınav provası · D telefon · E zorlanan şarkıcı
 //               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet
-//               · Z kullanıcı sitesi (klasik) parmak izi · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
+//               · Y yeni tema · Z kullanıcı sitesi (klasik) parmak izi · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
 //  • A–M geliştirici sitesinde (gelistirici/index.html) çalışır: ayar paneli, ad düzenleme ve konsol API'si orada.
 //    A (tam sınav) ve K (alıştırma) ayrıca kullanıcı sitesinde de çalışır; orada hızlandırma (FAST) ayarlar.json ile verilir,
 //    yalnız geliştiriciye özgü adımlar (ayarlar paneli, solfejLab) atlanır; ekran görüntüleri u-e2e-*.png.
@@ -118,8 +118,10 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
+  // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
+  if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);
   // Hafıza anahtarı: geliştirici sitesinde 'solfejlab.dev.' öneki (testler iki sitede de aynı kodla okur)
@@ -158,11 +160,11 @@ async function go(page, key) { await page.evaluate((k) => { location.hash = k; }
 async function waitFor(page, fn, arg, timeout = 30000) { await page.waitForFunction(fn, arg, { timeout, polling: 50 }); }
 
 // ═══ SENARYO A: CDN'ler kapalı → yedek ses (sentez) + YIN; tam sınav ═══
-async function scenarioA(site = 'dev') {
-  const dev = site === 'dev', pfx = dev ? '' : 'u-';   // kullanıcı sitesi: ekran görüntüleri u-… adıyla
-  log(`A) çevrimdışı CDN senaryosu · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi`);
+async function scenarioA(site = 'dev', theme = null) {
+  const dev = site === 'dev', pfx = (dev ? '' : 'u-') + (theme === 'yeni' ? 'y-' : '');   // ekran görüntüleri: u- kullanıcı sitesi, y- yeni tema
+  log(`A) çevrimdışı CDN senaryosu · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi · tema ${theme || 'klasik'}`);
   // Kullanıcı sitesinde tarayıcıda yalnız kişisel ayarlar saklanır: hızlandırma (FAST) yayın ayarı olarak (ayarlar.json) verilir
-  const { context, page, consoleMsgs, requests } = await openPage('offline', dev ? FAST : null, dev ? {} : { site: 'user', published: FAST });
+  const { context, page, consoleMsgs, requests } = await openPage('offline', dev ? FAST : null, dev ? { theme } : { site: 'user', published: FAST });
   if (!dev) assert.equal(await page.evaluate(() => typeof window.solfejLab), 'undefined');
   await page.waitForFunction(() => window.__dbg.piano.state === 'failed', null, { timeout: 20000 });
   let s = await snap(page);
@@ -362,7 +364,7 @@ async function scenarioA(site = 'dev') {
   assert.equal(unexpected.length, 0);
   await context.close();
 }
-if (run('A')) { await scenarioA('dev'); await scenarioA('user'); }   // aynı senaryo kullanıcı sitesinde de
+if (run('A')) { await scenarioA('dev'); await scenarioA('user'); await scenarioA('dev', 'yeni'); }   // kullanıcı sitesinde ve yeni temada da
 
 // ═══ SENARYO B: Tone.js ve VexFlow taklitleri → piyano yolu + porte çizim kodu ═══
 if (run('B')) {
@@ -441,7 +443,8 @@ if (run('D')) {
   log('yüklenen modüller:', names.join(' '));
   assert.equal(new Set(names).size, names.length, 'her dosya bir kez yüklenmeli');
   const jsCount = fs.readdirSync(path.join(ROOT, 'js')).filter((f) => f.endsWith('.js')).length;
-  assert.equal(names.length, jsCount + 1, 'her modül + style.css');
+  const cssCount = fs.readdirSync(path.join(ROOT, 'css')).filter((f) => f.endsWith('.css')).length;
+  assert.equal(names.length, jsCount + cssCount, 'her modül + her stil dosyası (style.css, tema-yeni.css)');
   assert.ok(names.every((n) => /\?v=[\w.-]+$/.test(n)), 'her adreste sürüm etiketi olmalı');
   await context.close();
   // file:// ile açılırsa modüller yüklenemez → "npm run serve" uyarısı
@@ -874,10 +877,10 @@ if (run('J')) {
 }
 
 // ═══ SENARYO K: serbest çalışma alıştırma dizileri — 7 iki ses (her sorudan sonra cevap), durdurana kadar yalnız çevrimler ═══
-async function scenarioK(site = 'dev') {
-  const dev = site === 'dev', pfx = dev ? '' : 'u-';   // kullanıcı sitesi: ekran görüntüleri u-… adıyla
-  log(`K) alıştırma dizileri · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi`);
-  const { context, page, consoleMsgs } = await openPage('offline', dev ? FAST : null, dev ? { hash: 'serbest' } : { hash: 'serbest', site: 'user', published: FAST });
+async function scenarioK(site = 'dev', theme = null) {
+  const dev = site === 'dev', pfx = (dev ? '' : 'u-') + (theme === 'yeni' ? 'y-' : '');   // ekran görüntüleri: u- kullanıcı sitesi, y- yeni tema
+  log(`K) alıştırma dizileri · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi · tema ${theme || 'klasik'}`);
+  const { context, page, consoleMsgs } = await openPage('offline', dev ? FAST : null, dev ? { hash: 'serbest', theme } : { hash: 'serbest', site: 'user', published: FAST });
   await page.click('#practiceTabs [data-ptab="drill"]');
   assert.equal(await page.isVisible('#drillSetup'), true);
   assert.equal(await page.isHidden('#singleFields'), true);
@@ -948,7 +951,7 @@ async function scenarioK(site = 'dev') {
   assert.equal(consoleMsgs.filter((m) => /PAGEERROR/.test(m)).length, 0);
   await context.close();
 }
-if (run('K')) { await scenarioK('dev'); await scenarioK('user'); }   // aynı senaryo kullanıcı sitesinde de
+if (run('K')) { await scenarioK('dev'); await scenarioK('user'); await scenarioK('dev', 'yeni'); }   // kullanıcı sitesinde ve yeni temada da
 
 // ═══ SENARYO L: klavye kısayolları ═══
 if (run('L')) {
@@ -1188,6 +1191,54 @@ if (run('M')) {
       await context.close();
     }
     await wk.close();
+  }
+}
+
+// ═══ SENARYO Y: yeni tema (geliştirici sitesinde varsayılan) — aşama aşama denetimler ═══
+if (run('Y')) {
+  log('Y) yeni tema');
+  // Aşama 1: sadeleştirme
+  {
+    const { context, page } = await openPage('offline', FAST, { theme: 'yeni', hash: 'serbest' });
+    await page.click('#playBtn');
+    await waitFor(page, () => window.__dbg.state === 'LISTENING' || window.__dbg.state === 'COMPLETE', null, 15000);
+    const y = await page.evaluate(() => {
+      const vis = (sel) => { const e = document.querySelector(sel); return !!e && e.getClientRects().length > 0; };
+      const text = document.body.innerText;
+      return {
+        theme: document.documentElement.dataset.theme, hz: /\bHz\b/.test(text), gauge: vis('.vgauge'), readouts: vis('.tuner .readouts'),
+        canvas: vis('#contour'), topSwitch: vis('#staffTopSwitch'), topOn: document.getElementById('staffTopToggle').checked,
+        examSwitch: vis('#examStaffSwitch'), attrib: vis('footer.attrib'), tech: vis('.tech-info'),
+      };
+    });
+    log('yeni tema · serbest çalışma:', JSON.stringify(y));
+    assert.deepEqual(y, { theme: 'yeni', hz: false, gauge: false, readouts: false, canvas: false, topSwitch: true, topOn: false, examSwitch: false, attrib: false, tech: true },
+      'yeni tema: Hz yok, gösterge yok, porte varsayılan kapalı, başlıkta anahtar, atıf satırı yok (teknik çipler geliştiricide kalır)');
+    await page.click('#staffTopSwitch');
+    assert.equal(await page.evaluate(() => document.getElementById('contour').getClientRects().length > 0), true, '"Porteyi göster" porteyi açar');
+    await page.screenshot({ path: `${OUT}/y-1-sade.png`, fullPage: true });
+    await page.keyboard.press('p');                                   // kısayol P: yeni temada da porte aç/kapa
+    assert.equal(await page.evaluate(() => document.getElementById('staffTopToggle').checked), false);
+    await go(page, 'yardim');
+    assert.equal(await page.evaluate(() => document.getElementById('aboutLicenses').getClientRects().length > 0 && /Salamander Grand Piano – Alexander Holm \(CC BY 3\.0\)/.test(document.getElementById('aboutLicenses').textContent)), true, 'atıf Yardım → Hakkında ve lisanslar');
+    // Geliştirici: tema anahtarı → klasik (karşılaştırma)
+    await go(page, 'ayarlar');
+    await page.click('#settingsPanel [data-tab="view"].tab');
+    await page.click('label:has(#themeToggle)');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'klasik');
+    await page.click('label:has(#themeToggle)');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'yeni');
+    await context.close();
+  }
+  // Kullanıcı sitesi: tema yalnız ayarlar.json'dan; teknik çipler gizli; tema anahtarı yok
+  {
+    const { context, page } = await openPage('offline', { UI: { THEME: 'yeni' } }, { site: 'user', hash: 'sinav', published: { UI: { THEME: 'yeni' } } });
+    const u = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, tech: document.querySelector('.tech-info').getClientRects().length > 0, toggle: !!document.getElementById('themeToggle') }));
+    assert.deepEqual(u, { theme: 'yeni', tech: false, toggle: false });
+    await context.close();
+    const r2 = await openPage('offline', { UI: { THEME: 'yeni' } }, { site: 'user', hash: 'sinav' });   // kişisel ayarda tema yok sayılır
+    assert.equal(await r2.page.evaluate(() => document.documentElement.dataset.theme), 'klasik', 'kullanıcı sitesi temayı tarayıcı ayarından almaz');
+    await r2.context.close();
   }
 }
 

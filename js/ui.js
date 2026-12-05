@@ -3,7 +3,7 @@
 // sınav ilerleme şeridi, çipler, dikey akort aleti, yönlendirme satırı.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { INVERSION_LABEL, orderForSinging } from './pure.js';
+import { INVERSION_LABEL, isYeniTema, orderForSinging } from './pure.js';
 import { ALLOWED, CHORD_TYPES, CoachWindow, Exercise, KINDS, KIND_LABEL, MINUS, ROOTS, S, SustainTracker, TYPE_BY_ID, buildNotes, clamp, createMachine, getPath, midiName, semitoneNeighbors, solfege, spell } from './pure.js';
 import { audioCtx, ensureAudio, piano, playMelodic, stopAllSound } from './audio.js';
 import { detector, explainError, micStream, settings } from './mic.js';
@@ -31,7 +31,7 @@ export const ui = {
   examInfo: $('examInfo'), startBtn: $('startBtn'), examReplay: $('examReplayBtn'), skipBtn: $('skipBtn'), endBtn: $('endBtn'),
   root: $('rootSelect'), octave: $('octaveSelect'), type: $('typeSelect'), inversion: $('inversionSelect'), inversionField: $('inversionField'), play: $('playBtn'), replay: $('replayBtn'), reset: $('resetBtn'),
   device: $('deviceSelect'), fold: $('foldToggle'), foldHint: $('foldHint'),
-  examStaffToggle: $('examStaffToggle'), examStaffSwitch: $('examStaffSwitch'), viewSeg: $('viewSeg'),
+  examStaffToggle: $('examStaffToggle'), examStaffSwitch: $('examStaffSwitch'), staffTopToggle: $('staffTopToggle'), viewSeg: $('viewSeg'),
   summaryPanel: $('summaryPanel'), sumMeta: $('sumMeta'), sumScore: $('sumScore'), sumScoreSub: $('sumScoreSub'), sumTendency: $('sumTendency'),
   sumBiasMark: $('sumBiasMark'), sumBiasMin: $('sumBiasMin'), sumBiasMax: $('sumBiasMax'), sumHardest: $('sumHardest'), sumHardestWhy: $('sumHardestWhy'),
   sumRows: $('sumRows'), sumRoles: $('sumRoles'), sumAdvice: $('sumAdvice'), sumNew: $('sumNewBtn'), sumClose: $('sumCloseBtn'),
@@ -262,7 +262,7 @@ export function renderNotes() {
     }
     setText(ref.name, rev ? n.name : '?');
     ref.name.classList.toggle('hidden-name', !rev);
-    setText(ref.sub, rev ? `${n.solfege} · ${n.fullName} · ${nf1.format(n.freq)} Hz` : s === 'active' ? 'şimdi söyleyin' : 'dinleyip söyleyin');
+    setText(ref.sub, rev ? (isYeniTema() ? `${n.solfege} · ${n.fullName}` : `${n.solfege} · ${n.fullName} · ${nf1.format(n.freq)} Hz`) : s === 'active' ? 'şimdi söyleyin' : 'dinleyip söyleyin');
     ref.box.classList.toggle('flash', st === S.VERIFIED && i === exercise.index);
   });
 }
@@ -474,6 +474,19 @@ export function renderDetectorChip() {
   setText(ui.detChip, `Algılama: ${name}`);
   ui.detChip.title = name === 'YIN' ? 'YIN (de Cheveigné & Kawahara, 2002) — dahili' : 'MPM (McLeod Pitch Method) — pitchy';
 }
+/**
+ * Temayı sayfaya uygular: <html data-theme="klasik|yeni"> (css/tema-yeni.css bu özniteliğe bağlı).
+ * @returns {boolean} tema değiştiyse true (tuval renkleri yeniden okunmalı)
+ */
+export function applyTheme() {
+  const t = isYeniTema() ? 'yeni' : 'klasik';
+  const changed = document.documentElement.dataset.theme !== t;
+  document.documentElement.dataset.theme = t;
+  const sw = document.getElementById('themeToggle');   // geliştirici sitesi: Ayarlar → Görünüm → "Yeni tema"
+  if (sw) sw.checked = t === 'yeni';
+  return changed;
+}
+
 export function renderConfigChip() {
   ui.cfgChip.hidden = !IS_DEV || !Object.keys(configOverrides).length;   // "Özel ayarlar etkin" yalnız geliştirici sitesinde
 }
