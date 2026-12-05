@@ -2,3 +2,6 @@ node_modules/
 tests/.generated/
 tests/.screenshots/
 CLAUDE.local.md
+# Tasarım örnek görselleri (başkalarına ait; yayınlanmaz). Yalnız bizim ekran görüntülerimiz depoda.
+docs/tasarim/*
+!docs/tasarim/sonuc/

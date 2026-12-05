@@ -2,7 +2,7 @@
 //  Çalıştırma: bir kez `npm install` ve `npx playwright install chromium`, sonra `npm run e2e`
 //  Tek senaryo: `ONLY=A npm run e2e` (A tam sınav · B Tone/VexFlow taklidi · C sınav provası · D telefon · E zorlanan şarkıcı
 //               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet
-//               · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
+//               · Z kullanıcı sitesi (klasik) parmak izi · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
 //  • A–M geliştirici sitesinde (gelistirici/index.html) çalışır: ayar paneli, ad düzenleme ve konsol API'si orada.
 //    A (tam sınav) ve K (alıştırma) ayrıca kullanıcı sitesinde de çalışır; orada hızlandırma (FAST) ayarlar.json ile verilir,
 //    yalnız geliştiriciye özgü adımlar (ayarlar paneli, solfejLab) atlanır; ekran görüntüleri u-e2e-*.png.
@@ -1189,6 +1189,67 @@ if (run('M')) {
     }
     await wk.close();
   }
+}
+
+// ═══ SENARYO Z: kullanıcı sitesi (tema 'klasik') değişmedi mi? Görünen her öğenin "parmak izi" ═══
+// Her bölümde görünen öğelerin yeri, boyutu, renkleri, yazı tipi ve kendi yazısı toplanır; özeti (SHA-256) kayıtlı izle
+// karşılaştırılır (tests/klasik-izi.json, işletim sistemine göre: yazı tipleri sistemden gelir, ölçüler değişir).
+// Bu sistemde kayıt yoksa oluşturulur. Bilerek değiştirildiyse: KLASIK_IZI=yaz npm run e2e (ayrıntı: tests/.screenshots/klasik-izi/).
+if (run('Z')) {
+  log('Z) kullanıcı sitesi (klasik) parmak izi');
+  const { createHash } = await import('node:crypto');
+  const IZ = path.join(HERE, 'klasik-izi.json'), DET = path.join(OUT, 'klasik-izi');
+  fs.mkdirSync(DET, { recursive: true });
+  const all = fs.existsSync(IZ) ? JSON.parse(fs.readFileSync(IZ, 'utf8')) : {};
+  const key = process.platform, write = process.env.KLASIK_IZI === 'yaz' || !all[key];
+  const base = all[key] || {}, now = {};
+  const fingerprint = () => [...document.querySelectorAll('body *')].filter((e) => {
+    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') return false;
+    const cs = getComputedStyle(e);
+    return e.getClientRects().length && cs.visibility !== 'hidden' && cs.display !== 'contents';
+  }).map((e) => {
+    const r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+    const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(' ').slice(0, 80);
+    const val = e.matches('input, select, textarea') ? `=${e.type === 'checkbox' ? e.checked : e.value}` : '';
+    return [e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : ''),
+      [r.x, r.y + scrollY, r.width, r.height].map((v) => Math.round(v)).join(','),
+      cs.color, cs.backgroundColor, cs.backgroundImage.slice(0, 60), cs.fontFamily, cs.fontSize, cs.fontWeight,
+      cs.borderTopWidth + ' ' + cs.borderTopColor, cs.borderRadius, cs.boxShadow.slice(0, 60), cs.opacity, own + val].join(' | ');
+  });
+  for (const [vp, size] of [['masaustu', { width: 1280, height: 900 }], ['telefon', { width: 390, height: 844 }]]) {
+    const { context, page } = await openPage('offline', null, { site: 'user', hash: 'ana-sayfa', ...size });
+    await page.waitForFunction(() => window.__dbg.piano.state === 'failed', null, { timeout: 20000 });
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; caret-color: transparent !important; }' });   // ölçüm geçişin ortasına denk gelmesin
+    const steps = [
+      ['ana-sayfa', async () => go(page, 'ana-sayfa')],
+      ['sinav', async () => go(page, 'sinav')],
+      ['kendi-sinavim', async () => { await go(page, 'kendi-sinavim'); await page.waitForTimeout(100); }],
+      ['serbest', async () => go(page, 'serbest')],
+      ['serbest-alistirma', async () => page.click('#practiceTabs [data-ptab="drill"]')],
+      ['gecmis', async () => go(page, 'gecmis')],
+      ['ayarlar-ses', async () => go(page, 'ayarlar')],
+      ['ayarlar-gorunum', async () => page.click('#settingsPanel [data-tab="view"].tab')],
+      ['ayarlar-kisayol', async () => page.click('#settingsPanel [data-tab="keys"].tab')],
+      ['yardim', async () => go(page, 'yardim')],
+      ['menu', async () => page.click('#menuBtn')],
+    ];
+    for (const [name, act] of steps) {
+      await act();
+      await page.waitForTimeout(150);
+      const fp = await page.evaluate(fingerprint);
+      const id = `${vp}:${name}`;
+      const text = fp.join('\n') + '\n';
+      now[id] = createHash('sha256').update(text).digest('hex').slice(0, 16);
+      fs.writeFileSync(path.join(DET, `${write ? 'kayit' : 'simdi'}-${vp}-${name}.txt`), text);
+      if (!write) assert.equal(now[id], base[id], `klasik tema değişti: ${id} (karşılaştır: tests/.screenshots/klasik-izi/kayit-… ve simdi-${vp}-${name}.txt)`);
+    }
+    await context.close();
+  }
+  if (write) {
+    all[key] = now;
+    fs.writeFileSync(IZ, JSON.stringify(all, null, 2) + '\n');
+    log(`klasik izi kaydedildi (${key}, ${Object.keys(now).length} görünüm) → tests/klasik-izi.json`);
+  } else log(`klasik tema aynı: ${Object.keys(now).length} görünümün hepsi kayıtlı izle eşleşti (${key})`);
 }
 
 // ═══ SENARYO N: iki site (kullanıcı / geliştirici) ve yayın ayarları (ayarlar.json) ═══

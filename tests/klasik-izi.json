@@ -1,0 +1,26 @@
+{
+  "win32": {
+    "masaustu:ana-sayfa": "0c406ae227804c0c",
+    "masaustu:sinav": "677c21168f11b084",
+    "masaustu:kendi-sinavim": "8b6402cfb123c069",
+    "masaustu:serbest": "6c4fff37fdca5349",
+    "masaustu:serbest-alistirma": "8de0e5e3c81ac250",
+    "masaustu:gecmis": "718eb8f01ac1d188",
+    "masaustu:ayarlar-ses": "5549b542b693413a",
+    "masaustu:ayarlar-gorunum": "95bfa723e8431641",
+    "masaustu:ayarlar-kisayol": "041421b22aeae1b5",
+    "masaustu:yardim": "2cc35309f7c03fea",
+    "masaustu:menu": "71fb5db91d420814",
+    "telefon:ana-sayfa": "e8f35322a42e81d8",
+    "telefon:sinav": "d35cf383528e5b68",
+    "telefon:kendi-sinavim": "da9c1d5b838881cc",
+    "telefon:serbest": "d93df0fa67e56190",
+    "telefon:serbest-alistirma": "a1776bffd2cba2da",
+    "telefon:gecmis": "798825cef701ac94",
+    "telefon:ayarlar-ses": "9909bbed537ce0bd",
+    "telefon:ayarlar-gorunum": "6fb3cf6b563dd410",
+    "telefon:ayarlar-kisayol": "314d62e43be7991e",
+    "telefon:yardim": "575e2a1e7fd450c4",
+    "telefon:menu": "74c93d1c6707a204"
+  }
+}
