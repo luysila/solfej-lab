@@ -285,17 +285,19 @@ Dikkat: geliştiricide yeni tema açıkken başka bir ayar yayınlamak için ind
 
 ## İstek 4 (docs/istek-4.md): düzen, koyu mod, mobil ses ve algılama, ezgi tekrarı
 Görünüm ve davranış değişiklikleri yalnız yeni temada (klasik kullanıcı sitesi aynı kalır; e2e Z). İstisna: A4–A5 mobil ses ve
-algılama düzeltmeleri 'e bağlı (geliştiricide açık, kullanıcıda ayarlar.json ile açılana kadar kapalı).
+algılama düzeltmeleri `CONFIG.AUDIO.MOBILE_FIX`'e bağlı (geliştiricide açık, kullanıcıda ayarlar.json ile açılana kadar kapalı).
 Uçtan uca: senaryo O (Bölüm A).
-- **A1 Düzen** (, , tema-yeni.css → "istek-4 A1"): geniş ekranda (≥ 1100 px) çalışma alanı ile panel
-  arasındaki tutamak (, etkin bölüme taşınır): sürükle (pointer olayları), odaktayken ←/→ (, Shift ×4),
-  çift tıklama varsayılan. Sınırlar  (pure): en az  280, en fazla ekranın  %50'si ve
-  çalışma alanına  480 bırakan değer. Porte yüksekliği  (↑/↓). Telefon ve tablette tutamak yok.
+- **A1 Düzen** (`js/duzen.js`, `CONFIG.LAYOUT`, tema-yeni.css → "istek-4 A1"): geniş ekranda (≥ 1100 px) çalışma alanı ile panel
+  arasındaki tutamak (`#panelResizer`, etkin bölüme taşınır): sürükle (pointer olayları), odaktayken ←/→ (`KEY_STEP`, Shift ×4),
+  çift tıklama varsayılan. Sınırlar `panelWidthBounds` (pure): en az `PANEL_MIN` 280, en fazla ekranın `PANEL_MAX_FRAC` %50'si ve
+  çalışma alanına `WORKSPACE_MIN` 480 bırakan değer. Porte yüksekliği `#staffResizer` (↑/↓). Telefon ve tablette tutamak yok.
   Ayarlar → Görünüm → "Düzen" (yalnız yeni temada, anında uygulanır): panel sağda/solda, genişlik, porte yüksekliği, yazı boyutu
-  (tüm arayüz  ile: küçük 0,9 · normal 1 · büyük 1,12 · çok büyük 1,25), yoğunluk (sıkı / normal / ferah: ),
-  yönlendirme yazısı (), "Düzeni sıfırla". Kişinin düzeni 'de (),
-   (ayarlar.json) yalnız varsayılan: . Kart sırası CSS  ile (DOM taşınmaz): kaplar
-   (workspace · tuner · options), kartlar ; yeni temada  ve seçenek panelleri esnek sütun, ara kaplar
-  (, , ) . Geliştirici "Düzen düzenleme modu": kart sürükle-bırak
-  (ya da odakta ↑/↓); düzenleme modundayken sıra, panel genişliği ve diğer düzen değerleri kişisel kayda değil 'a
-  yazılır → "Yayın ayarlarını indir" ile ayarlar.json'a girer. Klasikte  her izi temizler. Not:   ölçekli (zoom'lu) değer verir; kayıtlar ölçeksiz CSS pikselidir.
+  (tüm arayüz `zoom` ile: küçük 0,9 · normal 1 · büyük 1,12 · çok büyük 1,25), yoğunluk (sıkı / normal / ferah: `--pad-y/--pad-x/--gap`),
+  yönlendirme yazısı (`UI.COACH_FONT_PX`), "Düzeni sıfırla". Kişinin düzeni `solfejlab.layout.v1`'de (`normalizeLayoutPrefs`),
+  `CONFIG.LAYOUT` (ayarlar.json) yalnız varsayılan: `effectiveLayout`. Kart sırası CSS `order` ile (DOM taşınmaz): kaplar
+  `data-cards` (workspace · tuner · options), kartlar `data-card`; yeni temada `.tuner` ve seçenek panelleri esnek sütun, ara kaplar
+  (`.contour`, `#examControls`, `#practiceControls`) `display: contents`. Geliştirici "Düzen düzenleme modu": kart sürükle-bırak
+  (ya da odakta ↑/↓); düzenleme modundayken sıra, panel genişliği ve diğer düzen değerleri kişisel kayda değil `CONFIG.LAYOUT`'a
+  yazılır → "Yayın ayarlarını indir" ile ayarlar.json'a girer. Klasikte `applyLayout` her izi temizler. Not: `getBoundingClientRect`
+  ölçekli (zoom'lu) değer verir; kayıtlar ölçeksiz CSS pikselidir. Klasik parmak izi id ve sınıfları da içerir: klasikte görünen
+  öğeye yeni id/sınıf ekleme (yalnız `data-*`).
