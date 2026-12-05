@@ -487,6 +487,15 @@ export function applyTheme() {
   const t = isYeniTema() ? 'yeni' : 'klasik';
   const changed = document.documentElement.dataset.theme !== t;
   document.documentElement.dataset.theme = t;
+  if (t === 'yeni' && !document.getElementById('fontsYeni') && CONFIG.FONTS_YENI) {   // yazı tipleri yalnız yeni temada istenir
+    const link = document.createElement('link');
+    link.id = 'fontsYeni';
+    link.rel = 'stylesheet';
+    link.href = CONFIG.FONTS_YENI;
+    link.onerror = () => console.warn('[yazı tipi] yüklenemedi; sistem yazı tipi kullanılıyor');
+    link.onload = () => window.dispatchEvent(new Event('solfej:fonts'));   // tuval yazıları yeniden çizilsin
+    document.head.append(link);
+  }
   const sw = document.getElementById('themeToggle');   // geliştirici sitesi: Ayarlar → Görünüm → "Yeni tema"
   if (sw) sw.checked = t === 'yeni';
   return changed;

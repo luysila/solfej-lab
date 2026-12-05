@@ -70,6 +70,9 @@ export const CONFIG = {
   },
 
   // ══ 2b. SERBEST ÇALIŞMA · ALIŞTIRMA DİZİSİ ══════════════════════════
+  // Yeni tema yazı tipleri (Google Fonts; Türkçe karakterli latin-ext dahil). Yüklenemezse sistem yazı tipine düşülür.
+  FONTS_YENI: 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap',
+
   PRACTICE: {
     SHOW_RESULTS: true,           // alıştırma bitince / "Durdur"da soru listesi (durum, sonuç, süre) gösterilsin
     SAVE_HISTORY: true,           // alıştırmalar "Önceki testlerim"e "Alıştırma" etiketiyle kaydedilsin

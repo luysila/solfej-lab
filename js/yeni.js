@@ -161,6 +161,20 @@ export function bindYeni() {
   $('drawerNav').addEventListener('click', (e) => { if (e.target.closest('a')) closeDrawer(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawerOpen()) { closeDrawer(); $('optsBtn').focus(); } });
   mqWide?.addEventListener?.('change', () => placeYeniLayout());
+  // Alttaki sabit düğme çubuğunun yüksekliği (satır sayısı ekrana göre değişir): sayfanın alt boşluğu ve
+  // "Önceki testlerim" düğmesi bunun üstünde kalır (--mainbar-h)
+  if ('ResizeObserver' in window) {
+    const measure = () => {
+      let h = 0;
+      for (const b of document.querySelectorAll('.mainbar')) {
+        if (b.getClientRects().length && getComputedStyle(b).position === 'fixed') h = Math.max(h, b.getBoundingClientRect().height);
+      }
+      document.documentElement.style.setProperty('--mainbar-h', `${Math.round(h)}px`);
+    };
+    const ro = new ResizeObserver(measure);
+    for (const b of document.querySelectorAll('.mainbar')) ro.observe(b);
+    window.addEventListener('hashchange', () => requestAnimationFrame(measure));
+  }
   $('historyFab').addEventListener('click', (e) => { e.stopPropagation(); toggleHistoryPop(); });
   $('historyPopClose').addEventListener('click', () => { toggleHistoryPop(false); $('historyFab').focus(); });
   document.addEventListener('keydown', (e) => {

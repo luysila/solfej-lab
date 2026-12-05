@@ -128,7 +128,7 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
   await context.addInitScript(`window.__key = (k) => (window.SOLFEJ_APP_MODE === 'gelistirici' ? 'solfejlab.dev.' : 'solfejlab.') + k;`);
   await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear(); ${overrides ? `localStorage.setItem('${pre}config.v1', ${JSON.stringify(JSON.stringify(overrides))});` : ''} } } catch (e) {} })();`);
   const requests = [];
-  await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io/, (route) => {
+  await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io|fonts\.googleapis\.com|fonts\.gstatic\.com/, (route) => {
     const url = route.request().url();
     requests.push(url);
     if (scenario === 'stub' && /tone@/.test(url)) return route.fulfill({ status: 200, contentType: 'application/javascript', body: TONE_STUB });
@@ -1190,7 +1190,7 @@ if (run('M')) {
     for (const [name, dev, phone, tablet] of [['webkit-iphone13', devices['iPhone 13'], true, false], ['webkit-ipad', devices['iPad (gen 7)'], false, true]]) {
       const context = await wk.newContext({ ...dev });
       await context.addInitScript(`try { localStorage.clear(); localStorage.setItem('solfejlab.dev.config.v1', '{"UI":{"THEME":"klasik"}}'); } catch (e) {}`);   // M: klasik tema
-      await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io/, (r) => r.abort());
+      await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) => r.abort());
       const page = await context.newPage();
       const errs = [];
       page.on('pageerror', (e) => errs.push(e.message));
@@ -1366,6 +1366,55 @@ if (run('Y')) {
     const r2 = await openPage('offline', { UI: { THEME: 'yeni' } }, { site: 'user', hash: 'sinav' });   // kişisel ayarda tema yok sayılır
     assert.equal(await r2.page.evaluate(() => document.documentElement.dataset.theme), 'klasik', 'kullanıcı sitesi temayı tarayıcı ayarından almaz');
     await r2.context.close();
+  }
+}
+
+// ═══ SENARYO S: yeni temanın sonuç ekran görüntüleri → docs/tasarim/sonuc/ (yalnız ONLY=S ile; yazı tipleri ağdan yüklenir) ═══
+if (process.env.ONLY && ONLY.includes('S')) {
+  log('S) yeni tema ekran görüntüleri → docs/tasarim/sonuc/');
+  const DOC = path.join(ROOT, 'docs', 'tasarim', 'sonuc');
+  fs.mkdirSync(DOC, { recursive: true });
+  const day = (d) => new Date(d).getTime();
+  const H = (at, score, mode = 'exam', answered = 15) => ({ v: 1, id: at + '-1', at, durationMs: 300000, seed: 1, name: null, mode, score, complete: true, answered, total: answered,
+    tendency: 'sharp', biasCents: 4.2, hardest: 'triple', byType: {}, byInversion: {}, settings: { tol: 20, sustainMs: 250, counts: { single: 5, double: 5, triple: 5 }, algo: 'YIN', a4: 440 } });
+  const hist = [H(day('2026-12-03T18:00'), 92), H(day('2026-12-05T10:00'), 100, 'drill', 7), H(day('2026-12-06T09:30'), 78)];
+  const weak = { v: 1, items: { 'aralik:d5': { streak: 0, misses: 2, at: 2 }, 'akor:diminished:1': { streak: 1, misses: 1, at: 1 } } };
+  const shots = [
+    ['masaustu-ana-ekran', { viewport: { width: 1440, height: 900 } }, 'ana-sayfa', null],
+    ['masaustu-sinav', { viewport: { width: 1440, height: 900 } }, 'sinav', 'exam'],
+    ['masaustu-onceki-testlerim', { viewport: { width: 1440, height: 900 } }, 'ana-sayfa', 'history'],
+    ['tablet-dikey-ana-ekran', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, 'ana-sayfa', null],
+    ['tablet-dikey-sinav', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, 'sinav', 'exam'],
+    ['telefon-ana-ekran', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, 'ana-sayfa', null],
+    ['telefon-sinav-yan-panel-kapali', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, 'sinav', 'exam'],
+    ['telefon-sinav-yan-panel-acik', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, 'sinav', 'drawer'],
+    ['telefon-onceki-testlerim', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, 'ana-sayfa', 'history'],
+  ];
+  for (const [name, dev, hash, act] of shots) {
+    const context = await browser.newContext({ ...dev, permissions: ['microphone'] });
+    await context.addInitScript(SINGER);
+    await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear();
+      localStorage.setItem('solfejlab.dev.history.v1', ${JSON.stringify(JSON.stringify(hist))});
+      localStorage.setItem('solfejlab.dev.zayif.v1', ${JSON.stringify(JSON.stringify(weak))});
+      localStorage.setItem('solfejlab.dev.config.v1', ${JSON.stringify(JSON.stringify(FAST))}); } } catch (e) {} })();`);
+    await context.route(/cdn.jsdelivr.net|unpkg.com|esm.sh|tonejs.github.io/, (r) => r.abort());   // piyano yok; yazı tipleri serbest
+    const page = await context.newPage();
+    await page.goto(`${BASE}?seed=4242#${hash}`);
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'yeni');
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(600);
+    if (act === 'exam' || act === 'drawer') {
+      await page.click('#startBtn', { force: true });
+      await page.waitForFunction(() => document.getElementById('stateLabel').dataset.s === 'LISTENING', null, { timeout: 15000 });
+      await page.waitForTimeout(900);
+    }
+    if (act === 'drawer') { await page.click('#optsBtn'); await page.waitForTimeout(400); }
+    if (act === 'history') { await page.click('#historyFab'); await page.waitForTimeout(200); }
+    await page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('alert').hidden = true; });   // geçici uyarılar görüntüde olmasın
+    if (!dev.hasTouch) await page.mouse.move(dev.viewport.width / 2, dev.viewport.height - 4);   // fare ipucu görüntüde olmasın
+    await page.screenshot({ path: path.join(DOC, `${name}.png`) });
+    log('  ', name, await page.evaluate(() => document.fonts.check('800 20px "Bricolage Grotesque"') ? 'yazı tipi: Bricolage Grotesque + DM Sans' : 'yazı tipi: sistem (ağ yok)'));
+    await context.close();
   }
 }
 

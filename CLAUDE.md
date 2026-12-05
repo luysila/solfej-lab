@@ -27,6 +27,10 @@ perdeyi ölçer, sesi tolerans içinde yeterince tutunca bir sonrakinin kilidini
 - Birim testleri `js/pure.js` ve `js/config.js`'i doğrudan içe aktarır (ayrı bir çıkarma adımı yok).
   Ayrıca `index.html`'deki sürüm etiketinin ve import map'in (içe aktarma haritası) tutarlı olduğunu,
   `gelistirici/index.html`'in güncel olduğunu ve kökteki `ayarlar.json`'un geçerli olduğunu denetler.
+- e2e ayrıca: Y yeni tema denetimleri; Z kullanıcı sitesinin (klasik) "parmak izi": her bölümde görünen öğelerin yeri, rengi,
+  yazı tipi ve yazısı `tests/klasik-izi.json`'daki kayıtla karşılaştırılır (işletim sistemine göre; o sistemde kayıt yoksa oluşturulur).
+  Klasik görünümü bilerek değiştirirsen: `KLASIK_IZI=yaz npm run e2e` (ayrıntı `tests/.screenshots/klasik-izi/`).
+  `ONLY=S npm run e2e` yeni temanın ekran görüntülerini `docs/tasarim/sonuc/`'a yazar (yazı tipleri ağdan).
 - Uçtan uca test `?seed=4242` ile sabit bir soru seti kullanır; soru üreticisini bilerek değiştirirsen
   beklenen değerleri (puan, soru tipleri) de güncelle.
 
@@ -49,6 +53,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `index.html` | Yalnızca sayfa iskeleti (HTML, bütün `id`'ler): üst çubuk + menü, bölümler (`main > .section`), çalışma alanı (`#workspace`), lisans satırı; `css/style.css`, import map, `js/app.js`; file:// uyarısı |
 | `gelistirici/index.html` | **Üretilir, elle değiştirilmez** (`npm run build`, `scripts/build-dev.mjs`): kökteki index.html'in kopyası; yollar `../js`, `../css`, `noindex`, `SOLFEJ_APP_MODE = 'gelistirici'` |
 | `ayarlar.json` | Yayın ayarları (DEFAULT_CONFIG'ten farklı olanlar; başta `{}`). Geliştirici sitesinden indirilir |
+| `css/tema-yeni.css` | Yeni tema: bütün kurallar `html[data-theme="yeni"]` altında (klasikte etkisiz); bölümler Aşama 1–6 |
 | `css/style.css` | Bütün tasarım; renkler en üstte `:root` değişkenlerinde; bölümler `/* ── … ── */` başlıklarıyla |
 | `js/config.js` | `APP_MODE` / `IS_DEV`, `storageKey` (geliştirici öneki), `PUBLISHED_CONFIG_FILE` · **0)** `CONFIG` (TOLERANCE_CENTS, SUSTAIN_TIME_MS, QUESTION_COUNTS, REGISTER, CHORD_RULES, EXAM, SCORING, ANALYSIS, PITCH, AUDIO, UI, HISTORY, LIBS, TEXTS, PRESETS) ve dondurulmuş `DEFAULT_CONFIG`. En sık değişecek dosya |
 | `js/pure.js` | **1)** Saf mantık (DOM ve Web Audio yok): yardımcılar, nota teorisi (`buildNotes`, çevrim: `invertTones`, `INVERSIONS`), soru üreticisi (`generateSession`, `planTriads`, `planIntervals`, `pickVoicing`, `pickInversion`, `orderForSinging`), çalım planı (`playbackPlan`), porte konumu (`makeStaffMap`, `semitoneNeighbors`), `compareToTarget`, `YinDetector`, `MedianFilter`, `SustainTracker`, yönlendirme (`CoachWindow`, `coachMessage`), durum makinesi (`S`, `ALLOWED`, `createMachine`), `Exercise`, `ExamSession`, `computeDiagnostics` + `buildAdvice`, `makeHistoryEntry`, özel sınav (`defaultCustomExam`, `normalizeCustomExam`, `validateCustomExam`, `customExamToConfig`, `estimateExamMinutes`), `validateConfig`, `sanitizeOverrides`, `pickOverrides` (kişisel ayar süzgeci), `resolvePublished` (ayarlar.json denetimi), `textLeaves` |
@@ -61,6 +66,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/custom.js` | "Kendi sınavını hazırla" (Sınav bölümünün ikinci alt sekmesi, `#kendi-sinavim`): kompakt pencere (`buildCustomUI`, `renderCustom`), "Sınavlarım" (`solfejlab.exams.v1`, en fazla 30), alt sekme (`setExamTab`, `renderExamPanel`) |
 | `js/drill.js` | Serbest çalışma "Alıştırma" alt sekmesi: kurulum çipleri (`buildDrillUI`, `renderDrill`), sekme (`setPracticeTab`, `renderPracticePanel`), sonuç listesi (`showDrillResult`); başlatma `app.js` → `onStartDrill` |
 | `js/nav.js` | Bölümler ve menü: `showSection`, `goSection`, adres çubuğu (`SECTIONS`), geri tuşu, son bölüm (`solfejlab.ui.v1`), menü aç/kapa; bölüm değişince `pauseFlow` |
+| `js/yeni.js` | Yeni tema davranışları: ana ekran (`isHome`, `homeDrillDef`), "Önceki testlerim" paneli (`toggleHistoryPop`, `renderHistoryPop`), yerleşim ve yan panel (`placeYeniLayout`, `openDrawer`), zorlanılan konular (`loadWeak`, `recordWeak`, `renderWeakLine`, `onWeakPractice`) |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
 - Modüller birbirini adla içe aktarır (`import { … } from './ui.js'`); okunan değişken her zaman günceldir.
@@ -85,7 +91,8 @@ Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
 - Puanlama ham (yumuşatılmamış) perdeyle yapılır; ibre yumuşatması yalnızca görseldir.
 - Dış kütüphaneler sürümü sabitlenmiş CDN adresleriyle ve yedek adresle yüklenir; yüklenemezse uygulama çalışmaya devam etmeli.
 - Kullanıcı verisi yalnızca tarayıcıda (geliştirici sitesinde `solfejlab.dev.` önekiyle): `solfejlab.history.v1`, `solfejlab.config.v1`, `solfejlab.prefs.v1`,
-  `solfejlab.ui.v1` (arayüz durumu: son bölüm, görünüm seçimleri), `solfejlab.exams.v1` (kayıtlı özel sınavlar).
+  `solfejlab.ui.v1` (arayüz durumu: son bölüm, görünüm seçimleri), `solfejlab.exams.v1` (kayıtlı özel sınavlar),
+  `solfejlab.zayif.v1` (yeni tema: zorlanılan konular).
   Kayıt biçimini değiştirirsen anahtarın sürüm numarasını artır.
 - Nota yazımı harf adımı + yarım sesle yapılır (D♭ majör = D♭–F–A♭); çift diyez/bemolden kaçınılır.
 - Dışarıdan gelen metinler (içe aktarılan JSON vb.) DOM'a `textContent` ile yazılır, `innerHTML` ile değil.
@@ -219,6 +226,49 @@ Aynı koddan iki site; ikisi de aynı `js/` ve `css/` dosyalarını yükler (kod
   6. Kaydet (commit) ve GitHub'a gönder (push). Birkaç dakika içinde kullanıcı sitesi bu ayarlarla açılır
      (dosya `cache: 'no-cache'` ile okunur). Kişisel ayar yapmamış kullanıcılar değişikliği hemen görür.
   Bir ayar herkes için kalıcı varsayılan olacaksa onu `js/config.js`'e yazmak da mümkün; ayarlar.json kod değiştirmeden yayın içindir.
+
+## Yeni tema (docs/istek-yeni-tema.md)
+- Bütün değişiklikler tek ayara bağlı: `CONFIG.UI.THEME` ('klasik' varsayılan | 'yeni'). Kodda davranış farkı yalnız
+  `isYeniTema()` (js/pure.js) ile sorulur; görünüm farkı `css/tema-yeni.css`'te (`<html data-theme>`, `applyTheme` js/ui.js).
+  Yalnız yeni temada görünen öğeler `.only-yeni` sınıfıyla (klasikte style.css gizler). Öğeler kopyalanmaz: yeni temada
+  ses ayarları, seçenek panelleri ve bölüm listesi yerinden taşınır (`placeYeniLayout`), klasikte özgün yerine döner.
+- Kullanıcı sitesi temayı yalnız `ayarlar.json`'dan alır (UI.THEME kişisel ayar değildir). ayarlar.json'da tema yokken kullanıcı
+  sitesi bugünkü hâliyle aynı kalır (e2e Z). Geliştirici sitesinde varsayılan 'yeni' (`setPublished`); Ayarlar → Görünüm →
+  "Yeni tema" anahtarı klasikle karşılaştırmak için. Geliştiricide "Varsayılana dön" da yeni temaya döner.
+- Aşama 1 sadeleştirme: Hz/sent sayıları yok, dikey gösterge yok, porte varsayılan kapalı ("Porteyi göster" başlıkta; P kısayolu),
+  teknik çipler kullanıcıya gizli, uzun açıklamalar yerine tek kısa cümle, lisans atfı Yardım → "Hakkında ve lisanslar".
+- Aşama 2 ana ekran: #ana-sayfa = tek ses çalışması (Serbest çalışma bölümü, `<html data-home>`); "▶ Çal" tek seslerden
+  "durdurana kadar" alıştırma başlatır. Menüde "Tek ses" ve "Alıştırma" (#alistirma). "Önceki testlerim" sağ altta düğme +
+  panel (#gecmis paneli açar), "En iyin" satırı (yalnız sınavlar; `bestExam`, `historyLine`).
+- Aşama 3 yerleşim: ≥1100 px solda çalışma alanı, sağda seçenekler; altında tek sütun (tablette de), seçenekler ve bölümler "⋮"
+  yan panelinde; ana düğmeler altta sabit (yükseklik `--mainbar-h` ölçülür).
+- Aşama 4: yeni temada tek sesler tekrarsız torbadan (`nextFromBag`, `pickSingleVoicing`; "durdurana kadar" parçalarında sürer).
+  Klasikte soru üreticisi değişmedi.
+- Aşama 5 zorlanılan konular (`CONFIG.WEAK`): tek ses (nota adı), aralık türü, akor + çevrim; tam doğrulanmadı / yavaş / büyük
+  sapma → listeye; art arda 3 başarıda çıkar. Alıştırma ve ana ekranda daha sık (`mixWeak`), standart sınav etkilenmez;
+  "Üzerinde çalıştıkların" + "Bunları çalış" (`generateWeakChunk`).
+
+### Temayı kullanıcıya açma
+1. Geliştirici sitesinde Ayarlar → Görünüm → "Yeni tema" açık olsun (varsayılan açık) ve diğer ayarlar istenen gibi olsun.
+2. **Yayın ayarlarını indir** → `ayarlar.json` (içinde `"UI": { "THEME": "yeni" }`; mesajda "Dikkat: tema yeni" yazar).
+3. Dosyayı proje köküne koy, `npm test` çalıştır.
+4. Kaydet (commit) ve `git push`. Kullanıcı sitesi birkaç dakika içinde yeni temayla açılır.
+Geri almak için: ayarlar.json'dan `UI.THEME`'i sil (ya da geliştiricide anahtarı kapatıp yeniden indir) ve gönder.
+Dikkat: geliştiricide yeni tema açıkken başka bir ayar yayınlamak için indirilen dosya temayı da açar; istemiyorsan önce anahtarı kapat.
+
+### Yeni tema: tasarım dili
+- His: sıcak, "el yapımı" ama düzenli; krem zemin, mürekkep konturlu kartlar, hap düğmeler, az ve canlı vurgu, büyük kalın başlıklar.
+- Renkler (tema-yeni.css başında): zemin #F6EFE3 · kart #FFFBF3 · bej #E9E0D0 · mürekkep #161616 · soluk #5C574F ·
+  sarı #F4BE2C (seçili, ikincil düğme, "En iyin") · turuncu-kırmızı #EC5B3B (küçük vurgu, süs, "dışında") · turuncu #F29E3D (süs) ·
+  perde: içinde #2E8B57, sınırda sarı, dışında turuncu-kırmızı. Koyu bant (mürekkep zemin) yalnız "Hakkında ve lisanslar".
+- Yazı: başlıklar Bricolage Grotesque 800, metin DM Sans (ikisi de Türkçe karakterli; Google Fonts, yalnız yeni temada
+  `CONFIG.FONTS_YENI` ile yüklenir, yoksa sistem yazı tipi). Küçük üst etiketler 12 px büyük harf, geniş aralık.
+- Biçim: 1,5 px mürekkep kontur, 16–18 px köşe; düğmeler hap (birincil mürekkep + krem yazı + turuncu sert gölge, basınca
+  kayar; ikincil sarı + kontur; üçüncül yalnız kontur); seçili çip/sekme sarı. Sert gölge yalnız önemli öğelerde (ana "Çal",
+  "Önceki testlerim" düğmesi ve paneli). Süsler (✦, dalgalı alt çizgi) yalnız başlıklarda; çalışma alanında süs ve
+  "hata kırmızısı" yok (kaçırılan nota bej).
+- İstekten farklı yapılanlar: birincil düğmelere "→" oku eklenmedi (düğme adları zaten ▶ ile başlıyor; ikisi birlikte kalabalık);
+  birincil düğmenin sert gölgesi mürekkep yerine turuncu-kırmızı (mürekkep dolgu üzerinde mürekkep gölge görünmüyor).
 
 ## Doğrulanmamış / bilinen sınırlar
 - Tone.js (14.8.49) ve VexFlow (4.2.5) gerçek kütüphaneleriyle henüz denenmedi (önceki geliştirme ortamında CDN'ler
