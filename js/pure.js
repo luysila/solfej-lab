@@ -1627,6 +1627,7 @@ export function validateConfig(cfg) {
   oneOf(cfg.UI?.VIEW_MODE, VIEW_MODES, 'UI.VIEW_MODE');
   oneOf(cfg.UI?.THEME, THEMES, 'UI.THEME');
   oneOf(cfg.UI?.VIEW_MODE_MOBILE, VIEW_MODES, 'UI.VIEW_MODE_MOBILE');
+  oneOf(cfg.UI?.COLOR_MODE, COLOR_MODES, 'UI.COLOR_MODE');
   const L = cfg.LAYOUT;                                          // düzen (yeni tema)
   oneOf(L?.PANEL_SIDE, PANEL_SIDES, 'LAYOUT.PANEL_SIDE');
   num(L?.PANEL_MIN, 200, 600, 'LAYOUT.PANEL_MIN');

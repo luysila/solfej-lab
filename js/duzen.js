@@ -11,9 +11,10 @@
 // Klasik temada hiçbir şey uygulanmaz (applyLayout temizler). Görünüm kuralları css/tema-yeni.css → "istek-4 A1".
 
 import { CONFIG, IS_DEV } from './config.js';
-import { FONT_SCALES, LAYOUT_CARDS, STAFF_HEIGHT_RANGE, clamp, deepMerge, effectiveLayout, isYeniTema, normalizeLayoutPrefs, panelWidthBounds } from './pure.js';
-import { T, applyOverrides, configOverrides, storageGet, storageRemove, storageSet } from './settings.js';
+import { FONT_SCALES, LAYOUT_CARDS, STAFF_HEIGHT_RANGE, clamp, deepMerge, effectiveLayout, isYeniTema, normalizeLayoutPrefs, panelWidthBounds, resolveColorMode } from './pure.js';
+import { T, applyOverrides, configOverrides, setTextKey, storageGet, storageRemove, storageSet } from './settings.js';
 import { el, setText } from './ui.js';
+import { refreshCanvasColors } from './staff.js';
 import { isWide } from './yeni.js';
 
 const $ = (id) => document.getElementById(id);
@@ -377,8 +378,41 @@ export function renderLayoutControls() {
   if (sw) sw.checked = editMode;
 }
 
+// ── Açık / koyu mod (istek-4 A2) ──
+// <html data-color="acik|koyu">; 'sistem' cihazın tercihine uyar (değişince anında). Açılışta index.html'deki küçük betik
+// aynı kaydı (solfejlab.boot.v1) okuyup modu sayfa çizilmeden uygular; klasikte kayıt silinir.
+export const BOOT_KEY = 'solfejlab.boot.v1';
+const mqDark = window.matchMedia?.('(prefers-color-scheme: dark)');
+export const isDark = () => document.documentElement.dataset.color === 'koyu';
+/** @returns {boolean} mod değiştiyse true (tuval renkleri yeniden okunmalı) */
+export function applyColorMode() {
+  const root = document.documentElement;
+  if (!isYeniTema()) {
+    const had = !!root.dataset.color;
+    delete root.dataset.color;
+    storageRemove(BOOT_KEY);
+    return had;
+  }
+  const c = resolveColorMode(CONFIG.UI.COLOR_MODE, !!mqDark?.matches);
+  const changed = root.dataset.color !== c;
+  root.dataset.color = c;
+  storageSet(BOOT_KEY, { theme: 'yeni', color: CONFIG.UI.COLOR_MODE });
+  const t = $('colorBtnText');
+  if (t) setTextKey(t, c === 'koyu' ? 'btnColorLight' : 'btnColorDark');
+  const b = $('colorBtn');
+  if (b) { b.title = T(c === 'koyu' ? 'btnColorLight' : 'btnColorDark'); b.setAttribute('aria-pressed', String(c === 'koyu')); }
+  return changed;
+}
+/** Üst çubuktaki ay/güneş: etkin modun tersine geçer (kişisel ayar olarak saklanır) */
+export function toggleColorMode() {
+  const r = applyOverrides(deepMerge(configOverrides, { UI: { COLOR_MODE: isDark() ? 'acik' : 'koyu' } }));
+  if (!r.ok) console.warn('[renk modu]', r.errors.join(' · '));
+}
+
 export function bindLayout() {
   loadLayoutPrefs();
+  $('colorBtn').addEventListener('click', toggleColorMode);
+  mqDark?.addEventListener?.('change', () => { if (applyColorMode()) refreshCanvasColors(); });
   bindPanelResizer();
   bindStaffResizer();
   bindReorder();

@@ -36,7 +36,7 @@
 
 import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
 import { bindYeni, loadWeak, recordWeak } from './yeni.js';
-import { bindLayout } from './duzen.js';
+import { applyColorMode, bindLayout } from './duzen.js';
 import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
@@ -640,6 +640,7 @@ export async function init() {
   }
   document.getElementById('playbackSelect').value = PLAYBACK_MODES.includes(prefs.playback) ? prefs.playback : CONFIG.AUDIO.PRACTICE_PLAYBACK;
   applyTheme();                                     // <html data-theme> (tuval renkleri bundan sonra okunur)
+  applyColorMode();                                 // yeni tema: <html data-color> (açık / koyu)
   buildSettingsForm();
   fillPresetSelect();
   paintGaugeBackground();

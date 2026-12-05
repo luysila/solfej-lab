@@ -93,7 +93,8 @@ Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
 - Dış kütüphaneler sürümü sabitlenmiş CDN adresleriyle ve yedek adresle yüklenir; yüklenemezse uygulama çalışmaya devam etmeli.
 - Kullanıcı verisi yalnızca tarayıcıda (geliştirici sitesinde `solfejlab.dev.` önekiyle): `solfejlab.history.v1`, `solfejlab.config.v1`, `solfejlab.prefs.v1`,
   `solfejlab.ui.v1` (arayüz durumu: son bölüm, görünüm seçimleri), `solfejlab.exams.v1` (kayıtlı özel sınavlar),
-  `solfejlab.zayif.v1` (yeni tema: zorlanılan konular), `solfejlab.layout.v1` (yeni tema: kişisel düzen).
+  `solfejlab.zayif.v1` (yeni tema: zorlanılan konular), `solfejlab.layout.v1` (yeni tema: kişisel düzen),
+  `solfejlab.boot.v1` (yeni tema: açılışta tema ve renk modu).
   Kayıt biçimini değiştirirsen anahtarın sürüm numarasını artır.
 - Nota yazımı harf adımı + yarım sesle yapılır (D♭ majör = D♭–F–A♭); çift diyez/bemolden kaçınılır.
 - Dışarıdan gelen metinler (içe aktarılan JSON vb.) DOM'a `textContent` ile yazılır, `innerHTML` ile değil.
@@ -301,3 +302,13 @@ Uçtan uca: senaryo O (Bölüm A).
   yazılır → "Yayın ayarlarını indir" ile ayarlar.json'a girer. Klasikte `applyLayout` her izi temizler. Not: `getBoundingClientRect`
   ölçekli (zoom'lu) değer verir; kayıtlar ölçeksiz CSS pikselidir. Klasik parmak izi id ve sınıfları da içerir: klasikte görünen
   öğeye yeni id/sınıf ekleme (yalnız `data-*`).
+- **A2 Koyu mod** (`UI.COLOR_MODE`: 'acik' | 'koyu' | 'sistem', varsayılan 'sistem'; kişisel ayar, ayarlar.json'a yazılmaz):
+  `<html data-color="acik|koyu">` (`applyColorMode`, js/duzen.js; 'sistem' `prefers-color-scheme` değişince anında). Üst çubukta
+  ay/güneş (`#colorBtn`, `toggleColorMode`), Ayarlar → Görünüm → Renk. Renkler yalnız tema-yeni.css'teki **PALET-ACIK** ve
+  **PALET-KOYU** bloklarında; bileşenler `--stroke` (kart konturu; koyuda krem %40), `--stroke-strong` (düğme/alan; koyuda %70),
+  `--shadow-ink`, `--on-mustard`, `--on-tomato`, `--ok-fill` (yeşil dolgu), `--ink-rgb` … kullanır. Açık mod yumuşatıldı
+  (zemin #F3ECDF, kart #FBF6EC); açık modda yeşil dolgu #23744A (krem yazı 4,87:1; perde çizgisi yeşili #2E8B57 aynı).
+  Koyu: zemin #1F1B16, kart #29241D, ikincil #353027, metin #F2EADC, soluk #B9AE9B, sarı #F4BE2C (üzerinde #1F1B16),
+  turuncu-kırmızı #F2704F, içinde #4FB37A, birincil düğme krem dolgu + koyu yazı. Kontrast birim testi (PALET bloklarından,
+  12 çift, ≥ 4,5:1). Parlama yok: index.html'deki küçük betik `solfejlab.boot.v1`'i (yalnız yeni temada yazılır) okuyup
+  `data-theme`/`data-color`'ı gövde çizilmeden koyar. Mod değişince tuval renkleri yeniden okunur (`refreshCanvasColors`, staff.js).

@@ -6,31 +6,44 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi</title>
 
-<link rel="stylesheet" href="./css/style.css?v=202612052329">
+<link rel="stylesheet" href="./css/style.css?v=202612052343">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="./css/tema-yeni.css?v=202612052329">
+<link rel="stylesheet" href="./css/tema-yeni.css?v=202612052343">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "./js/app.js": "./js/app.js?v=202612052329",
-    "./js/audio.js": "./js/audio.js?v=202612052329",
-    "./js/config.js": "./js/config.js?v=202612052329",
-    "./js/custom.js": "./js/custom.js?v=202612052329",
-    "./js/drill.js": "./js/drill.js?v=202612052329",
-    "./js/duzen.js": "./js/duzen.js?v=202612052329",
-    "./js/keys.js": "./js/keys.js?v=202612052329",
-    "./js/mic.js": "./js/mic.js?v=202612052329",
-    "./js/nav.js": "./js/nav.js?v=202612052329",
-    "./js/pure.js": "./js/pure.js?v=202612052329",
-    "./js/settings.js": "./js/settings.js?v=202612052329",
-    "./js/staff.js": "./js/staff.js?v=202612052329",
-    "./js/summary.js": "./js/summary.js?v=202612052329",
-    "./js/ui.js": "./js/ui.js?v=202612052329",
-    "./js/yeni.js": "./js/yeni.js?v=202612052329"
+    "./js/app.js": "./js/app.js?v=202612052343",
+    "./js/audio.js": "./js/audio.js?v=202612052343",
+    "./js/config.js": "./js/config.js?v=202612052343",
+    "./js/custom.js": "./js/custom.js?v=202612052343",
+    "./js/drill.js": "./js/drill.js?v=202612052343",
+    "./js/duzen.js": "./js/duzen.js?v=202612052343",
+    "./js/keys.js": "./js/keys.js?v=202612052343",
+    "./js/mic.js": "./js/mic.js?v=202612052343",
+    "./js/nav.js": "./js/nav.js?v=202612052343",
+    "./js/pure.js": "./js/pure.js?v=202612052343",
+    "./js/settings.js": "./js/settings.js?v=202612052343",
+    "./js/staff.js": "./js/staff.js?v=202612052343",
+    "./js/summary.js": "./js/summary.js?v=202612052343",
+    "./js/ui.js": "./js/ui.js?v=202612052343",
+    "./js/yeni.js": "./js/yeni.js?v=202612052343"
   }
 }
+</script>
+<!-- Yeni tema: açık/koyu mod sayfa çizilmeden önce uygulanır (beyaz parlama olmasın). Kayıt yalnız yeni temada yazılır
+     (js/duzen.js → applyColorMode); klasik temada kayıt yoktur, bu betik hiçbir şey yapmaz. -->
+<script>
+  try {
+    var bootKey = (window.SOLFEJ_APP_MODE === 'gelistirici' ? 'solfejlab.dev.' : 'solfejlab.') + 'boot.v1';
+    var boot = JSON.parse(localStorage.getItem(bootKey) || 'null');
+    if (boot && boot.theme === 'yeni') {
+      var dark = boot.color === 'koyu' || (boot.color === 'sistem' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', 'yeni');
+      document.documentElement.setAttribute('data-color', dark ? 'koyu' : 'acik');
+    }
+  } catch (e) { /* hafıza kapalıysa varsayılan */ }
 </script>
 </head>
 
@@ -48,6 +61,8 @@
       <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuList"><span class="menu-ico" aria-hidden="true">☰</span><span data-text="btnMenu">Menü</span></button>
     </div>
     <div class="status-icons">
+      <!-- Yeni tema: açık / koyu mod (seçim kişisel ayar: UI.COLOR_MODE) -->
+      <button class="icon-btn color-btn only-yeni" id="colorBtn" type="button"><svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a6.6 6.6 0 0 0 10.5 10.5z"/></svg><svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></svg><span class="sr-only" id="colorBtnText" data-text="btnColorDark">Koyu moda geç</span></button>
       <button class="chip chip-btn" id="cfgChip" type="button" hidden data-text="chipCustomConfig">Özel ayarlar etkin</button>
       <span class="st-ico" id="micChip" title="Mikrofon kapalı"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><i class="dot"></i><span class="sr-only" id="micChipText">Mikrofon kapalı</span></span>
       <span class="st-ico" id="engineChip" title="Ses: piyano"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><i class="dot"></i><span class="sr-only" id="engineChipText">Ses: piyano</span></span>
@@ -489,6 +504,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="./js/app.js?v=202612052329"></script>
+<script type="module" src="./js/app.js?v=202612052343"></script>
 </body>
 </html>

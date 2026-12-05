@@ -176,6 +176,8 @@ export const CONFIG = {
   UI: {
     VIEW_MODE: 'staff+graph',     // görünüm varsayılanı: 'staff' (yalnız porte: hedef ve canlı nota başı) · 'staff+graph' (porte + akan çizgi) · 'graph' (sent grafiği)
                                   // Sınav ve Serbest çalışma için seçim ayrı ayrı hatırlanır (solfejlab.ui.v1)
+    COLOR_MODE: 'sistem',         // yeni tema renk modu: 'acik' | 'koyu' | 'sistem' (cihaz ayarına göre). Kişisel ayar: üst çubuktaki ay/güneş düğmesi
+                                  // ya da Ayarlar → Görünüm → Renk. Yayın ayarlarına (ayarlar.json) girmez
     THEME: 'klasik',              // tema: 'klasik' (bugünkü görünüm) · 'yeni' (sadeleştirilmiş ekran, yeni yerleşim ve tasarım; css/tema-yeni.css)
                                   // Kullanıcı sitesi temayı yalnız ayarlar.json'dan alır; geliştirici sitesinde varsayılan 'yeni' (js/settings.js → setPublished)
     VIEW_MODE_MOBILE: 'staff',    // telefonda (kısa kenarı ≤ 600 px dokunmatik ekran) görünüm varsayılanı; masaüstü ve tablet VIEW_MODE'u kullanır
@@ -334,6 +336,9 @@ export const CONFIG = {
     weakLabel: 'Üzerinde çalıştıkların',
     btnWeakPractice: 'Bunları çalış',
     btnOptions: 'Seçenekler',
+    // Renk modu (yeni tema, istek-4 A2)
+    btnColorDark: 'Koyu moda geç',
+    btnColorLight: 'Açık moda geç',
     // Düzen (yeni tema, istek-4 A1)
     layoutSide: 'Seçenekler paneli',
     layoutRight: 'Sağda',

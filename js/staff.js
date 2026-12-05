@@ -59,6 +59,13 @@ export function readContourColors() {
   };
   contour.mono = v('--mono', 'monospace');
 }
+/** Tuval renkleri değişti (tema ya da açık/koyu mod): renkler yeniden okunur, porte katmanı yeniden çizilir */
+export function refreshCanvasColors() {
+  readContourColors();
+  contour.G = null;                                 // önbellekteki porte katmanı yeni renklerle kurulsun
+  drawContour(performance.now());
+  scheduleStaffDraw();
+}
 /** midi: puanlamadaki gibi katlanmış perde (hedef.midi + sent/100) → porte basamağı burada, yazım bağlamıyla hesaplanır */
 export function pushContour(t, cents, held, midi = NaN, zone = 'none') {
   contour.pts.push({ t, c: cents, h: held, s: staffMapFor(exercise.notes)(midi), z: zone });

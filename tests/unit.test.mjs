@@ -1017,3 +1017,36 @@ test('Düzen: validateConfig LAYOUT sınırlarını denetler', () => {
   assert.deepEqual(r.errors, []);
   assert.deepEqual(r.clean.LAYOUT.ORDER.workspace, ['tuner', 'notes']);
 });
+
+// ── istek-4 A2: açık / koyu mod kontrastı (WCAG AA ≥ 4,5:1) ──
+/** css/tema-yeni.css'teki PALET-ACIK / PALET-KOYU bloklarından onaltılık renkler (koyu blok açığın üzerine) */
+export function themePalettes() {
+  const css = fs.readFileSync(new URL('../css/tema-yeni.css', import.meta.url), 'utf8');
+  const block = (mark) => { const i = css.indexOf(mark); return css.slice(i, css.indexOf('\n}', i)); };
+  const vars = (txt) => Object.fromEntries([...txt.matchAll(/--([\w-]+):\s*(#[0-9A-Fa-f]{6})\b/g)].map((m) => [m[1], m[2]]));
+  const acik = vars(block('PALET-ACIK'));
+  return { acik, koyu: { ...acik, ...vars(block('PALET-KOYU')) } };
+}
+const lum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+export const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+export const CONTRAST_PAIRS = [
+  ['ink', 'cream', 'metin / zemin'], ['ink', 'surface', 'metin / kart'], ['ink', 'beige', 'metin / ikincil yüzey'],
+  ['muted-c', 'cream', 'soluk metin / zemin'], ['muted-c', 'surface', 'soluk metin / kart'], ['muted-c', 'beige', 'soluk metin / ikincil yüzey'],
+  ['on-mustard', 'mustard', 'sarı üzerinde yazı'], ['cream', 'ink', 'birincil düğme'], ['on-tomato', 'tomato', 'turuncu-kırmızı üzerinde yazı'],
+  ['cream', 'ok-fill', 'doğrulanan nota (yeşil dolgu)'], ['alert-fg', 'alert-bg', 'uyarı'], ['ink', 'notice-bg', 'bildirim'],
+];
+test('Yeni tema: açık ve koyu modda yazı/zemin kontrastı en az 4,5:1 (WCAG AA)', () => {
+  const pal = themePalettes();
+  for (const mode of ['acik', 'koyu']) {
+    for (const [fg, bg, what] of CONTRAST_PAIRS) {
+      const a = pal[mode][fg], b = pal[mode][bg];
+      assert.ok(a && b, `${mode}: --${fg} / --${bg} paletde yok`);
+      const r = contrast(a, b);
+      assert.ok(r >= 4.5, `${mode} · ${what}: ${a} / ${b} = ${r.toFixed(2)}:1 (en az 4,5)`);
+    }
+  }
+  assert.equal(pal.koyu.cream, '#1F1B16', 'koyu mod simsiyah değil (sıcak koyu kahve-gri)');
+});

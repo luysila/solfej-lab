@@ -1499,6 +1499,61 @@ if (run('O')) {
     assert.ok(ph.over <= 0, 'telefonda yatay taşma yok');
     await context.close();
   }
+  // A2: koyu mod — 'sistem' cihaza uyar, ay/güneş düğmesi kişisel ayar, tuval renkleri, açılışta parlama yok
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', FAST, { theme: 'yeni', hash: 'sinav', width: 1280, height: 900 });
+    const st = () => page.evaluate(() => ({
+      color: document.documentElement.dataset.color, bg: getComputedStyle(document.body).backgroundColor,
+      staff: window.__dbg.contour.colors.staff, mode: window.__dbg.CONFIG.UI.COLOR_MODE,
+      btn: document.getElementById('colorBtnText').textContent, boot: JSON.parse(localStorage.getItem(window.__key('boot.v1')) || 'null'),
+    }));
+    let s = await st();
+    assert.deepEqual([s.color, s.mode], ['acik', 'sistem'], 'varsayılan: cihaza göre (açık)');
+    assert.equal(s.bg, 'rgb(243, 236, 223)', 'açık mod zemini yumuşatıldı (#F3ECDF)');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await waitFor(page, () => document.documentElement.dataset.color === 'koyu', null, 3000);
+    s = await st();
+    log('koyu mod (sistem):', JSON.stringify(s));
+    assert.equal(s.bg, 'rgb(31, 27, 22)', 'koyu zemin #1F1B16 (simsiyah değil)');
+    assert.match(s.staff, /242, 234, 220/, 'tuval (porte) renkleri koyu moda göre yeniden okundu');
+    assert.equal(s.btn, 'Açık moda geç');
+    await page.click('#staffTopSwitch');
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.state === 'LISTENING', null, 15000);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${OUT}/o-3-koyu-sinav.png` });
+    await page.click('#colorBtn');                                   // güneş → açık (kişisel ayar)
+    s = await st();
+    assert.deepEqual([s.color, s.mode, s.boot.color], ['acik', 'acik', 'acik'], 'düğme açık moda geçirir; kaydedilir');
+    assert.match(s.staff, /22, 22, 22/);
+    await page.click('#colorBtn');
+    assert.equal((await st()).color, 'koyu');
+    await page.click('#endBtn');
+    // Yayın ayarlarına girmez (kişisel)
+    await go(page, 'ayarlar');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#publishDownload')]);
+    assert.equal(JSON.parse(fs.readFileSync(await dl.path(), 'utf8')).UI?.COLOR_MODE, undefined, 'renk modu ayarlar.json\'a yazılmaz');
+    // Açılışta parlama yok: mod, sayfanın gövdesi oluşmadan uygulanır
+    await page.addInitScript(() => {
+      new MutationObserver((_, o) => { if (document.body) { window.__early = document.documentElement.dataset.color || 'yok'; o.disconnect(); } }).observe(document, { childList: true, subtree: true });
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.__dbg);
+    assert.equal(await page.evaluate(() => window.__early), 'koyu', 'koyu mod gövde çizilmeden önce uygulanır');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // Kullanıcı sitesi: tema ayarlar.json'dan; renk modu kişisel (izinli), klasikte iz yok
+  {
+    const { context, page } = await openPage('offline', { UI: { COLOR_MODE: 'koyu' } }, { site: 'user', hash: 'ana-sayfa', published: { UI: { THEME: 'yeni' } } });
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.color), 'koyu', 'kullanıcı sitesinde kişisel renk modu');
+    await page.screenshot({ path: `${OUT}/o-4-kullanici-koyu.png` });
+    await context.close();
+    const k = await openPage('offline', { UI: { COLOR_MODE: 'koyu' } }, { site: 'user', hash: 'ana-sayfa' });
+    assert.deepEqual(await k.page.evaluate(() => [document.documentElement.dataset.theme, document.documentElement.dataset.color ?? null, localStorage.getItem('solfejlab.boot.v1')]),
+      ['klasik', null, null], 'klasik temada renk modu yok');
+    await k.context.close();
+  }
 }
 
 // ═══ SENARYO S: yeni temanın sonuç ekran görüntüleri → docs/tasarim/sonuc/ (yalnız ONLY=S ile; yazı tipleri ağdan yüklenir) ═══

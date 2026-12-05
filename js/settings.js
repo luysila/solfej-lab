@@ -6,13 +6,13 @@ import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerg
 import { audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
 import { analyser, assignMedianFilter, medianFilter, settings, setupDetector } from './mic.js';
 import { applyCoachFont, applyTheme, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
-import { drawContour, examStaffOn, readContourColors, setExamStaff, staffView, updateVexPanel } from './staff.js';
+import { drawContour, examStaffOn, refreshCanvasColors, setExamStaff, staffView, updateVexPanel } from './staff.js';
 import { renderHistory } from './summary.js';
 import { applyShortcutHints, renderShortcuts } from './keys.js';
 import { practicePlayback } from './app.js';
 import { currentSection, showSection } from './nav.js';
 import { toggleHistoryPop } from './yeni.js';
-import { applyLayout, buildLayoutIntro, renderLayoutControls } from './duzen.js';
+import { applyColorMode, applyLayout, buildLayoutIntro, renderLayoutControls } from './duzen.js';
 
 // ── Ayarlar paneli (şema ile üretilir: yeni ayar eklemek için SETTINGS_SCHEMA'ya bir satır yeter) ──
 // ── Arayüz adları (CONFIG.TEXTS) — yazılar textContent ile; [data-text="yol"] taşıyan her öğe düzenlenebilir ──
@@ -217,6 +217,10 @@ export const SETTINGS_SCHEMA = [
   { title: 'Serbest çalışma · alıştırma', tab: 'view', fields: [
     { path: 'PRACTICE.SHOW_RESULTS', label: 'Alıştırma bitince soru listesi', type: 'bool' },
     { path: 'PRACTICE.SAVE_HISTORY', label: 'Alıştırmaları "Önceki testlerim"e kaydet', type: 'bool' },
+  ] },
+  // Renk modu (yalnız yeni temada görünür; kişisel ayar). Üst çubuktaki ay/güneş düğmesi de bunu değiştirir
+  { title: 'Renk', tab: 'view', cls: 'only-yeni', fields: [
+    { path: 'UI.COLOR_MODE', label: 'Renk modu', type: 'select', options: [['sistem', 'Cihaza göre'], ['acik', 'Açık'], ['koyu', 'Koyu']] },
   ] },
   // Düzen (yalnız yeni temada görünür; kişisel, anında uygulanır, solfejlab.layout.v1). Alanları yok: intro denetimleri kendisi saklar
   { title: 'Düzen', tab: 'view', cls: 'only-yeni', intro: () => buildLayoutIntro(), fields: [] },
@@ -513,6 +517,7 @@ export async function loadPublishedConfig() {
 export function onPublishDownload() {
   const out = diffConfig(DEFAULT_CONFIG, CONFIG);
   delete out.PRESETS;
+  if (out.UI) { delete out.UI.COLOR_MODE; if (!Object.keys(out.UI).length) delete out.UI; }   // renk modu kişiseldir, yayınlanmaz
   downloadJson(out, PUBLISHED_CONFIG_FILE);
   const n = textLeaves(out).length;
   const theme = out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '';
@@ -575,8 +580,10 @@ export function applyOverrides(over, { persist = true } = {}) {
 /** Yapılandırma değişince arayüz ve alt sistemleri günceller */
 export function onConfigChanged(prev) {
   if (!uiReady) return;
-  if (applyTheme()) {                               // tema değişti: tuval renkleri, porte görünürlüğü ve açık bölüm yeniden
-    readContourColors();
+  const themeChanged = applyTheme();
+  if (applyColorMode() && !themeChanged) refreshCanvasColors();   // yalnız açık/koyu mod değişti
+  if (themeChanged) {                               // tema değişti: tuval renkleri, porte görünürlüğü ve açık bölüm yeniden
+    refreshCanvasColors();
     setExamStaff(examStaffOn(), { persist: false });
     toggleHistoryPop(false);
     if (currentSection) showSection(currentSection);
