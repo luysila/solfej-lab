@@ -9,28 +9,28 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi · Geliştirici</title>
 
-<link rel="stylesheet" href="../css/style.css?v=202612052143">
+<link rel="stylesheet" href="../css/style.css?v=202612052202">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052143">
+<link rel="stylesheet" href="../css/tema-yeni.css?v=202612052202">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "../js/app.js": "../js/app.js?v=202612052143",
-    "../js/audio.js": "../js/audio.js?v=202612052143",
-    "../js/config.js": "../js/config.js?v=202612052143",
-    "../js/custom.js": "../js/custom.js?v=202612052143",
-    "../js/drill.js": "../js/drill.js?v=202612052143",
-    "../js/keys.js": "../js/keys.js?v=202612052143",
-    "../js/mic.js": "../js/mic.js?v=202612052143",
-    "../js/nav.js": "../js/nav.js?v=202612052143",
-    "../js/pure.js": "../js/pure.js?v=202612052143",
-    "../js/settings.js": "../js/settings.js?v=202612052143",
-    "../js/staff.js": "../js/staff.js?v=202612052143",
-    "../js/summary.js": "../js/summary.js?v=202612052143",
-    "../js/ui.js": "../js/ui.js?v=202612052143",
-    "../js/yeni.js": "../js/yeni.js?v=202612052143"
+    "../js/app.js": "../js/app.js?v=202612052202",
+    "../js/audio.js": "../js/audio.js?v=202612052202",
+    "../js/config.js": "../js/config.js?v=202612052202",
+    "../js/custom.js": "../js/custom.js?v=202612052202",
+    "../js/drill.js": "../js/drill.js?v=202612052202",
+    "../js/keys.js": "../js/keys.js?v=202612052202",
+    "../js/mic.js": "../js/mic.js?v=202612052202",
+    "../js/nav.js": "../js/nav.js?v=202612052202",
+    "../js/pure.js": "../js/pure.js?v=202612052202",
+    "../js/settings.js": "../js/settings.js?v=202612052202",
+    "../js/staff.js": "../js/staff.js?v=202612052202",
+    "../js/summary.js": "../js/summary.js?v=202612052202",
+    "../js/ui.js": "../js/ui.js?v=202612052202",
+    "../js/yeni.js": "../js/yeni.js?v=202612052202"
   }
 }
 </script>
@@ -44,6 +44,8 @@
     <!-- Yalnız geliştirici sitesinde (gelistirici/index.html) görünür -->
     <div class="dev-banner" id="devBanner" hidden data-text="devBanner">GELİŞTİRİCİ MODU</div>
     <div class="top-left">
+      <!-- Yeni tema, telefon ve tablet: seçenekler soldan açılan yan panelde -->
+      <button class="icon-btn opts-btn only-yeni" id="optsBtn" type="button" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg><span class="sr-only" data-text="btnOptions">Seçenekler</span></button>
       <a class="brand" href="#ana-sayfa"><h1>Solfej Lab</h1></a>
       <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuList"><span class="menu-ico" aria-hidden="true">☰</span><span data-text="btnMenu">Menü</span></button>
     </div>
@@ -64,6 +66,14 @@
       <a href="#yardim" data-sec="yardim"><span data-text="navHelp">Yardım</span></a>
     </nav>
   </header>
+
+  <!-- Yeni tema: yan panel (telefon ve tablet). Bölümler ve o bölümün seçenekleri buraya taşınır (js/yeni.js → placeYeniLayout) -->
+  <div class="drawer-backdrop only-yeni" id="drawerBackdrop"></div>
+  <aside class="drawer only-yeni" id="drawer" aria-label="Seçenekler">
+    <div class="drawer-head"><span class="eyebrow" data-text="btnOptions">Seçenekler</span><button class="icon-btn" id="drawerClose" type="button" aria-label="Kapat"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="drawer-nav" id="drawerNav"></div>
+    <div class="drawer-slot" id="drawerSlot"></div>
+  </aside>
 
   <div class="alert" id="alert" role="alert" hidden></div>
   <div class="notice" id="notice" role="status" hidden></div>
@@ -105,6 +115,8 @@
     </div>
       <!-- Kendi sınavını hazırla: kompakt pencere (js/custom.js üretir) -->
       <div class="cx" id="customExam" hidden></div>
+      <!-- Yeni tema: ses ayarları (mikrofon, eşik, oktav, görünüm) seçeneklerin altında -->
+      <div class="audio-slot only-yeni" id="examAudioSlot"></div>
     </div>
 
   <!-- ── Sınav sonucu: teşhis ekranı ── -->
@@ -322,6 +334,7 @@
         <button class="btn ghost" id="resetBtn" type="button" data-ponly="single" disabled data-text="btnReset">⟲ Sıfırla</button>
       </div>
     </div>
+      <div class="audio-slot only-yeni" id="practiceAudioSlot"></div>
     </div>
     <!-- Alıştırma sonucu: sorulan aralık/akorlar (durumlarıyla), sonuç ve süre -->
     <div class="panel" id="drillResult" hidden>
@@ -470,6 +483,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="../js/app.js?v=202612052143"></script>
+<script type="module" src="../js/app.js?v=202612052202"></script>
 </body>
 </html>

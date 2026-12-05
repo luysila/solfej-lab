@@ -6,7 +6,7 @@
 import { examActive, mode, ui } from './ui.js';
 import { isYeniTema } from './pure.js';
 import { practiceTab, setPracticeTab } from './drill.js';
-import { setHomeMode, toggleHistoryPop } from './yeni.js';
+import { placeYeniLayout, setHomeMode, toggleHistoryPop } from './yeni.js';
 import { pauseFlow, setMode } from './app.js';
 import { setExamTab } from './custom.js';
 import { storageGet, storageSet } from './settings.js';
@@ -52,8 +52,8 @@ export function showSection(key) {
   ui.practiceControls.hidden = work === 'practice' && examBusy;
   if (work === 'exam' || (work === 'practice' && !examBusy)) (work === 'exam' ? ui.examSlot : ui.practiceSlot).append(ui.workspace);
   if (work === 'exam') setExamTab(key === 'kendi-sinavim' ? 'custom' : 'std');   // #kendi-sinavim → "Kendi sınavını hazırla" sekmesi
+  setHomeMode(home);                                // yeni tema ana ekran kipi (başka bölümde kalkar)
   if (work === 'practice' && !examBusy) {
-    setHomeMode(home);
     // Alt sekme: ana ekran ve #alistirma → Alıştırma; #serbest → son seçilen (kaydedilmez, kullanıcının seçimi korunur)
     const tab = home || key === 'alistirma' ? 'drill' : (loadUiState().practiceTab === 'drill' ? 'drill' : 'single');
     if (tab !== practiceTab) setPracticeTab(tab, { save: false });
@@ -66,6 +66,7 @@ export function showSection(key) {
   }
   currentSection = key;
   saveUiState({ section: key });
+  placeYeniLayout();                                // yeni tema: seçenekler sağda ya da yan panelde (klasikte özgün yerinde)
   closeMenu();
   window.scrollTo(0, 0);
 }

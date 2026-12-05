@@ -164,7 +164,7 @@ async function scenarioA(site = 'dev', theme = null) {
   const dev = site === 'dev', pfx = (dev ? '' : 'u-') + (theme === 'yeni' ? 'y-' : '');   // ekran görüntüleri: u- kullanıcı sitesi, y- yeni tema
   log(`A) çevrimdışı CDN senaryosu · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi · tema ${theme || 'klasik'}`);
   // Kullanıcı sitesinde tarayıcıda yalnız kişisel ayarlar saklanır: hızlandırma (FAST) yayın ayarı olarak (ayarlar.json) verilir
-  const { context, page, consoleMsgs, requests } = await openPage('offline', dev ? FAST : null, dev ? { theme } : { site: 'user', published: FAST });
+  const { context, page, consoleMsgs, requests } = await openPage('offline', dev ? FAST : null, dev ? { theme, ...(theme === 'yeni' ? { width: 1280 } : {}) } : { site: 'user', published: FAST });   // yeni tema masaüstünde (dar ekran: Y)
   if (!dev) assert.equal(await page.evaluate(() => typeof window.solfejLab), 'undefined');
   await page.waitForFunction(() => window.__dbg.piano.state === 'failed', null, { timeout: 20000 });
   let s = await snap(page);
@@ -883,7 +883,7 @@ if (run('J')) {
 async function scenarioK(site = 'dev', theme = null) {
   const dev = site === 'dev', pfx = (dev ? '' : 'u-') + (theme === 'yeni' ? 'y-' : '');   // ekran görüntüleri: u- kullanıcı sitesi, y- yeni tema
   log(`K) alıştırma dizileri · ${dev ? 'geliştirici' : 'kullanıcı'} sitesi · tema ${theme || 'klasik'}`);
-  const { context, page, consoleMsgs } = await openPage('offline', dev ? FAST : null, dev ? { hash: 'serbest', theme } : { hash: 'serbest', site: 'user', published: FAST });
+  const { context, page, consoleMsgs } = await openPage('offline', dev ? FAST : null, dev ? { hash: 'serbest', theme, ...(theme === 'yeni' ? { width: 1280 } : {}) } : { hash: 'serbest', site: 'user', published: FAST });
   await page.click('#practiceTabs [data-ptab="drill"]');
   assert.equal(await page.isVisible('#drillSetup'), true);
   assert.equal(await page.isHidden('#singleFields'), true);
@@ -1283,6 +1283,54 @@ if (run('Y')) {
     await go(page, 'serbest');
     assert.equal(await page.evaluate(() => document.querySelector('#practiceTabs [data-ptab="single"]').getAttribute('aria-selected')), 'true');
     await context.close();
+  }
+  // Aşama 3: yerleşim — masaüstünde iki sütun; tablet ve telefonda tek sütun + "⋮" yan panel
+  {
+    const R = (sel) => page.evaluate((q) => { const e = document.querySelector(q); if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width) }; }, sel);
+    let page, context;
+    ({ context, page } = await openPage('offline', FAST, { theme: 'yeni', hash: 'serbest', width: 1280, height: 900 }));
+    const ws = await R('#practiceSlot'), panel = await R('#practicePanel');
+    const d = await page.evaluate(() => ({ audioIn: !!document.querySelector('#practicePanel .audio-row'), menu: document.getElementById('menuList').parentElement.id, opts: document.getElementById('optsBtn').getClientRects().length > 0 }));
+    log('masaüstü:', JSON.stringify({ ws, panel, ...d }));
+    assert.ok(ws && panel && panel.l >= ws.r && Math.abs(panel.t - ws.t) < 200, 'masaüstü: çalışma alanı solda, seçenekler sağda');
+    assert.deepEqual(d, { audioIn: true, menu: 'topbar', opts: false });
+    await page.screenshot({ path: `${OUT}/y-4-masaustu.png` });
+    await context.close();
+    for (const [name, vp] of [['tablet', { width: 820, height: 1180 }], ['telefon', { width: 390, height: 844 }]]) {
+      ({ context, page } = await openPage('offline', FAST, { theme: 'yeni', hash: 'sinav', device: { viewport: vp, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } }));
+      await page.click('#startBtn', { force: true });   // ana düğmeler altta sabit çubukta (yan panel kapalıyken de görünür)
+      await waitFor(page, () => window.__dbg.state === 'LISTENING', null, 15000);
+      const m = await page.evaluate(() => {
+        const vis = (q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'; };
+        const r = (q) => document.querySelector(q).getBoundingClientRect();
+        return { title: vis('#exTitle'), notes: vis('#notes'), coach: vis('#coachLine'), start: vis('#endBtn'), info: vis('#examInfo'), tabs: vis('#examTabs'), audio: vis('.audio-row'),
+          inDrawer: document.getElementById('examPanel').parentElement.id, opts: vis('#optsBtn'), mainbarBottom: Math.round(innerHeight - r('#examControls .mainbar').bottom),
+          wsWidth: Math.round(r('#examSlot').width), scroll: document.documentElement.scrollWidth - innerWidth };
+      });
+      log(`${name} (sınav sırasında):`, JSON.stringify(m));
+      assert.deepEqual([m.title, m.notes, m.coach, m.start, m.info, m.tabs, m.audio, m.inDrawer, m.opts, m.mainbarBottom], [true, true, true, true, false, false, false, 'drawerSlot', true, 0],
+        `${name}: ekranda yalnız başlık, notalar, yönlendirme ve ana düğmeler; seçenekler yan panelde`);
+      assert.ok(m.wsWidth >= vp.width - 80, `${name}: tek sütun (${m.wsWidth} px)`);
+      assert.ok(m.scroll <= 0, `${name}: yatay taşma ${m.scroll}px`);
+      await page.screenshot({ path: `${OUT}/y-5-${name}-kapali.png` });
+      await page.tap('#optsBtn');
+      await waitFor(page, () => document.documentElement.classList.contains('drawer-open'), null, 3000);
+      await page.waitForTimeout(300);
+      const o = await page.evaluate(() => ({ info: document.getElementById('examInfo').getBoundingClientRect().left >= 0 && getComputedStyle(document.getElementById('examInfo')).visibility === 'visible', menu: document.getElementById('menuList').parentElement.id, lock: getComputedStyle(document.body).overflow }));
+      assert.deepEqual(o, { info: true, menu: 'drawerNav', lock: 'hidden' }, `${name}: yan panel açık — seçenekler ve bölümler görünür, sayfa kaymaz`);
+      await page.screenshot({ path: `${OUT}/y-5-${name}-acik.png` });
+      await page.mouse.click(vp.width - 10, vp.height / 2);   // karartılmış arka plana dokun
+      await waitFor(page, () => !document.documentElement.classList.contains('drawer-open'), null, 3000);
+      await page.tap('#optsBtn');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.evaluate(() => document.documentElement.classList.contains('drawer-open')), false, 'Esc kapatır');
+      // Döndürme: yatay taşma yok, düzen bozulmaz
+      await page.setViewportSize({ width: vp.height, height: vp.width });
+      await page.waitForTimeout(350);
+      const rot = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth - innerWidth, wide: document.documentElement.classList.contains('yeni-narrow') }));
+      assert.ok(rot.scroll <= 0, `${name} döndürülünce yatay taşma ${rot.scroll}px`);
+      await context.close();
+    }
   }
   // Kullanıcı sitesi: tema yalnız ayarlar.json'dan; teknik çipler gizli; tema anahtarı yok
   {

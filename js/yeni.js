@@ -2,11 +2,14 @@
 // Yeni tema (CONFIG.UI.THEME = 'yeni') davranışları; klasik temada bu dosyanın hiçbir işlevi bir şey yapmaz.
 //  • Ana ekran: doğrudan tek ses çalışması (Serbest çalışma bölümü "ana ekran" kipinde; büyük "▶ Çal")
 //  • "Önceki testlerim": sağ altta küçük düğme, açılıp kapanan panel; "En iyin" satırı
+//  • Yerleşim: geniş ekranda (≥ 1100 px) solda çalışma alanı, sağda seçenekler; telefon ve tablette tek sütun,
+//    seçenekler ve bölümler "⋮" ile soldan açılan yan panelde. Öğeler kopyalanmaz, yerinden taşınır (placeYeniLayout);
+//    klasik temada her şey özgün yerine döner.
 // Görünüm farkları css/tema-yeni.css'te; burada yalnız davranış.
 
 import { CONFIG } from './config.js';
 import { bestExam, historyLine, isYeniTema, normalizeDrill } from './pure.js';
-import { drillActive, el, examActive, setText, starting } from './ui.js';
+import { drillActive, el, examActive, mode, setText, starting } from './ui.js';
 import { onStartDrill } from './app.js';
 import { T } from './settings.js';
 import { loadHistory } from './summary.js';
@@ -15,11 +18,11 @@ const $ = (id) => document.getElementById(id);
 
 // ── Ana ekran: tek ses ──
 /** Ana ekran kipi mi? (yeni temada #ana-sayfa → Serbest çalışma bölümü, tek ses) */
-export const isHome = () => isYeniTema() && $('sec-practice')?.dataset.home === '1';
+// İşaret sayfanın kökünde (<html data-home>): dar ekranda seçenek paneli yan panele taşınsa da CSS bulur
+export const isHome = () => isYeniTema() && document.documentElement.dataset.home === '1';
 export function setHomeMode(on) {
-  const sec = $('sec-practice');
-  if (on) sec.dataset.home = '1';
-  else delete sec.dataset.home;
+  if (on) document.documentElement.dataset.home = '1';
+  else delete document.documentElement.dataset.home;
 }
 /** Ana ekrandaki "▶ Çal": tek seslerden "durdurana kadar" alıştırma; cevap her sorudan sonra */
 export function homeDrillDef() {
@@ -56,6 +59,64 @@ export function renderHistoryPop() {
   }));
 }
 
+// ── Yerleşim: seçenek paneli, ses ayarları ve bölümler ──
+export const WIDE_QUERY = '(min-width: 1100px)';
+const mqWide = window.matchMedia?.(WIDE_QUERY);
+export const isWide = () => !!mqWide?.matches;
+let anchors = null;                                 // özgün yerler (yorum düğümü): klasikte ya da geniş ekranda geri dönülür
+function ensureAnchors() {
+  if (anchors) return;
+  const mark = (node, name) => { const c = document.createComment(name); node.before(c); return c; };
+  anchors = {
+    examPanel: mark($('examPanel'), 'examPanel'), practicePanel: mark($('practicePanel'), 'practicePanel'),
+    menu: mark($('menuList'), 'menuList'), audio: mark(document.querySelector('.tuner .meter-row'), 'ses-ayarlari'),
+  };
+  anchors.meter = document.querySelector('.tuner .meter-row');
+  anchors.audioRow = document.querySelector('.tuner .audio-row');
+}
+/** Açık bölümün seçenek paneli: Sınav → #examPanel, Serbest çalışma → #practicePanel, diğerleri → yok */
+function activePanelId() {
+  const sec = document.querySelector('main > .section:not([hidden])')?.id;
+  return sec === 'sec-exam' ? 'examPanel' : sec === 'sec-practice' ? 'practicePanel' : null;
+}
+/**
+ * Öğeleri temaya ve ekran genişliğine göre yerleştirir (bölüm değişince, tema değişince, genişlik eşiği aşılınca).
+ *  yeni:   ses ayarları → çalışma alanının bulunduğu bölümün seçeneklerine; dar ekranda bölüm listesi ve açık bölümün
+ *          seçenekleri yan panele
+ *  klasik: hepsi özgün yerinde
+ */
+export function placeYeniLayout() {
+  ensureAnchors();
+  const yeni = isYeniTema(), narrow = yeni && !isWide();
+  const slot = yeni && $(mode === 'exam' ? 'examAudioSlot' : 'practiceAudioSlot');
+  if (slot) { if (anchors.audioRow.parentNode !== slot) slot.append(anchors.meter, anchors.audioRow); }
+  else if (anchors.meter.previousSibling !== anchors.audio) anchors.audio.after(anchors.meter, anchors.audioRow);
+  const act = activePanelId();
+  for (const id of ['examPanel', 'practicePanel']) {
+    const p = $(id);
+    if (narrow && id === act) { if (p.parentNode !== $('drawerSlot')) $('drawerSlot').append(p); }
+    else if (p.previousSibling !== anchors[id]) anchors[id].after(p);
+  }
+  const menu = $('menuList');
+  if (narrow) { if (menu.parentNode !== $('drawerNav')) $('drawerNav').append(menu); }
+  else if (menu.previousSibling !== anchors.menu) anchors.menu.after(menu);
+  if (!narrow) closeDrawer();
+  document.documentElement.classList.toggle('yeni-narrow', narrow);
+}
+export const drawerOpen = () => document.documentElement.classList.contains('drawer-open');
+export function openDrawer() {
+  if (!isYeniTema() || isWide()) return;
+  document.documentElement.classList.add('drawer-open');
+  $('optsBtn').setAttribute('aria-expanded', 'true');
+  $('drawerClose').focus({ preventScroll: true });
+}
+export function closeDrawer() {
+  if (!drawerOpen()) return;
+  document.documentElement.classList.remove('drawer-open');
+  $('optsBtn').setAttribute('aria-expanded', 'false');
+}
+export function toggleDrawer() { if (drawerOpen()) closeDrawer(); else openDrawer(); }
+
 /** renderAll her durum değişiminde çağırır: ana ekrandaki "▶ Çal" düğmesi */
 export function renderYeni() {
   const b = $('homePlayBtn');
@@ -64,6 +125,13 @@ export function renderYeni() {
 
 export function bindYeni() {
   $('homePlayBtn').addEventListener('click', onHomePlay);
+  // Yan panel: "⋮" açar; karartılmış arka plan, kapat düğmesi, Esc ve bölüm seçimi kapatır
+  $('optsBtn').addEventListener('click', (e) => { e.stopPropagation(); toggleDrawer(); });
+  $('drawerClose').addEventListener('click', () => { closeDrawer(); $('optsBtn').focus(); });
+  $('drawerBackdrop').addEventListener('click', closeDrawer);
+  $('drawerNav').addEventListener('click', (e) => { if (e.target.closest('a')) closeDrawer(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drawerOpen()) { closeDrawer(); $('optsBtn').focus(); } });
+  mqWide?.addEventListener?.('change', () => placeYeniLayout());
   $('historyFab').addEventListener('click', (e) => { e.stopPropagation(); toggleHistoryPop(); });
   $('historyPopClose').addEventListener('click', () => { toggleHistoryPop(false); $('historyFab').focus(); });
   document.addEventListener('keydown', (e) => {

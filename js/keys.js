@@ -9,6 +9,7 @@ import { el, exercise, mode, onNoteBoxPlay, setText, showNotice, ui } from './ui
 import { T, applyOverrides, baseConfig, configOverrides, editNames, editing, showSettingsMsg } from './settings.js';
 import { SECTION_ORDER, goSection, toggleMenu } from './nav.js';
 import { cycleViewMode } from './staff.js';
+import { isWide, toggleDrawer } from './yeni.js';
 
 const LABEL_KEY = {
   start: 'scStart', pause: 'scPause', replay: 'scReplay', skip: 'scSkip', end: 'scEnd', playNext: 'scPlayNext',
@@ -54,7 +55,7 @@ export function runShortcut(id) {
     case 'staff':   if (isYeniTema()) { ui.staffTopToggle.click(); return true; }   // yeni tema: iki modda da "Porteyi göster"
                     if (mode !== 'exam') return false; ui.examStaffToggle.click(); return true;
     case 'octave':  ui.fold.click(); return true;
-    case 'menu':    toggleMenu(); return true;
+    case 'menu':    if (isYeniTema() && !isWide()) toggleDrawer(); else toggleMenu(); return true;   // yeni tema, dar ekran: yan panel
     case 'help':    openShortcutHelp(); return true;
     default:
       if (id.startsWith('section')) { goSection(SECTION_ORDER[+id.slice(7) - 1]); return true; }

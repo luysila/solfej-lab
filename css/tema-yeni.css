@@ -13,7 +13,8 @@ html[data-theme="yeni"] #sustainText,
 html[data-theme="yeni"] #clarityText,
 html[data-theme="yeni"] #thrText { display: none !important; }
 
-/* Dikey akort göstergesi kaldırıldı; porte/grafik tam genişlik */
+/* Dikey akort göstergesi kaldırıldı; porte/grafik tam genişlik (porte kapalıyken boş satır kalmaz) */
+html[data-theme="yeni"] .tuner.no-staff .view-row { display: none; }
 html[data-theme="yeni"] .vgauge { display: none !important; }
 html[data-theme="yeni"] .view-row,
 html[data-theme="yeni"] .tuner.no-staff .view-row { grid-template-columns: minmax(0, 1fr); }
@@ -43,15 +44,15 @@ html[data-theme="yeni"] #menuList a[data-sec="ana-sayfa"] > span:not(.only-yeni)
 html[data-theme="yeni"] #menuList a[data-sec="gecmis"] { display: none !important; }
 
 /* Ana ekran (tek ses): Serbest çalışma bölümü sade kipte — sekmeler, seçim alanları ve alıştırma kurulumu gizli; büyük "▶ Çal" */
-html[data-theme="yeni"] #sec-practice[data-home] #practicePanel > .panel-head,
-html[data-theme="yeni"] #sec-practice[data-home] #practiceTabs,
-html[data-theme="yeni"] #sec-practice[data-home] #singleFields,
-html[data-theme="yeni"] #sec-practice[data-home] #drillSetup,
-html[data-theme="yeni"] #sec-practice[data-home] #playBtn,
-html[data-theme="yeni"] #sec-practice[data-home] #drillStartBtn,
-html[data-theme="yeni"] #sec-practice[data-home] #resetBtn,
-html[data-theme="yeni"] #sec-practice:not([data-home]) #homePlayBtn,
-html[data-theme="yeni"] #sec-practice:not([data-home]) .home-hint { display: none !important; }
+html[data-theme="yeni"][data-home] #practicePanel > .panel-head,
+html[data-theme="yeni"][data-home] #practiceTabs,
+html[data-theme="yeni"][data-home] #singleFields,
+html[data-theme="yeni"][data-home] #drillSetup,
+html[data-theme="yeni"][data-home] #playBtn,
+html[data-theme="yeni"][data-home] #drillStartBtn,
+html[data-theme="yeni"][data-home] #resetBtn,
+html[data-theme="yeni"]:not([data-home]) #homePlayBtn,
+html[data-theme="yeni"]:not([data-home]) .home-hint { display: none !important; }
 html[data-theme="yeni"] .home-hint { margin: 0 0 12px; font-size: 16px; }
 html[data-theme="yeni"] #homePlayBtn { font-size: 18px; padding: 12px 28px; min-height: 52px; }
 
@@ -77,3 +78,79 @@ html[data-theme="yeni"] .hist-compact li { padding: 9px 0; border-top: 1px solid
   html[data-theme="yeni"] .hist-pop { inset: 0; width: auto; max-height: none; border-radius: 0; padding-top: max(14px, env(safe-area-inset-top)); }
   html[data-theme="yeni"].hist-open body { overflow: hidden; }
 }
+
+/* ── Aşama 3: yerleşim ── */
+/* Üst çubuk: "Menü" düğmesi yok — geniş ekranda bölümler üstte yatay seçenekler, dar ekranda "⋮" yan panelinde */
+html[data-theme="yeni"] .menu-btn { display: none !important; }
+html[data-theme="yeni"] .icon-btn {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid var(--line); background: var(--panel); color: var(--text); padding: 0;
+}
+html[data-theme="yeni"] .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html[data-theme="yeni"] .opts-btn { display: none; }
+html[data-theme="yeni"].yeni-narrow .opts-btn { display: inline-grid; }
+html[data-theme="yeni"] #menuList { display: flex !important; animation: none; }   /* [hidden] yok sayılır: her zaman görünür */
+html[data-theme="yeni"] #menuList a { white-space: nowrap; }
+
+/* Geniş ekran (≥ 1100 px): bölümler üst çubukta; solda çalışma alanı, sağda seçenekler (ikisi aynı anda) */
+@media (min-width: 1100px) {
+  html[data-theme="yeni"] .app { max-width: 1280px; }
+  html[data-theme="yeni"] .top > #menuList {
+    position: static; order: 1; flex: 1 1 auto; width: auto; flex-wrap: wrap; justify-content: center; gap: 4px;
+    padding: 0; background: none; border: 0; box-shadow: none;
+  }
+  html[data-theme="yeni"] .top > .status-icons { order: 2; }
+  html[data-theme="yeni"] .top > #menuList a { padding: 8px 14px; border-radius: 999px; font-size: 14px; }
+  html[data-theme="yeni"] #sec-exam:not([hidden]), html[data-theme="yeni"] #sec-practice:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; column-gap: 20px; align-items: start;
+  }
+  html[data-theme="yeni"] #summaryPanel, html[data-theme="yeni"] #drillResult { grid-column: 1; grid-row: 1; }
+  html[data-theme="yeni"] #sec-exam > .ws-slot, html[data-theme="yeni"] #sec-practice > .ws-slot { grid-column: 1; grid-row: 2; }
+  html[data-theme="yeni"] #examPanel, html[data-theme="yeni"] #practicePanel {
+    grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto;
+  }
+  html[data-theme="yeni"] .drawer, html[data-theme="yeni"] .drawer-backdrop { display: none; }
+}
+
+/* Telefon ve tablet (< 1100 px): tek sütun (tablette de yan yana bölme yok); ana düğmeler altta sabit çubukta */
+@media (max-width: 1099px) {
+  html[data-theme="yeni"] #sec-exam, html[data-theme="yeni"] #sec-practice { grid-template-columns: minmax(0, 1fr); }
+  html[data-theme="yeni"] #sec-exam > *, html[data-theme="yeni"] #sec-practice > *, html[data-theme="yeni"] .workspace > * { grid-column: auto; }
+  html[data-theme="yeni"] #sec-exam .ws-slot, html[data-theme="yeni"] #sec-practice .ws-slot,
+  html[data-theme="yeni"] #sec-exam .workspace, html[data-theme="yeni"] #sec-practice .workspace { display: grid; }
+  html[data-theme="yeni"] .workspace > .tuner { grid-row: auto; position: static; }
+  html[data-theme="yeni"] .app { padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
+  html[data-theme="yeni"] .mainbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; margin: 0; flex-wrap: wrap; gap: 6px; visibility: visible;
+    padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    background: var(--topbar-bg); border-top: 1px solid var(--line);
+  }
+  html[data-theme="yeni"] .mainbar .btn { flex: 1 1 auto; min-height: 44px; white-space: nowrap; }
+  html[data-theme="yeni"] .hist-fab { bottom: calc(124px + env(safe-area-inset-bottom)); }
+  html[data-theme="yeni"] .hist-pop { bottom: calc(184px + env(safe-area-inset-bottom)); }
+  /* Sınav ve çalışma sırasında ekranda yalnız soru başlığı, nota kutuları, (açıksa) porte, yönlendirme ve ana düğmeler */
+  html[data-theme="yeni"] .tuner > .panel-head,
+  html[data-theme="yeni"] .progress-legend { display: none; }
+}
+@media (min-width: 601px) and (max-width: 1099px) { html[data-theme="yeni"] { --gutter: 32px; } }   /* tablet: yalnız daha geniş kenar boşluğu */
+
+/* Yan panel: soldan kayar; karartılmış arka plan; açıkken arkadaki sayfa kaymaz.
+   Ana düğmeler (içindeki .mainbar) panel kapalıyken de ekranın altında görünür (visibility; transform kullanılmaz). */
+html[data-theme="yeni"] .drawer {
+  position: fixed; top: 0; bottom: 0; left: calc(-1 * min(88vw, 380px) - 24px); width: min(88vw, 380px); z-index: 80;
+  display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain; visibility: hidden;
+  padding: max(12px, env(safe-area-inset-top)) 14px calc(140px + env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: var(--panel); border-right: 1.5px solid var(--line); transition: left .22s ease, visibility 0s linear .22s;
+}
+html[data-theme="yeni"].drawer-open .drawer { left: 0; visibility: visible; transition: left .22s ease, visibility 0s; }
+html[data-theme="yeni"] .drawer-backdrop {
+  position: fixed; inset: 0; z-index: 79; background: rgba(var(--shadow-rgb), .5); opacity: 0; pointer-events: none; transition: opacity .2s;
+}
+html[data-theme="yeni"].drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+html[data-theme="yeni"].drawer-open body { overflow: hidden; }
+html[data-theme="yeni"] .drawer-head { display: flex; align-items: center; justify-content: space-between; }
+html[data-theme="yeni"] .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+html[data-theme="yeni"] .drawer-nav > #menuList { position: static; width: auto; flex-direction: column; padding: 0; background: none; border: 0; box-shadow: none; }
+html[data-theme="yeni"] .drawer-nav > #menuList a { min-height: 44px; display: flex; align-items: center; }
+html[data-theme="yeni"] .drawer-slot > .panel { margin: 0; }
+html[data-theme="yeni"] .audio-slot:not(:empty) { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 12px; }
