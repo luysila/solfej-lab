@@ -34,7 +34,7 @@
 //    8) Kalıcılık ve başlatma
 // ═════════════════════════════════════════════════════════════════════════
 
-import { CONFIG, DEFAULT_CONFIG } from './config.js';
+import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
 import { customExamToConfig, drillToConfig, generateDrillChunk } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
@@ -47,7 +47,7 @@ import { contour, drawContour, examStaffOn, markContour, pushContour, scheduleSt
 import { addHistory, bindHistoryFilter, clearHistory, hideSummary, loadHistory, renderHistory, showSummary } from './summary.js';
 import { bindNav, goSection, initNav, loadUiState, saveUiState } from './nav.js';
 import { applyShortcutHints, bindKeys, renderShortcuts } from './keys.js';
-import { CONFIG_KEY, PREFS_KEY, T, applyOverrides, bindSettingsTabs, applyTexts, buildSettingsForm, configOverrides, fillPresetSelect, fillSettingsForm, onApplySettings, onCopyAll, onCopyNames, onEditClick, onJsonApply, onJsonExport, onJsonImportFile, onPresetChange, positionEditor, refreshJsonArea, reportApply, savePrefs, setEditNames, setTextKey, storageGet } from './settings.js';
+import { CONFIG_KEY, PREFS_KEY, T, applyOverrides, loadPublishedConfig, onPublishDownload, onPublishLoad, publishedOverrides, bindSettingsTabs, applyTexts, buildSettingsForm, configOverrides, fillPresetSelect, fillSettingsForm, onApplySettings, onCopyAll, onCopyNames, onEditClick, onJsonApply, onJsonExport, onJsonImportFile, onPresetChange, positionEditor, refreshJsonArea, reportApply, savePrefs, setEditNames, setTextKey, storageGet } from './settings.js';
 
 // ───────────────────────────────────────────────────────────────────────
 // 6) DURUM MAKİNESİ GEÇİŞ EYLEMLERİ
@@ -577,6 +577,8 @@ export function bindEvents() {
   ui.jsonImportBtn.addEventListener('click', () => ui.jsonImport.click());
   ui.jsonImport.addEventListener('change', onJsonImportFile);
   ui.jsonCopyAll.addEventListener('click', onCopyAll);
+  document.getElementById('publishDownload').addEventListener('click', onPublishDownload);
+  document.getElementById('publishLoad').addEventListener('click', onPublishLoad);
   ui.editCopyBtn.addEventListener('click', onCopyNames);
   ui.editDoneBtn.addEventListener('click', () => setEditNames(false));
   document.addEventListener('click', onEditClick, true);   // yakalama evresi: düzenleme modunda düğme işlemi başlamaz
@@ -597,8 +599,14 @@ export function bindEvents() {
   }
 }
 
-export function init() {
-  // 1) Bu tarayıcıda kaydedilmiş özel ayarlar (Ayarlar paneli) → CONFIG'e işlenir
+export async function init() {
+  // 0) Hangi site: geliştirici sitesinde üstte şerit ve Ayarlar'da yayın düğmeleri
+  document.getElementById('devBanner').hidden = !IS_DEV;
+  document.getElementById('publishBox').hidden = !IS_DEV;
+  document.documentElement.dataset.appMode = IS_DEV ? 'gelistirici' : 'kullanici';
+  // 1) Yayın ayarları (sitenin kökündeki ayarlar.json): DEFAULT_CONFIG'in üzerine; yoksa / bozuksa varsayılanlar
+  await loadPublishedConfig();
+  //    Sonra bu tarayıcıda kaydedilmiş kişisel ayarlar (kullanıcı sitesinde yalnız izin verilenler) → CONFIG'e işlenir
   const storedCfg = storageGet(CONFIG_KEY, null);
   let cfgProblem = '';
   if (storedCfg) {
@@ -666,27 +674,31 @@ export function init() {
   setCoach(null);
   drawContour(performance.now());
 }
-init();
+init().then(exposeApis, (err) => { console.error('[başlatma]', err); exposeApis(); });
 
-// Geliştirici API'si (konsol): ayarları değiştirme, oturum üretme, teşhis hesaplama
-window.solfejLab = Object.freeze({
-  CONFIG,
-  defaults: DEFAULT_CONFIG,
-  get overrides() { return deepClone(configOverrides); },
-  setConfig: (partial, opts) => applyOverrides(deepMerge(configOverrides, partial || {}), opts),
-  resetConfig: () => applyOverrides({}),
-  generateSession: (seed = Date.now()) => generateSession(CONFIG, mulberry32(seed >>> 0)),
-  computeDiagnostics,
-  history: { load: loadHistory, clear: clearHistory },
-});
-if (new URLSearchParams(location.search).has('debug')) {
-  window.__dbg = {
-    get state() { return fsm.state; }, get exercise() { return exercise; }, get session() { return session; },
-    get tracker() { return tracker; }, get detector() { return detector; }, get audioCtx() { return audioCtx; },
-    get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
-    get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
-  };
-}
+function exposeApis() {
+  // Geliştirici API'si (konsol): ayarları değiştirme, oturum üretme, teşhis hesaplama — yalnız geliştirici sitesinde
+  if (IS_DEV) window.solfejLab = Object.freeze({
+    CONFIG,
+    defaults: DEFAULT_CONFIG,
+    get overrides() { return deepClone(configOverrides); },
+    setConfig: (partial, opts) => applyOverrides(deepMerge(configOverrides, partial || {}), opts),
+    resetConfig: () => applyOverrides({}),
+    generateSession: (seed = Date.now()) => generateSession(CONFIG, mulberry32(seed >>> 0)),
+    computeDiagnostics,
+    history: { load: loadHistory, clear: clearHistory },
+    get published() { return deepClone(publishedOverrides); },
+  });
+  // Hata ayıklama (?debug, iki sitede de): uçtan uca testler ve sorun giderme için durum okuma
+  if (new URLSearchParams(location.search).has('debug')) {
+    window.__dbg = {
+      get state() { return fsm.state; }, get exercise() { return exercise; }, get session() { return session; },
+      get tracker() { return tracker; }, get detector() { return detector; }, get audioCtx() { return audioCtx; },
+      get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
+      get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
+    };
+  }
+}   // exposeApis
 
 // ── Başka modüllerin değiştirdiği paylaşılan değişkenler ──
 // ES modüllerinde içe aktarılan bir değişkene atama yapılamaz (okuma her zaman güncel değeri verir).

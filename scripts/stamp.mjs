@@ -3,10 +3,12 @@
 // Böylece yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmaz (adres değişince dosya yeniden indirilir).
 // Kullanım: npm run stamp            → etiket = şu anki tarih-saat (UTC, YYYYMMDDHHMM)
 //           npm run stamp -- 2026a   → elle verilen etiket
+// Sonunda gelistirici/index.html'i de index.html'den yeniden üretir (scripts/build-dev.mjs).
 // css/ ya da js/ altında bir dosyayı değiştirdikten (ya da yeni modül ekledikten) sonra, göndermeden önce çalıştırın.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildDevPage } from './build-dev.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HTML = path.join(ROOT, 'index.html');
@@ -22,4 +24,5 @@ html = html.replace(/(<script type="importmap">\n)[\s\S]*?(\n<\/script>)/, `$1${
 if (html === before && !before.includes(map)) throw new Error('index.html içinde <script type="importmap"> bulunamadı');
 html = html.replace(/(\.\/(?:css|js)\/[\w-]+\.(?:css|js))\?v=[\w.-]+/g, `$1?v=${tag}`);
 fs.writeFileSync(HTML, html);
-console.log(`Sürüm etiketi: ${tag} · ${modules.length} modül import map'te · index.html güncellendi`);
+buildDevPage();   // geliştirici sitesi aynı etiketle yeniden üretilir
+console.log(`Sürüm etiketi: ${tag} · ${modules.length} modül import map'te · index.html ve gelistirici/index.html güncellendi`);

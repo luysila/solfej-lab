@@ -3,10 +3,10 @@
 // (Değiştir / Kaldır / Varsayılana dön, çakışma uyarısı, Kısayolları kopyala), "?" kısayol listesi, düğme ipuçları.
 // Değişiklikler özel ayar olarak saklanır (solfejlab.config.v1 → SHORTCUTS); "Kısayolları kopyala" değişenleri JSON verir.
 
-import { CONFIG, DEFAULT_CONFIG } from './config.js';
+import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
 import { SHORTCUT_ACTIONS, deepMerge, diffConfig, keyLabel, keyName, matchShortcut, shortcutConflicts } from './pure.js';
 import { el, exercise, mode, onNoteBoxPlay, setText, showNotice, ui } from './ui.js';
-import { T, applyOverrides, configOverrides, editNames, editing, showSettingsMsg } from './settings.js';
+import { T, applyOverrides, baseConfig, configOverrides, editNames, editing, showSettingsMsg } from './settings.js';
 import { SECTION_ORDER, goSection, toggleMenu } from './nav.js';
 import { cycleViewMode } from './staff.js';
 
@@ -124,7 +124,8 @@ export function renderShortcuts() {
     const mk = (key, fn) => { const b = el('button', 'btn small ghost', T(key)); b.type = 'button'; b.dataset.text = key; b.addEventListener('click', fn); btns.append(b); return b; };
     mk('btnScChange', () => { capturing = id; renderShortcuts(); });
     mk('btnScRemove', () => saveShortcut(id, '')).disabled = !map[id];
-    mk('btnScDefault', () => saveShortcut(id, DEFAULT_CONFIG.SHORTCUTS[id])).disabled = map[id] === DEFAULT_CONFIG.SHORTCUTS[id];
+    const def = baseConfig().SHORTCUTS[id];         // varsayılan = sitenin ayarı (DEFAULT_CONFIG + ayarlar.json)
+    mk('btnScDefault', () => saveShortcut(id, def)).disabled = map[id] === def;
     row.append(el('span', null, shortcutLabel(id)), kb, btns);
     rows.append(row);
   }
@@ -136,7 +137,7 @@ export function renderShortcuts() {
   copy.addEventListener('click', copyShortcuts);
   const reset = el('button', 'btn ghost', T('btnScResetAll')); reset.type = 'button'; reset.dataset.text = 'btnScResetAll';
   reset.addEventListener('click', () => { const o = deepMerge(configOverrides, {}); delete o.SHORTCUTS; applyOverrides(o); renderShortcuts(); });
-  acts.append(copy, reset);
+  acts.append(...(IS_DEV ? [copy] : []), reset);   // "Kısayolları kopyala" yalnız geliştirici sitesinde
   box.replaceChildren(...(touchNote ? [touchNote] : []), intro, rows, msg, acts);
 }
 /** Değişen kısayolları JSON olarak panoya kopyalar (varsayılan yapmak için geliştiriciye verilir) */

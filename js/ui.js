@@ -2,7 +2,7 @@
 // Arayüz: DOM bağlantıları (ui), paylaşılan durum (mode, session, exercise, fsm…), nota kutuları, durum metni,
 // sınav ilerleme şeridi, çipler, dikey akort aleti, yönlendirme satırı.
 
-import { CONFIG } from './config.js';
+import { CONFIG, IS_DEV } from './config.js';
 import { INVERSION_LABEL, orderForSinging } from './pure.js';
 import { ALLOWED, CHORD_TYPES, CoachWindow, Exercise, KINDS, KIND_LABEL, MINUS, ROOTS, S, SustainTracker, TYPE_BY_ID, buildNotes, clamp, createMachine, getPath, midiName, semitoneNeighbors, solfege, spell } from './pure.js';
 import { audioCtx, ensureAudio, piano, playMelodic, stopAllSound } from './audio.js';
@@ -475,7 +475,7 @@ export function renderDetectorChip() {
   ui.detChip.title = name === 'YIN' ? 'YIN (de Cheveigné & Kawahara, 2002) — dahili' : 'MPM (McLeod Pitch Method) — pitchy';
 }
 export function renderConfigChip() {
-  ui.cfgChip.hidden = !Object.keys(configOverrides).length;
+  ui.cfgChip.hidden = !IS_DEV || !Object.keys(configOverrides).length;   // "Özel ayarlar etkin" yalnız geliştirici sitesinde
 }
 
 /** Başlık ve sınav bilgi satırı (CONFIG'ten) */

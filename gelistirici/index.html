@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<!-- OTOMATİK ÜRETİLDİ (scripts/build-dev.mjs): elle değiştirmeyin. Kaynak kökteki index.html; yenilemek için npm run build -->
+<script>window.SOLFEJ_APP_MODE = 'gelistirici';</script>
+<meta name="color-scheme" content="dark">
+<title>Solfej Lab · İşitme Eğitimi · Geliştirici</title>
+
+<link rel="stylesheet" href="../css/style.css?v=202612052006">
+<!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
+     Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
+<script type="importmap">
+{
+  "imports": {
+    "../js/app.js": "../js/app.js?v=202612052006",
+    "../js/audio.js": "../js/audio.js?v=202612052006",
+    "../js/config.js": "../js/config.js?v=202612052006",
+    "../js/custom.js": "../js/custom.js?v=202612052006",
+    "../js/drill.js": "../js/drill.js?v=202612052006",
+    "../js/keys.js": "../js/keys.js?v=202612052006",
+    "../js/mic.js": "../js/mic.js?v=202612052006",
+    "../js/nav.js": "../js/nav.js?v=202612052006",
+    "../js/pure.js": "../js/pure.js?v=202612052006",
+    "../js/settings.js": "../js/settings.js?v=202612052006",
+    "../js/staff.js": "../js/staff.js?v=202612052006",
+    "../js/summary.js": "../js/summary.js?v=202612052006",
+    "../js/ui.js": "../js/ui.js?v=202612052006"
+  }
+}
+</script>
+</head>
+
+<body>
+<main class="app">
+
+  <!-- ── Üst çubuk ── -->
+  <header class="top" id="topbar">
+    <!-- Yalnız geliştirici sitesinde (gelistirici/index.html) görünür -->
+    <div class="dev-banner" id="devBanner" hidden data-text="devBanner">GELİŞTİRİCİ MODU</div>
+    <div class="top-left">
+      <a class="brand" href="#ana-sayfa"><h1>Solfej Lab</h1></a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menuList"><span class="menu-ico" aria-hidden="true">☰</span><span data-text="btnMenu">Menü</span></button>
+    </div>
+    <div class="status-icons">
+      <button class="chip chip-btn" id="cfgChip" type="button" hidden data-text="chipCustomConfig">Özel ayarlar etkin</button>
+      <span class="st-ico" id="micChip" title="Mikrofon kapalı"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><i class="dot"></i><span class="sr-only" id="micChipText">Mikrofon kapalı</span></span>
+      <span class="st-ico" id="engineChip" title="Ses: piyano"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><i class="dot"></i><span class="sr-only" id="engineChipText">Ses: piyano</span></span>
+    </div>
+    <!-- Menü: yukarıdan açılan dikey bölüm listesi (seçince, dışarı tıklayınca ya da Esc ile kapanır) -->
+    <nav class="menu" id="menuList" aria-label="Bölümler" hidden>
+      <a href="#ana-sayfa" data-sec="ana-sayfa"><span data-text="navHome">Ana sayfa</span></a>
+      <a href="#sinav" data-sec="sinav"><span data-text="navExam">Sınav</span></a>
+      <a href="#kendi-sinavim" data-sec="kendi-sinavim" class="sub"><span data-text="navCustom">Kendi sınavını hazırla</span></a>
+      <a href="#serbest" data-sec="serbest"><span data-text="navPractice">Serbest çalışma</span></a>
+      <a href="#gecmis" data-sec="gecmis"><span data-text="navHistory">Önceki testlerim</span></a>
+      <a href="#ayarlar" data-sec="ayarlar"><span data-text="navSettings">Ayarlar</span></a>
+      <a href="#yardim" data-sec="yardim"><span data-text="navHelp">Yardım</span></a>
+    </nav>
+  </header>
+
+  <div class="alert" id="alert" role="alert" hidden></div>
+  <div class="notice" id="notice" role="status" hidden></div>
+  <!-- Telefon/tablet: arka planda durakladı ya da ses askıda → açık mesaj ve tek düğme (js/app.js → refreshResumeBanner) -->
+  <div class="resume-banner" id="resumeBanner" role="status" hidden><span id="resumeText"></span><button class="btn primary" id="resumeBtn" type="button"></button></div>
+
+  <!-- ══ Ana sayfa ══ -->
+  <section class="section" id="sec-home" data-sec="ana-sayfa" hidden>
+    <div class="hero">
+      <h2 class="hero-title" data-text="homeTitle">Bugün ne çalışalım?</h2>
+      <p class="sub" id="subLine"></p>
+    </div>
+    <div class="tiles">
+      <a class="tile" href="#sinav"><b data-text="tileExam">Sınav</b><span data-text="tileExamDesc">Konservatuvar sınavı biçiminde: tek, iki ve üç ses</span></a>
+      <a class="tile" href="#kendi-sinavim"><b data-text="tileCustom">Kendi sınavını hazırla</b><span data-text="tileCustomDesc">Soru tiplerini, aralıkları ve kuralları sen seç</span></a>
+      <a class="tile" href="#serbest"><b data-text="tilePractice">Serbest çalışma</b><span data-text="tilePracticeDesc">Ses, aralık ya da akor seç; kendi hızında çalış</span></a>
+      <a class="tile" href="#gecmis"><b data-text="tileHistory">Önceki testlerim</b><span data-text="tileHistoryDesc">Puanların, eğilimin ve teşhislerin</span></a>
+    </div>
+  </section>
+
+  <!-- ══ Sınav ══ -->
+  <section class="section" id="sec-exam" data-sec="sinav" hidden>
+    <div class="panel" id="examPanel">
+      <div class="panel-head"><h2 data-text="panelExam">Sınav</h2></div>
+      <!-- Alt sekmeler: Standart sınav · Kendi sınavını hazırla (#kendi-sinavim) -->
+      <div class="tabs" id="examTabs" role="tablist" aria-label="Sınav türü">
+        <button class="tab" type="button" role="tab" data-etab="std" aria-selected="true" data-text="examTabStd">Standart sınav</button>
+        <button class="tab" type="button" role="tab" data-etab="custom" aria-selected="false" data-text="examTabCustom">Kendi sınavını hazırla</button>
+      </div>
+    <div id="examControls">
+      <p class="exam-info" id="examInfo"></p>
+      <div class="actions mainbar">
+        <button class="btn primary" id="startBtn" type="button" data-text="btnStart">▶ Teste Başla</button>
+        <button class="btn" id="examReplayBtn" type="button" disabled data-text="btnExamReplay">↻ Tekrar Çal</button>
+        <button class="btn" id="examPauseBtn" type="button" disabled data-text="btnPause">⏸ Duraklat</button>
+        <button class="btn" id="skipBtn" type="button" disabled data-text="btnSkip">⏭ Soruyu Geç</button>
+        <button class="btn ghost" id="endBtn" type="button" disabled data-text="btnEnd">■ Testi Bitir</button>
+      </div>
+    </div>
+      <!-- Kendi sınavını hazırla: kompakt pencere (js/custom.js üretir) -->
+      <div class="cx" id="customExam" hidden></div>
+    </div>
+
+  <!-- ── Sınav sonucu: teşhis ekranı ── -->
+  <section class="panel summary" id="summaryPanel" hidden aria-labelledby="summaryTitle">
+    <div class="panel-head">
+      <h2 id="summaryTitle" data-text="panelSummary">Sınav sonucu · teşhis</h2>
+      <span class="stage" id="sumMeta"></span>
+    </div>
+    <div class="summary-top">
+      <div class="sum-hero">
+        <span class="label">Puan</span>
+        <b id="sumScore">—</b>
+        <span class="muted" id="sumScoreSub">/ 100</span>
+      </div>
+      <div class="sum-tendency">
+        <span class="label">Genel eğilim (hedefe göre)</span>
+        <b id="sumTendency">—</b>
+        <div class="bias" aria-hidden="true">
+          <div class="bias-track"><span class="bias-mark" id="sumBiasMark"></span></div>
+          <div class="bias-scale"><span id="sumBiasMin">−30</span><span>0</span><span id="sumBiasMax">+30</span></div>
+          <div class="bias-poles"><span>◀ Pes (flat)</span><span>Tiz (sharp) ▶</span></div>
+        </div>
+      </div>
+      <div class="sum-hardest">
+        <span class="label">En çok zorlanılan soru tipi</span>
+        <b id="sumHardest">—</b>
+        <span class="muted" id="sumHardestWhy"></span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="sum-table">
+        <thead>
+          <tr><th>Soru tipi</th><th>Doğrulanan ses</th><th>Ort. süre / ses</th><th>Tekrar / soru</th><th>Ort. sapma</th><th>Eğilim</th><th>Zorlanma</th></tr>
+        </thead>
+        <tbody id="sumRows"></tbody>
+      </table>
+    </div>
+    <div class="roles" id="sumRoles"></div>
+    <ul class="advice" id="sumAdvice"></ul>
+    <!-- Sorular ve cevaplar (nota adları "hiç" değilse; "sınav sonunda" seçeneğinde cevaplar burada açılır) -->
+    <details class="answers" id="sumAnswersWrap" hidden>
+      <summary data-text="sumAnswersTitle">Sorular ve cevaplar</summary>
+      <ol class="answer-list" id="sumAnswers"></ol>
+    </details>
+    <div class="actions">
+      <button class="btn primary" id="sumNewBtn" type="button" data-text="btnNewTest">▶ Yeni Test</button>
+      <button class="btn ghost" id="sumCloseBtn" type="button" data-text="btnClose">Kapat</button>
+    </div>
+  </section>
+
+    <div class="ws-slot" id="examSlot">
+      <!-- ── Çalışma alanı: Sınav ve Serbest çalışma bölümleri arasında taşınır (kopyalanmaz) ── -->
+      <div class="workspace" id="workspace">
+      <!-- ── Okunacak sesler ── -->
+      <section class="panel" aria-label="Okunacak sesler">
+        <div class="panel-head">
+          <h2><span data-text="panelNotes">Okunacak sesler</span> <span class="ex-title" id="exTitle"></span></h2>
+          <span class="stage" id="stateLabel" data-s="IDLE">Hazır</span>
+        </div>
+        <div class="exam-progress" id="examProgress" hidden>
+          <div class="progress-head"><span id="progressText"></span><span class="mono" id="progressTimer"></span></div>
+          <div class="segments" id="segments" role="list" aria-label="Soru ilerlemesi"></div>
+          <div class="progress-legend"><span><i class="lg-done"></i>Tam</span><span><i class="lg-partial"></i>Kısmi</span><span><i class="lg-fail"></i>Geçildi / süre doldu</span></div>
+        </div>
+        <div class="notes" id="notes" role="list"></div>
+        <p class="status" id="statusLine" role="status" aria-live="polite"></p>
+      </section>
+
+      <!-- ── Porte (isteğe bağlı) ── -->
+      <section class="panel" id="staffPanel" hidden aria-label="Nota portesi">
+        <div class="panel-head"><h2 data-text="panelStaff">Porte</h2><span class="stage">VexFlow</span></div>
+        <div class="staff-paper"><div class="staff-host" id="staff"></div></div>
+        <p class="staff-msg" id="staffMsg"></p>
+      </section>
+
+      <!-- ── Akort aleti ── -->
+      <section class="panel tuner" id="tuner" data-zone="none" aria-label="Akort ibresi">
+        <div class="panel-head"><h2 data-text="panelTuner">Akort</h2></div>
+        <div class="readouts">
+          <div class="target">
+            <span class="label" data-text="labelTarget">Hedef</span>
+            <b id="targetName">—</b>
+            <span class="mono muted" id="targetFreq">— Hz</span>
+          </div>
+          <div class="cents">
+            <span class="mono" id="centsVal">—</span>
+            <span class="zone-label" data-text="labelDeviation">hedefe göre</span>
+          </div>
+          <div class="heard">
+            <span class="label" data-text="labelHeard">Okunan</span>
+            <b class="mono" id="heardFreq">— Hz</b>
+            <span class="mono muted" id="heardNote">&nbsp;</span>
+          </div>
+        </div>
+
+        <div class="contour">
+          <div class="contour-head">
+            <span class="ch-staff">Porte · <span class="ch-time">son <span id="staffSpan">6</span> sn · </span>okunan perde, nota yazımına göre</span>
+            <span class="ch-cents" hidden>Perde grafiği · son <span id="contourSpan">6</span> sn · hedefe göre sapma (sent)</span>
+            <span class="contour-legend">
+              <span class="ch-cents" hidden><i class="key-line k-pitch"></i><span data-text="legendPitch">Okunan perde</span></span>
+              <span><i class="key-line k-held"></i><span data-text="legendHeld">Tolerans içinde</span></span>
+              <span class="ch-staff"><i class="key-line k-out"></i><span data-text="legendOut">Dışında</span></span>
+              <span class="ch-cents" hidden><i class="key-band"></i>±<span id="contourTol">20</span> sent bandı</span>
+              <span class="ch-staff"><i class="key-line k-guide"></i><span data-text="legendGuide">Hedef</span></span>
+            </span>
+          </div>
+          <div class="view-row">
+            <canvas id="contour" role="img" aria-label="Okunan perde, nota portesi üzerinde"></canvas>
+            <!-- Dikey akort aleti: aşağı pes, yukarı tiz; uçlar bir yarım ses aşağı/yukarı -->
+            <div class="vgauge" aria-hidden="true">
+              <div class="vg-names"><span class="vg-above" id="vgAbove" data-text="gaugeSharp">tiz</span><span class="vg-target" id="vgTarget"></span><span class="vg-below" id="vgBelow" data-text="gaugeFlat">pes</span></div>
+              <div class="gauge" id="gauge"><div class="needle" id="needle"></div></div>
+              <div class="ticks" id="ticks"></div>
+            </div>
+          </div>
+          <p class="coach idle" id="coachLine" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="sustain">
+          <div class="sustain-head"><span data-text="labelSustain">Süreklilik (sustain)</span><span class="mono" id="sustainText">0,00 / 0,25 s</span></div>
+          <div class="bar"><div class="fill" id="sustainFill"></div></div>
+        </div>
+
+        <div class="meter-row">
+          <div class="meter" title="Mikrofon seviyesi (pembe çizgi = gürültü eşiği)">
+            <div class="meter-fill" id="levelFill"></div>
+            <div class="meter-thr" id="levelThr"></div>
+          </div>
+          <label class="thr">Gürültü eşiği (RMS)
+            <input type="range" id="thrRange" min="-70" max="-15" step="1" value="-40">
+            <span class="mono" id="thrText">−40 dBFS</span>
+          </label>
+          <span class="mono muted" id="clarityText">netlik —</span>
+        </div>
+        <!-- Ses ayarları: mikrofon girişi, oktav toleransı, görünüm (kompakt satır) -->
+        <div class="common audio-row">
+          <label class="field device-field"><span data-text="labelDevice">Mikrofon girişi</span><select id="deviceSelect" disabled><option>Mikrofon açılınca listelenir</option></select></label>
+          <div class="switch-row">
+            <label class="switch">
+              <input type="checkbox" id="foldToggle" checked>
+              <span class="track"></span>
+              <span class="switch-text"><span data-text="toggleFold">Oktav toleransı</span><small id="foldHint"></small></span>
+            </label>
+            <!-- Sınavda porte/grafik alanını gizleyip yalnızca dikey gösterge ve yönlendirmeyi bırakır -->
+            <label class="switch" id="examStaffSwitch">
+              <input type="checkbox" id="examStaffToggle" checked>
+              <span class="track"></span>
+              <span class="switch-text"><span data-text="toggleExamStaff">Porte</span><small data-text="toggleExamStaffHint">Kapalı: yalnızca gösterge ve yönlendirme</small></span>
+            </label>
+          </div>
+          <!-- Görünüm: Porte · Porte + grafik · Grafik (Sınav ve Serbest çalışma için ayrı hatırlanır) -->
+          <div class="view-ctl" role="group" aria-labelledby="viewLabel">
+            <span class="ctl-label" id="viewLabel" data-text="labelView">Görünüm</span>
+            <div class="seg-ctl" id="viewSeg">
+              <button type="button" data-view="staff" aria-pressed="false" data-text="viewStaff">Porte</button>
+              <button type="button" data-view="staff+graph" aria-pressed="true" data-text="viewBoth">Porte + grafik</button>
+              <button type="button" data-view="graph" aria-pressed="false" data-text="viewGraph">Grafik</button>
+            </div>
+          </div>
+          <div class="tech-info">
+            <span class="chip mono" id="detChip">Algılama: YIN</span>
+            <span class="chip mono" id="latChip" hidden></span>
+          </div>
+        </div>
+      </section>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ Serbest çalışma ══ -->
+  <section class="section" id="sec-practice" data-sec="serbest" hidden>
+    <div class="panel" id="practicePanel">
+      <div class="panel-head"><h2 data-text="panelPractice">Serbest çalışma</h2></div>
+      <div class="busy" id="practiceBusy" hidden>
+        <p data-text="practiceBusyMsg">Sürmekte olan bir sınav var; serbest çalışma için önce sınavı bitirin.</p>
+        <div class="actions"><a class="btn small" href="#sinav" data-text="btnBackToExam">Sınava dön</a></div>
+      </div>
+    <div id="practiceControls">
+      <!-- Alt sekmeler: Tek soru (kendin seçersin) · Alıştırma (rastgele soru dizisi) -->
+      <div class="tabs" id="practiceTabs" role="tablist" aria-label="Serbest çalışma türü">
+        <button class="tab" type="button" role="tab" data-ptab="single" aria-selected="true" data-text="practiceTabSingle">Tek soru</button>
+        <button class="tab" type="button" role="tab" data-ptab="drill" aria-selected="false" data-text="practiceTabDrill">Alıştırma</button>
+      </div>
+      <div class="fields" id="singleFields">
+        <label class="field"><span>Kök ses</span><select id="rootSelect"></select></label>
+        <label class="field"><span>Kök oktavı</span><select id="octaveSelect"></select></label>
+        <label class="field"><span>Ses / aralık / akor</span><select id="typeSelect"></select></label>
+        <!-- Akor seçilince: temel durum / 1. çevrim (6) / 2. çevrim (6/4) -->
+        <label class="field" id="inversionField" hidden><span data-text="labelInversion">Durum</span><select id="inversionSelect">
+          <option value="0" data-text="invRoot">Temel durum</option>
+          <option value="1" data-text="invFirst">1. çevrim (6)</option>
+          <option value="2" data-text="invSecond">2. çevrim (6/4)</option>
+        </select></label>
+        <label class="field"><span data-text="labelPlayback">Çalım biçimi</span><select id="playbackSelect">
+          <option value="harmonic" data-text="playbackHarmonic">Birlikte (armonik)</option>
+          <option value="melodic" data-text="playbackMelodic">Ayrı ayrı (alttan yukarı)</option>
+          <option value="both" data-text="playbackBoth">Önce ayrı, sonra birlikte</option>
+        </select></label>
+      </div>
+      <div class="cx" id="drillSetup" hidden></div>
+      <div class="actions mainbar">
+        <button class="btn primary" id="playBtn" type="button" data-ponly="single" data-text="btnPlay">▶ Çal &amp; Başla</button>
+        <button class="btn primary" id="drillStartBtn" type="button" data-ponly="drill" hidden data-text="btnDrillStart">▶ Alıştırmayı başlat</button>
+        <button class="btn" id="replayBtn" type="button" disabled data-text="btnReplay">↻ Tekrar Çal</button>
+        <button class="btn" id="practicePauseBtn" type="button" disabled data-text="btnPause">⏸ Duraklat</button>
+        <button class="btn" id="drillSkipBtn" type="button" data-ponly="drill" hidden disabled data-text="btnDrillSkip">⏭ Soruyu Geç</button>
+        <button class="btn ghost" id="drillStopBtn" type="button" data-ponly="drill" hidden disabled data-text="btnDrillStop">■ Durdur</button>
+        <button class="btn ghost" id="resetBtn" type="button" data-ponly="single" disabled data-text="btnReset">⟲ Sıfırla</button>
+      </div>
+    </div>
+    </div>
+    <!-- Alıştırma sonucu: sorulan aralık/akorlar (durumlarıyla), sonuç ve süre -->
+    <div class="panel" id="drillResult" hidden>
+      <div class="panel-head"><h2 data-text="panelDrillResult">Alıştırma sonucu</h2><span class="stage" id="drillMeta"></span></div>
+      <ol class="answer-list drill-list" id="drillList"></ol>
+      <div class="actions">
+        <button class="btn primary" id="drillAgainBtn" type="button" data-text="btnDrillAgain">▶ Yeniden</button>
+        <button class="btn ghost" id="drillCloseBtn" type="button" data-text="btnClose">Kapat</button>
+      </div>
+    </div>
+    <div class="ws-slot" id="practiceSlot"></div>
+  </section>
+
+  <!-- ══ Önceki testlerim ══ -->
+  <section class="section" id="sec-history" data-sec="gecmis" hidden>
+  <!-- ── Önceki testlerim ── -->
+  <section class="panel" id="historyPanel" aria-labelledby="historyTitle">
+    <div class="panel-head">
+      <h2 id="historyTitle" data-text="panelHistory">Önceki testlerim</h2>
+      <div class="seg-ctl" id="historyFilter" role="group" aria-label="Süzgeç">
+        <button type="button" data-hf="all" aria-pressed="true" data-text="histAll">Hepsi</button>
+        <button type="button" data-hf="exam" aria-pressed="false" data-text="histExams">Sınav</button>
+        <button type="button" data-hf="drill" aria-pressed="false" data-text="histDrills">Alıştırma</button>
+      </div>
+      <button class="btn ghost small" id="historyClear" type="button" data-text="btnHistoryClear">Geçmişi temizle</button>
+    </div>
+    <p class="small-note" id="historyEmpty">Henüz kayıtlı test yok. Bir testi bitirdiğinizde puan ve teşhis burada saklanır (yalnızca bu tarayıcıda).</p>
+    <div class="history-chart" id="historyChart"></div>
+    <ol class="history-list" id="historyList"></ol>
+  </section>
+  </section>
+
+  <!-- ══ Ayarlar ══ -->
+  <section class="section" id="sec-settings" data-sec="ayarlar" hidden>
+  <!-- ── Ayarlar ve standartlar (sekmeli) ── -->
+  <div class="panel settings" id="settingsPanel">
+    <div class="panel-head"><h2 data-text="panelSettings">Ayarlar ve standartlar</h2></div>
+    <div class="tabs set-tabs" role="tablist" aria-label="Ayar grupları">
+      <button class="tab" type="button" role="tab" data-tab="std" aria-selected="true" data-text="setTabStd">Standart sınav</button>
+      <button class="tab" type="button" role="tab" data-tab="audio" aria-selected="false" data-text="setTabAudio">Ses ve algılama</button>
+      <button class="tab" type="button" role="tab" data-tab="view" aria-selected="false" data-text="setTabView">Görünüm</button>
+      <button class="tab" type="button" role="tab" data-tab="names" aria-selected="false" data-text="setTabNames">Arayüz adları</button>
+      <button class="tab" type="button" role="tab" data-tab="keys" aria-selected="false" data-text="setTabKeys">Kısayollar</button>
+      <button class="tab" type="button" role="tab" data-tab="adv" aria-selected="false" data-text="setTabAdv">Gelişmiş (JSON)</button>
+    </div>
+    <div class="settings-body">
+      <p class="small-note">Buradaki değerler bu tarayıcıda saklanır ve sitenin ayarlarının üzerine yazılır. Soru sayıları, register ve aralık havuzu bir sonraki testte geçerli olur.</p>
+      <!-- Yayın ayarları (ayarlar.json): yalnız geliştirici sitesinde -->
+      <div class="publish-box" id="publishBox" hidden>
+        <div class="actions">
+          <button class="btn primary" id="publishDownload" type="button" data-text="btnPublishDownload">Yayın ayarlarını indir</button>
+          <button class="btn ghost" id="publishLoad" type="button" data-text="btnPublishLoad">Yayındaki ayarları yükle</button>
+        </div>
+        <p class="small-note" data-text="publishNote">Bu dosyayı proje klasörüne koy ve GitHub’a gönder; kullanıcı sitesi bu ayarlarla açılır.</p>
+      </div>
+      <div class="settings-top" data-tab="std">
+        <label class="field"><span>Hazır standart</span><select id="presetSelect"></select></label>
+      </div>
+      <form id="settingsForm" class="settings-form" novalidate></form>
+      <div class="actions" id="settingsActions">
+        <button class="btn primary" id="applySettings" type="button" data-text="btnApply">Kaydet ve uygula</button>
+        <button class="btn ghost" id="resetSettings" type="button" data-text="btnDefaults">Varsayılana dön</button>
+      </div>
+      <p class="settings-msg" id="settingsMsg" role="status" aria-live="polite"></p>
+
+      <!-- Kısayollar: her işlevin tuşu, Değiştir / Kaldır / Varsayılana dön (js/keys.js üretir) -->
+      <div class="set-keys" data-tab="keys" id="shortcutsPanel"></div>
+      <div class="set-adv" data-tab="adv">
+      <h3 class="set-h3">Gelişmiş · JSON</h3>
+      <p class="small-note">Yalnızca varsayılandan farklı ayarlar listelenir. Bir kurumun standardını dosya olarak paylaşmak için dışa aktarın; öğrenciler içe aktararak aynı ayarlarla çalışır.</p>
+      <textarea id="jsonArea" class="json-area" spellcheck="false" aria-label="Özel ayarlar (JSON)"></textarea>
+      <div class="actions">
+        <button class="btn" id="jsonApply" type="button" data-text="btnJsonApply">JSON'u uygula</button>
+        <button class="btn ghost" id="jsonExport" type="button" data-text="btnJsonExport">Dışa aktar (.json)</button>
+        <button class="btn ghost" id="jsonImportBtn" type="button" data-text="btnJsonImport">İçe aktar…</button>
+        <button class="btn ghost" id="jsonCopyAll" type="button" data-text="btnJsonCopyAll">Tüm CONFIG'i kopyala</button>
+        <input type="file" id="jsonImport" accept="application/json,.json" hidden>
+      </div>
+      </div>
+    </div>
+  </div>
+  </section>
+
+  <!-- ══ Yardım ══ -->
+  <section class="section" id="sec-help" data-sec="yardim" hidden>
+    <div class="panel help">
+      <div class="panel-head"><h2 data-text="panelHelp">Yardım</h2></div>
+      <h3 class="set-h3" data-text="helpHowTo">Nasıl kullanılır?</h3>
+      <ol class="howto">
+        <li><b>Sınav</b> ya da <b>Serbest çalışma</b> bölümünü açın; ilk kullanımda tarayıcı mikrofon izni ister.</li>
+        <li>Sesler piyanoyla çalınır. Ardından en alttaki sesten başlayarak sesleri sırayla “na” hecesiyle söyleyin.</li>
+        <li>Her ses tolerans içinde ve tutma süresi boyunca sabit kalınca doğrulanır; sonra sıradaki sesin kilidi açılır.</li>
+        <li>Porte ve dikey gösterge sesinizin hedefe göre yerini gösterir; yönlendirme satırı birkaç saniyede bir kısa bir öneri verir.</li>
+        <li>Ara vermek için “Duraklat”a basın. Sınav sırasında başka bölüme geçerseniz sınav kendiliğinden duraklar.</li>
+        <li>Sınav bitince teşhis ekranı açılır; sonuçlar “Önceki testlerim”de bu tarayıcıda saklanır.</li>
+      </ol>
+      <h3 class="set-h3" data-text="helpTips">İpuçları</h3>
+      <p class="tips">
+        Kulaklık kullanın — hoparlörden çıkan piyano mikrofona karışırsa doğrulama bozulur.
+        Tarayıcının yankı giderme, gürültü bastırma ve otomatik kazanç işlemleri kapatılır; ses kartınızın
+        giriş kazancını sesiniz kırpılmayacak şekilde ayarlayın. Pembe çizgi, altındaki sinyallerin yok sayıldığı gürültü eşiğidir.
+      </p>
+    </div>
+  </section>
+
+  <div class="edit-bar" id="editBar" role="region" aria-label="Ad düzenleme" hidden>
+    <span>Ad düzenleme: kesik çizgili bir yazıya tıklayın · Enter kaydeder, Esc vazgeçer</span>
+    <button class="btn small" id="editCopyBtn" type="button">Adları kopyala</button>
+    <button class="btn small primary" id="editDoneBtn" type="button">Bitir</button>
+  </div>
+
+  <!-- Kısayol listesi ("?" ile açılır, Esc ile kapanır) -->
+  <dialog class="sc-dialog" id="shortcutHelp" aria-labelledby="scHelpTitle">
+    <div class="panel-head"><h2 id="scHelpTitle" data-text="scHelpTitle">Klavye kısayolları</h2><button class="btn small ghost" id="scHelpClose" type="button" data-text="btnClose">Kapat</button></div>
+    <dl class="sc-list" id="scHelpList"></dl>
+  </dialog>
+
+  <!-- Lisans gereği her bölümün altında görünür kalır -->
+  <footer class="attrib">Piyano örnekleri: Salamander Grand Piano (Alexander Holm, CC BY 3.0) · Tone.js · VexFlow ·
+    YIN algoritması: de Cheveigné &amp; Kawahara (2002) · MPM: pitchy (isteğe bağlı)</footer>
+</main>
+
+<!-- file:// ile açılırsa ES modülleri yüklenemez: uyarı göster -->
+<script>
+  if (location.protocol === 'file:') {
+    var a = document.getElementById('alert');
+    a.textContent = 'Bu sayfa dosya olarak (file://) açıldı; tarayıcı bu şekilde modülleri yükleyemez. Proje klasöründe "npm run serve" komutunu çalıştırıp http://localhost:8000 adresini açın.';
+    a.hidden = false;
+  }
+</script>
+<script type="module" src="../js/app.js?v=202612052006"></script>
+</body>
+</html>

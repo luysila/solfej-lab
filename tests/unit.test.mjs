@@ -817,3 +817,51 @@ test("index.html: sürüm etiketi tek ve tutarlı, her modül import map'te (npm
   assert.ok(html.includes(`<link rel="stylesheet" href="./css/style.css?v=${tag}">`));
   assert.ok(!/<style>/.test(html) && !/<script type="module">/.test(html), 'index.html yalnızca iskelet ve bağlantılar');
 });
+
+// ── İki site ve yayın ayarları ──
+test('İki site: Node\'da (ve kullanıcı sitesinde) APP_MODE kullanici; hafıza anahtarları değişmez', () => {
+  assert.equal(C.APP_MODE, 'kullanici');
+  assert.equal(C.IS_DEV, false);
+  assert.equal(C.storageKey('solfejlab.history.v1'), 'solfejlab.history.v1');
+  assert.equal(C.PUBLISHED_CONFIG_FILE, 'ayarlar.json');
+});
+
+test('pickOverrides: yalnız izinli yollar (alt yollar dahil) kalır, gerisi atılır', () => {
+  const over = { TOLERANCE_CENTS: 5, UI: { VIEW_MODE: 'graph', COACH_INTERVAL_MS: 2000 }, SHORTCUTS: { replay: 'T' }, AUDIO: { INSTRUMENT: 'synth' } };
+  const { kept, dropped } = M.pickOverrides(over, ['UI.VIEW_MODE', 'SHORTCUTS', 'AUDIO.INSTRUMENT']);
+  assert.deepEqual(kept, { UI: { VIEW_MODE: 'graph' }, SHORTCUTS: { replay: 'T' }, AUDIO: { INSTRUMENT: 'synth' } });
+  assert.deepEqual(dropped.sort(), ['TOLERANCE_CENTS', 'UI.COACH_INTERVAL_MS']);
+  assert.deepEqual(M.pickOverrides(null, ['UI']).kept, {});
+});
+
+test('resolvePublished (ayarlar.json): geçerli değer kalır; geçersizse hiçbiri uygulanmaz', () => {
+  assert.deepEqual(M.resolvePublished({}).clean, {});
+  const ok = M.resolvePublished({ TOLERANCE_CENTS: 15, BILINMEYEN: 1 });
+  assert.deepEqual(ok.clean, { TOLERANCE_CENTS: 15 });
+  assert.equal(ok.errors.length, 0);
+  assert.match(ok.warnings.join(), /BILINMEYEN/);
+  const bad = M.resolvePublished({ TOLERANCE_CENTS: 500, SUSTAIN_TIME_MS: 300 });
+  assert.deepEqual(bad.clean, {});
+  assert.match(bad.errors.join(), /TOLERANCE_CENTS/);
+  assert.ok(M.resolvePublished([1, 2]).errors.length);
+  assert.ok(M.resolvePublished('x').errors.length);
+});
+
+test('Kökteki ayarlar.json geçerli bir JSON nesnesi ve validateConfig\'ten geçiyor', () => {
+  const raw = JSON.parse(fs.readFileSync(new URL('../ayarlar.json', import.meta.url), 'utf8'));
+  const r = M.resolvePublished(raw);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.warnings, [], 'ayarlar.json içinde bilinmeyen ya da yanlış türde ayar olmamalı');
+});
+
+test('gelistirici/index.html kökteki index.html\'den üretilmiş ve güncel (npm run build)', async () => {
+  const { makeDevPage } = await import('../scripts/build-dev.mjs');
+  const root = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const dev = fs.readFileSync(new URL('../gelistirici/index.html', import.meta.url), 'utf8');
+  assert.equal(dev, makeDevPage(root), 'gelistirici/index.html eski: npm run build (ya da npm run stamp) çalıştırın');
+  assert.match(dev, /<meta name="robots" content="noindex">/);
+  assert.match(dev, /window\.SOLFEJ_APP_MODE = 'gelistirici'/);
+  assert.ok(!/["']\.\/(js|css)\//.test(dev), 'geliştirici sayfasında bütün yollar ../js, ../css olmalı');
+  assert.ok(!/(href|src)="[^"]*gelistirici/.test(root), 'kullanıcı sitesinde geliştirici sitesine bağlantı olmamalı');
+  assert.ok(!/noindex/.test(root));
+});

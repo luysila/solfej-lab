@@ -88,6 +88,39 @@ export function sanitizeOverrides(over, base = DEFAULT_CONFIG, path = '', warnin
   return { clean, warnings };
 }
 
+/**
+ * Özel ayarlardan yalnızca izin verilen yolları bırakır (kullanıcı sitesinde kişisel ayarlar).
+ * Bir yol, kendisini ve altındaki her şeyi kapsar: 'SHORTCUTS' → SHORTCUTS.replay …
+ * @returns {{kept:object, dropped:string[]}} dropped: atılan yaprak yolları
+ */
+export function pickOverrides(over, paths, prefix = '', dropped = []) {
+  const kept = {};
+  if (!isPlainObject(over)) return { kept, dropped };
+  const allowed = (p) => paths.some((a) => p === a || p.startsWith(a + '.'));
+  const under = (p) => paths.some((a) => a.startsWith(p + '.'));   // altında izinli bir yol var
+  for (const [k, v] of Object.entries(over)) {
+    const p = prefix ? `${prefix}.${k}` : k;
+    if (allowed(p)) kept[k] = deepClone(v);
+    else if (isPlainObject(v) && under(p)) {
+      const r = pickOverrides(v, paths, p, dropped);
+      if (Object.keys(r.kept).length) kept[k] = r.kept;
+    } else dropped.push(p);
+  }
+  return { kept, dropped };
+}
+
+/**
+ * Yayın ayarlarını (ayarlar.json) denetler: ayıklanır, varsayılanlarla birleştirilip validateConfig'ten geçer.
+ * Geçersizse hiçbir şey uygulanmaz (clean = {}), hatalar döner.
+ * @returns {{clean:object, errors:string[], warnings:string[]}}
+ */
+export function resolvePublished(raw, defaults = DEFAULT_CONFIG) {
+  if (!isPlainObject(raw)) return { clean: {}, errors: ['ayarlar.json bir JSON nesnesi olmalı'], warnings: [] };
+  const { clean, warnings } = sanitizeOverrides(raw, defaults);
+  const errors = validateConfig(deepMerge(defaults, clean));
+  return errors.length ? { clean: {}, errors, warnings } : { clean, errors, warnings };
+}
+
 // Tohumlanabilir RNG (aynı tohum → aynı soru seti)
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -1289,7 +1322,7 @@ export function textLeaves(obj, prefix = '') {
   return out;
 }
 /** Ad en fazla 80 karakter; yönlendirme cümleleri (COACH.*) en fazla 160 */
-export const textMaxLen = (path) => (path.startsWith('COACH.') ? 160 : 80);
+export const textMaxLen = (path) => (path.startsWith('COACH.') || path.endsWith('Note') ? 160 : 80);   // açıklama cümleleri (…Note) daha uzun olabilir
 
 /** Birleştirilmiş yapılandırmayı denetler; hata listesi döner (boş = geçerli) */
 export function validateConfig(cfg) {

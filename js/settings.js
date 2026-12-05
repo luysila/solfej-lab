@@ -1,8 +1,8 @@
 // Solfej Lab — js/settings.js
 // Arayüz adları (CONFIG.TEXTS, sayfada düzenleme), ayarlar paneli (SETTINGS_SCHEMA), kalıcılık (tercihler, özel ayarlar).
 
-import { CONFIG, DEFAULT_CONFIG } from './config.js';
-import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepMerge, diffConfig, getPath, isPlainObject, midiName, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
+import { CONFIG, DEFAULT_CONFIG, IS_DEV, PUBLISHED_CONFIG_FILE, storageKey } from './config.js';
+import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerge, diffConfig, getPath, isPlainObject, midiName, pickOverrides, resolvePublished, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
 import { audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
 import { analyser, assignMedianFilter, medianFilter, settings, setupDetector } from './mic.js';
 import { applyCoachFont, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
@@ -40,6 +40,7 @@ export function textFields(filter) {
 export let editNames = false;
 export let editing = null;                     // { el, path, input }
 export function setEditNames(on) {
+  if (on && !IS_DEV) return;                        // ad düzenleme yalnız geliştirici sitesinde
   finishEdit(true);
   editNames = on;
   document.body.classList.toggle('edit-names', on);
@@ -202,11 +203,21 @@ export const SETTINGS_SCHEMA = [
   { title: 'Arayüz adları', tab: 'names', intro: () => buildNamesIntro(), fields: textFields((p) => !p.startsWith('COACH.')) },
   { title: 'Yönlendirme cümleleri', tab: 'names', fields: textFields((p) => p.startsWith('COACH.')) },
 ];
+// ── İki site: kullanıcı sitesinde yalnız bu sekmeler ve bu (kişisel) ayarlar ──
+// Standart sınav, Arayüz adları ve Gelişmiş (JSON) yalnız geliştirici sitesinde; sınav standardını ayarlar.json belirler.
+export const USER_TABS = ['audio', 'view', 'keys'];
+export const PERSONAL_PATHS = [
+  ...SETTINGS_SCHEMA.filter((g) => USER_TABS.includes(g.tab)).flatMap((g) => g.fields.map((f) => f.path)),
+  'SHORTCUTS',
+];
+export const tabAllowed = (tab) => IS_DEV || USER_TABS.includes(tab);
+
 export const fieldId = (path) => `set-${path.replace(/\./g, '-')}`;
 
 export function buildSettingsForm() {
   ui.settingsForm.replaceChildren();
   for (const group of SETTINGS_SCHEMA) {
+    if (!tabAllowed(group.tab)) continue;           // kullanıcı sitesinde geliştirici grupları hiç kurulmaz
     const fs = el('fieldset', 'set-group');
     fs.dataset.tab = group.tab;
     fs.append(el('legend', null, group.title));
@@ -312,14 +323,17 @@ export function readSettingsForm(draft) {
 }
 // ── Ayarlar sekmeleri: Standart sınav · Ses ve algılama · Görünüm · Arayüz adları · Kısayollar · Gelişmiş (JSON) ──
 // Form tek parça kalır ("Kaydet ve uygula" bütün sekmelerdeki alanları okur); sekme yalnızca görünürlüğü değiştirir.
-export let settingsTab = 'std';
+export let settingsTab = IS_DEV ? 'std' : 'audio';
 export function showSettingsTab(tab) {
+  if (!tabAllowed(tab)) tab = 'audio';
   settingsTab = tab;
   for (const b of ui.settingsPanel.querySelectorAll('.set-tabs [data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const n of ui.settingsPanel.querySelectorAll('[data-tab]:not(.tab)')) n.hidden = n.dataset.tab !== tab;
   ui.settingsActions.hidden = tab === 'adv' || tab === 'keys';   // bu iki sekmenin kendi düğmeleri var
 }
 export function bindSettingsTabs() {
+  // Kullanıcı sitesi: geliştirici sekmelerinin düğmeleri kaldırılır (içerikleri gizli kalır)
+  for (const b of ui.settingsPanel.querySelectorAll('.set-tabs [data-tab]')) if (!tabAllowed(b.dataset.tab)) b.remove();
   for (const b of ui.settingsPanel.querySelectorAll('.set-tabs [data-tab]')) b.addEventListener('click', () => showSettingsTab(b.dataset.tab));
   showSettingsTab(settingsTab);
 }
@@ -340,18 +354,18 @@ export function onApplySettings() {
   const draft = deepClone(CONFIG);
   const bad = readSettingsForm(draft);
   if (bad.length) { showSettingsMsg(bad.join(' · '), true); return; }
-  const r = applyOverrides(diffConfig(DEFAULT_CONFIG, draft));
+  const r = applyOverrides(diffConfig(baseConfig(), draft));
   reportApply(r);
 }
 export function reportApply(r) {
   if (!r.ok) { showSettingsMsg(`Uygulanmadı: ${r.errors.join(' · ')}`, true); return; }
-  const base = Object.keys(configOverrides).length ? 'Kaydedildi ve uygulandı.' : 'Varsayılan ayarlar kullanılıyor.';
+  const base = Object.keys(configOverrides).length ? 'Kaydedildi ve uygulandı.' : (IS_DEV ? 'Yayın ayarları (ayarlar.json) kullanılıyor.' : 'Varsayılan ayarlar kullanılıyor.');
   showSettingsMsg(base + (examActive() ? ' Soru yapısıyla ilgili değişiklikler bir sonraki testte geçerli olur.' : '') + (r.warnings.length ? ` Uyarı: ${r.warnings.join('; ')}` : ''));
 }
 export function onPresetChange() {
   const p = CONFIG.PRESETS[ui.presetSelect.value];
   if (!p) return;
-  fillSettingsForm(deepMerge(DEFAULT_CONFIG, p.values));
+  fillSettingsForm(deepMerge(baseConfig(), p.values));
   showSettingsMsg(`“${p.label}” forma yüklendi — uygulamak için “Kaydet ve uygula”ya basın.`);
 }
 export function onJsonApply() {
@@ -363,14 +377,7 @@ export function onJsonApply() {
 }
 export function onJsonExport() {
   const payload = { app: 'Solfej Lab', type: 'settings', version: 1, exportedAt: new Date().toISOString(), overrides: configOverrides };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'solfejlab-ayarlar.json';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  downloadJson(payload, 'solfejlab-ayarlar.json');
 }
 export async function onJsonImportFile() {
   const file = ui.jsonImport.files?.[0];
@@ -397,15 +404,16 @@ export const PREFS_KEY = 'solfejlab.prefs.v1';
 export const CONFIG_KEY = 'solfejlab.config.v1';
 export let configOverrides = {};
 
+// Anahtarlar storageKey'den geçer: geliştirici sitesinde "solfejlab.dev." öneki (kullanıcı verisiyle karışmaz)
 export function storageGet(key, fallback) {
-  try { const raw = localStorage.getItem(key); return raw == null ? fallback : JSON.parse(raw); }
+  try { const raw = localStorage.getItem(storageKey(key)); return raw == null ? fallback : JSON.parse(raw); }
   catch { return fallback; }
 }
 export function storageSet(key, value) {
-  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  try { localStorage.setItem(storageKey(key), JSON.stringify(value)); return true; }
   catch { return false; }
 }
-export function storageRemove(key) { try { localStorage.removeItem(key); } catch { /* yoksay */ } }
+export function storageRemove(key) { try { localStorage.removeItem(storageKey(key)); } catch { /* yoksay */ } }
 
 export function savePrefs() {
   if (!uiReady) return;
@@ -422,18 +430,96 @@ export function replaceConfig(next) {
   Object.assign(CONFIG, deepClone(next));
 }
 
+// ── Yayın ayarları (ayarlar.json) ──
+// Katmanlar: DEFAULT_CONFIG → yayın ayarları (publishedOverrides) = temel (baseConfig) → kişisel ayarlar (configOverrides).
+// configOverrides temele göre farktır; "Varsayılana dön" temele (yayındaki ayarlara) döner.
+export let publishedOverrides = {};
+let baseCfg = DEFAULT_CONFIG;
+export const baseConfig = () => baseCfg;
+function setPublished(clean) {
+  publishedOverrides = deepClone(clean);
+  baseCfg = deepFreeze(deepMerge(DEFAULT_CONFIG, clean));
+}
+/** ayarlar.json'u okur ve denetler; yoksa ya da bozuksa {} (konsola uyarı). Açılışta ve "Yayındaki ayarları yükle"de. */
+export async function fetchPublished() {
+  const url = new URL(`../${PUBLISHED_CONFIG_FILE}`, import.meta.url);   // js/ klasörünün bir üstü = sitenin kökü (iki sitede de aynı dosya)
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 4000);
+  try {
+    const res = await fetch(url, { cache: 'no-cache', signal: ctl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    let raw = JSON.parse(await res.text());
+    if (isPlainObject(raw) && isPlainObject(raw.overrides)) raw = raw.overrides;   // "Dışa aktar" biçimi de kabul
+    const r = resolvePublished(raw, DEFAULT_CONFIG);
+    if (r.errors.length) console.warn(`[ayarlar.json] geçersiz, varsayılanlar kullanılıyor: ${r.errors.join(' · ')}`);
+    if (r.warnings.length) console.warn(`[ayarlar.json] ${r.warnings.join('; ')}`);
+    return { ok: !r.errors.length, clean: r.clean, error: r.errors[0] || '' };
+  } catch (err) {
+    console.warn(`[ayarlar.json] okunamadı, varsayılanlar kullanılıyor (${err.name === 'AbortError' ? 'zaman aşımı' : err.message})`);
+    return { ok: false, clean: {}, error: err.message };
+  } finally { clearTimeout(timer); }
+}
+/** Açılışta (init) bir kez: yayın ayarlarını temel yapar */
+export async function loadPublishedConfig() {
+  const r = await fetchPublished();
+  setPublished(r.clean);
+  replaceConfig(baseCfg);
+  return r;
+}
+/** Geliştirici: DEFAULT_CONFIG'ten farklı olan ayarları ayarlar.json olarak indirir */
+export function onPublishDownload() {
+  const out = diffConfig(DEFAULT_CONFIG, CONFIG);
+  delete out.PRESETS;
+  downloadJson(out, PUBLISHED_CONFIG_FILE);
+  const n = textLeaves(out).length;
+  showSettingsMsg(n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).');
+}
+/** Geliştirici: yayındaki ayarlar.json'u panele yükler (bu tarayıcıdaki geliştirici değişiklikleri silinir) */
+let publishLoadArmed = 0;
+export async function onPublishLoad(e) {
+  const btn = e?.currentTarget;
+  if (Object.keys(configOverrides).length && !publishLoadArmed) {
+    showSettingsMsg('Bu tarayıcıdaki değişiklikler silinecek; onaylamak için 4 saniye içinde yeniden basın.', true);
+    publishLoadArmed = setTimeout(() => { publishLoadArmed = 0; }, 4000);
+    return;
+  }
+  clearTimeout(publishLoadArmed);
+  publishLoadArmed = 0;
+  if (btn) btn.disabled = true;
+  const r = await fetchPublished();
+  if (btn) btn.disabled = false;
+  if (!r.ok && r.error) { showSettingsMsg(`ayarlar.json yüklenemedi: ${r.error}`, true); return; }
+  setPublished(r.clean);
+  const a = applyOverrides({});
+  if (!a.ok) { reportApply(a); return; }
+  const n = textLeaves(r.clean).length;
+  showSettingsMsg(n ? `Yayındaki ayarlar yüklendi (${n} ayar varsayılandan farklı).` : 'Yayındaki ayarlar yüklendi (ayarlar.json boş: varsayılanlar).');
+}
+function downloadJson(obj, name) {
+  const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 /**
- * Özel ayarları ayıklar, varsayılanlarla birleştirir, doğrular ve uygular.
+ * Kişisel (yerel) ayarları ayıklar, temelle (varsayılan + yayın ayarları) birleştirir, doğrular ve uygular.
+ * Kullanıcı sitesinde yalnız PERSONAL_PATHS'teki ayarlar kabul edilir; gerisi sessizce atılır.
  * @returns {{ok:boolean, errors:string[], warnings:string[]}}
  */
 export function applyOverrides(over, { persist = true } = {}) {
-  const { clean, warnings } = sanitizeOverrides(over, DEFAULT_CONFIG);
-  const merged = deepMerge(DEFAULT_CONFIG, clean);
+  const { clean: all, warnings } = sanitizeOverrides(over, DEFAULT_CONFIG);
+  const clean = IS_DEV ? all : pickOverrides(all, PERSONAL_PATHS).kept;
+  const merged = deepMerge(baseCfg, clean);
   const errors = validateConfig(merged);
   if (errors.length) return { ok: false, errors, warnings };
   const prev = deepClone(CONFIG);
   replaceConfig(merged);
-  configOverrides = diffConfig(DEFAULT_CONFIG, merged);
+  configOverrides = diffConfig(baseCfg, merged);
   if (persist) {
     if (Object.keys(configOverrides).length) storageSet(CONFIG_KEY, configOverrides);
     else storageRemove(CONFIG_KEY);

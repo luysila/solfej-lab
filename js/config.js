@@ -4,6 +4,19 @@
 
 import { deepClone, deepFreeze } from './pure.js';
 
+// ── İki site: kullanıcı (kök index.html) ve geliştirici (gelistirici/index.html) ──
+// Aynı js/ ve css/ dosyalarını kullanırlar. gelistirici/index.html modüller yüklenmeden önce
+// window.SOLFEJ_APP_MODE = 'gelistirici' yazar; başka her durumda (kullanıcı sitesi, Node'daki testler) 'kullanici'.
+export const APP_MODE = globalThis.SOLFEJ_APP_MODE === 'gelistirici' ? 'gelistirici' : 'kullanici';
+export const IS_DEV = APP_MODE === 'gelistirici';
+// İki site aynı adreste olduğu için tarayıcı hafızasını (localStorage) paylaşır: geliştirici sitesi
+// "solfejlab." ile başlayan her anahtarı "solfejlab.dev." önekiyle kullanır (test geçmişi ve tercihler karışmaz).
+export const STORAGE_PREFIX = IS_DEV ? 'solfejlab.dev.' : 'solfejlab.';
+export const storageKey = (key) => (IS_DEV ? key.replace(/^solfejlab./, STORAGE_PREFIX) : key);
+// Yayın ayarları: sitenin kökündeki ayarlar.json (DEFAULT_CONFIG'ten farklı olan ayarlar; başta {}).
+// Açılışta sıra: DEFAULT_CONFIG → ayarlar.json → kişisel ayarlar (kullanıcı sitesinde yalnız izin verilenler).
+export const PUBLISHED_CONFIG_FILE = 'ayarlar.json';
+
 // ───────────────────────────────────────────────────────────────────────
 // 0) MERKEZİ YAPILANDIRMA — tüm ayarlar burada
 // ───────────────────────────────────────────────────────────────────────
@@ -182,7 +195,7 @@ export const CONFIG = {
   TEXTS: {
     // Arayüz adları: panel başlıkları, sekmeler, düğmeler, gösterge etiketleri. Arayüz bunları textContent ile yazar.
     // Ayarlar → "Arayüz adları" grubunda kendiliğinden listelenir; "Adları sayfada düzenle" ile yerinde değiştirilir.
-    // Kural (validateConfig): ad boş olamaz, en fazla 80 karakter (yönlendirme cümleleri en fazla 160).
+    // Kural (validateConfig): ad boş olamaz, en fazla 80 karakter (yönlendirme cümleleri ve …Note açıklamaları en fazla 160).
     panelMode: 'Çalışma modu',
     panelSummary: 'Sınav sonucu · teşhis',
     panelNotes: 'Okunacak sesler',
@@ -267,6 +280,11 @@ export const CONFIG = {
     setTabView: 'Görünüm',
     setTabNames: 'Arayüz adları',
     setTabAdv: 'Gelişmiş (JSON)',
+    // İki site ve yayın ayarları (yalnız geliştirici sitesinde görünür)
+    devBanner: 'GELİŞTİRİCİ MODU',
+    btnPublishDownload: 'Yayın ayarlarını indir',
+    btnPublishLoad: 'Yayındaki ayarları yükle',
+    publishNote: 'Bu dosyayı proje klasörüne koy ve GitHub’a gönder; kullanıcı sitesi bu ayarlarla açılır.',
     helpHowTo: 'Nasıl kullanılır?',
     helpTips: 'İpuçları',
     // Kendi sınavını hazırla (Aşama 4)

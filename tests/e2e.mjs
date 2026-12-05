@@ -1,7 +1,9 @@
 // Solfej Lab — gerçek Chromium (headless) uçtan uca testi
 //  Çalıştırma: bir kez `npm install` ve `npx playwright install chromium`, sonra `npm run e2e`
 //  Tek senaryo: `ONLY=A npm run e2e` (A tam sınav · B Tone/VexFlow taklidi · C sınav provası · D telefon · E zorlanan şarkıcı
-//               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet)
+//               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet
+//               · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
+//  • A–M geliştirici sitesinde (gelistirici/index.html) çalışır: ayar paneli, ad düzenleme ve konsol API'si orada.
 //  • Sayfa localhost'tan sunulur (güvenli bağlam → getUserMedia).
 //  • Mikrofon = "sanal şarkıcı": o anki hedef sesi (+9 sent tiz) söyleyen osilatör → MediaStream.
 //  • CDN'ler: senaryo 'offline' → hepsi engellenir (yedek yollar); 'stub' → Tone.js / VexFlow taklitleri.
@@ -11,6 +13,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { makeDevPage } from '../scripts/build-dev.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '.screenshots');
@@ -27,13 +30,15 @@ const server = http.createServer((req, res) => {
   const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   served.push(req.url);
   if (p === '/' || p === '/index.html') { res.writeHead(200, { 'content-type': TYPES['.html'] }); res.end(HTML); return; }
+  if (p === '/gelistirici/' || p === '/gelistirici/index.html') { res.writeHead(200, { 'content-type': TYPES['.html'] }); res.end(makeDevPage(HTML)); return; }
   const file = path.resolve(ROOT, '.' + p);
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const BASE = `http://127.0.0.1:${server.address().port}/index.html`;
+const USER_BASE = `http://127.0.0.1:${server.address().port}/index.html`;               // kullanıcı sitesi
+const BASE = `http://127.0.0.1:${server.address().port}/gelistirici/index.html`;          // geliştirici sitesi (A–M)
 
 const SINGER = `(() => {
   const S = window.__singer = { bias: 9, jitter: 3, reactMs: 120, level: 0.3, octave: {}, silent: new Set(), wrongFirst: {}, delay: {}, enabled: true, practiceOctave: 0 };
@@ -111,10 +116,11 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null } = {}) {
+  const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);
-  await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear(); ${overrides ? `localStorage.setItem('solfejlab.config.v1', ${JSON.stringify(JSON.stringify(overrides))});` : ''} } } catch (e) {} })();`);
+  await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear(); ${overrides ? `localStorage.setItem('${pre}config.v1', ${JSON.stringify(JSON.stringify(overrides))});` : ''} } } catch (e) {} })();`);
   const requests = [];
   await context.route(/cdn\.jsdelivr\.net|unpkg\.com|esm\.sh|tonejs\.github\.io/, (route) => {
     const url = route.request().url();
@@ -123,12 +129,14 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
     if (scenario === 'stub' && /vexflow@/.test(url)) return route.fulfill({ status: 200, contentType: 'application/javascript', body: VEX_STUB });
     return route.abort();
   });
+  // ayarlar.json: published verilirse sahte içerik (metin ya da nesne) döner, verilmezse depodaki dosya
+  if (published != null) await context.route(/\/ayarlar\.json(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: typeof published === 'string' ? published : JSON.stringify(published) }));
   const page = await context.newPage();
   const consoleMsgs = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) consoleMsgs.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => consoleMsgs.push(`PAGEERROR: ${e.message}`));
-  await page.goto(`${BASE}?debug&seed=4242${hash ? '#' + hash : ''}`);   // varsayılan: doğrudan Sınav bölümü
-  await page.waitForFunction(() => window.__dbg && window.solfejLab);
+  await page.goto(`${site === 'dev' ? BASE : USER_BASE}?debug&seed=4242${hash ? '#' + hash : ''}`);   // varsayılan: doğrudan Sınav bölümü
+  await page.waitForFunction((dev) => window.__dbg && (!dev || window.solfejLab), site === 'dev');
   return { context, page, consoleMsgs, requests };
 }
 const snap = (page) => page.evaluate(() => {
@@ -212,7 +220,7 @@ if (run('A')) {
       score: diag.score, tendency: diag.overall.tendency, bias: diag.overall.biasCents, hardest: diag.hardest,
       byType: Object.fromEntries(Object.entries(diag.byType).map(([k, t]) => [k, { acc: t.accuracy, time: Math.round(t.meanTimeMs), bias: +t.biasCents.toFixed(1), diff: +t.difficulty.toFixed(2), rep: t.replaysPerQuestion }])),
       messages: diag.messages,
-      history: JSON.parse(localStorage.getItem('solfejlab.history.v1') || '[]'),
+      history: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1') || '[]'),
       summaryVisible: !document.getElementById('summaryPanel').hidden,
       rows: document.querySelectorAll('#sumRows tr:not(.sub-row)').length, subRows: document.querySelectorAll('#sumRows tr.sub-row').length,
       inversions: sess.questions.filter((q) => q.kind === 'triple').map((q) => q.inversion),
@@ -261,7 +269,7 @@ if (run('A')) {
   const afterApply = await page.evaluate(() => ({
     tol: window.solfejLab.CONFIG.TOLERANCE_CENTS, sus: window.solfejLab.CONFIG.SUSTAIN_TIME_MS, pool: window.solfejLab.CONFIG.INTERVAL_RULES.POOL.join(','),
     msg: document.getElementById('settingsMsg').textContent, chip: !document.getElementById('cfgChip').hidden,
-    stored: localStorage.getItem('solfejlab.config.v1'), sub: document.getElementById('subLine').textContent,
+    stored: localStorage.getItem('solfejlab.dev.config.v1'), sub: document.getElementById('subLine').textContent,
     ticks: [...document.querySelectorAll('#ticks .tick')].map((t) => t.textContent).join(' '),
   }));
   log('ayar uygulandı:', JSON.stringify(afterApply));
@@ -293,7 +301,7 @@ if (run('A')) {
   assert.equal(await page.evaluate(() => window.solfejLab.CONFIG.TOLERANCE_CENTS), 10);
   // Varsayılana dön
   await page.click('#resetSettings');
-  const reset = await page.evaluate(() => ({ tol: window.solfejLab.CONFIG.TOLERANCE_CENTS, stored: localStorage.getItem('solfejlab.config.v1'), chip: !document.getElementById('cfgChip').hidden, json: document.getElementById('jsonArea').value }));
+  const reset = await page.evaluate(() => ({ tol: window.solfejLab.CONFIG.TOLERANCE_CENTS, stored: localStorage.getItem('solfejlab.dev.config.v1'), chip: !document.getElementById('cfgChip').hidden, json: document.getElementById('jsonArea').value }));
   log('varsayılana dönüldü:', JSON.stringify(reset));
   assert.equal(reset.tol, 20);
   assert.equal(reset.stored, null);
@@ -458,7 +466,7 @@ if (run('E')) {
       diffs: Object.fromEntries(Object.entries(d.diag.byType).map(([k, t]) => [k, +t.difficulty.toFixed(2)])),
       meta: g('sumMeta'), hard: g('sumHardest'), why: g('sumHardestWhy'), tend: g('sumTendency'),
       advice: [...document.querySelectorAll('#sumAdvice li')].map((li) => li.textContent),
-      hist: JSON.parse(localStorage.getItem('solfejlab.history.v1') || '[]').map((h) => ({ complete: h.complete, answered: h.answered, total: h.total, score: h.score })),
+      hist: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1') || '[]').map((h) => ({ complete: h.complete, answered: h.answered, total: h.total, score: h.score })),
       histText: document.querySelector('#historyList li')?.textContent,
     };
   });
@@ -575,7 +583,7 @@ if (run('G')) {
     skip: document.getElementById('skipBtn').textContent, tuner: document.querySelector('#tuner .panel-head h2').textContent,
     status: document.getElementById('statusLine').textContent, notice: document.getElementById('notice').textContent,
     hash: location.hash, menuOpen: !document.getElementById('menuList').hidden, state: window.__dbg.state,
-    stored: JSON.parse(localStorage.getItem('solfejlab.config.v1') || '{}'),
+    stored: JSON.parse(localStorage.getItem('solfejlab.dev.config.v1') || '{}'),
   }));
   log('düzenleme sonrası:', G1.start, '|', G1.skip, '|', G1.tuner, '|', G1.status.slice(0, 40), '| uyarı:', G1.notice);
   assert.equal(G1.start, 'Başlat');
@@ -722,7 +730,7 @@ if (run('I')) {
   await page.reload();
   await page.waitForFunction(() => window.__dbg);
   assert.equal((await vm()).mode, 'staff');
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.ui.v1')).viewMode);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.dev.ui.v1')).viewMode);
   assert.deepEqual(stored, { exam: 'staff', practice: 'graph' });
   // Yalnız porte görünümünde dinlerken: canlı nota başı var, akan çizgi çizilmez
   await page.click('#startBtn');
@@ -800,7 +808,7 @@ if (run('J')) {
   await del.click();
   await page.click('#cxList .cx-item >> nth=1 >> button:text-is("Silinsin mi?")');
   assert.equal(await page.locator('#cxList .cx-item').count(), 1);
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.exams.v1')));
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.dev.exams.v1')));
   assert.equal(stored.length, 1);
   assert.equal(stored[0].name, 'Triton ve çevrimler');
   // Kayıtlı sınavı başlat → oturuma özel ayar (genel CONFIG değişmez); pencere gizlenir, sekmeler kilitlenir
@@ -829,7 +837,7 @@ if (run('J')) {
   await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 60000);
   const end = await page.evaluate(() => ({
     answersOpen: document.getElementById('sumAnswersWrap').open, answers: [...document.querySelectorAll('#sumAnswers li')].map((li) => li.textContent),
-    hist: JSON.parse(localStorage.getItem('solfejlab.history.v1') || '[]').map((h) => h.name), histText: document.querySelector('#historyList li')?.textContent,
+    hist: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1') || '[]').map((h) => h.name), histText: document.querySelector('#historyList li')?.textContent,
     gaugeTol: [...document.querySelectorAll('#ticks .tick')].map((t) => t.textContent).join(' '),
   }));
   log('teşhis:', JSON.stringify(end).slice(0, 300));
@@ -882,7 +890,7 @@ if (run('K')) {
   assert.match(st1, /^Bu soru: .+ ✓/);
   await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 60000);
   const r1 = await page.evaluate(() => ({ visible: !document.getElementById('drillResult').hidden, items: [...document.querySelectorAll('#drillList li')].map((li) => li.textContent), meta: document.getElementById('drillMeta').textContent, summaryHidden: document.getElementById('summaryPanel').hidden,
-    hist: JSON.parse(localStorage.getItem('solfejlab.history.v1') || '[]').map((h) => ({ mode: h.mode, answered: h.answered, complete: h.complete })) }));
+    hist: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1') || '[]').map((h) => ({ mode: h.mode, answered: h.answered, complete: h.complete })) }));
   log('sonuç:', r1.meta, '|', r1.items[0]);
   assert.equal(r1.visible, true);
   assert.equal(r1.items.length, 7);
@@ -908,7 +916,7 @@ if (run('K')) {
   assert.equal(mid.progressHidden, true);
   await page.click('#drillStopBtn');
   await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 10000);
-  const r2 = await page.evaluate(() => ({ items: [...document.querySelectorAll('#drillList li')].map((li) => li.textContent), hist: JSON.parse(localStorage.getItem('solfejlab.history.v1')).map((h) => ({ mode: h.mode, complete: h.complete, total: h.total, answered: h.answered })) }));
+  const r2 = await page.evaluate(() => ({ items: [...document.querySelectorAll('#drillList li')].map((li) => li.textContent), hist: JSON.parse(localStorage.getItem('solfejlab.dev.history.v1')).map((h) => ({ mode: h.mode, complete: h.complete, total: h.total, answered: h.answered })) }));
   log('durduruldu:', r2.items.length, 'soru ·', r2.items[0]);
   assert.ok(r2.items.length >= 9 && r2.items.every((t) => /çevrim/.test(t)));
   assert.deepEqual(r2.hist[1], { mode: 'drill', complete: true, total: r2.items.length, answered: r2.items.length });
@@ -1018,7 +1026,7 @@ if (run('L')) {
   await page.keyboard.press('t');
   assert.equal(await page.textContent(`${row('replay')} kbd`), 'T');
   assert.equal(await page.evaluate(() => window.solfejLab.CONFIG.SHORTCUTS.replay), 'T');
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.config.v1')).SHORTCUTS.replay), 'T');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.dev.config.v1')).SHORTCUTS.replay), 'T');
   await page.click(`${row('replay')} button:text-is("Değiştir")`);
   await page.keyboard.press('n');
   assert.match(await page.textContent('#scConflictMsg'), /Aynı tuş/);
@@ -1168,6 +1176,99 @@ if (run('M')) {
       await context.close();
     }
     await wk.close();
+  }
+}
+
+// ═══ SENARYO N: iki site (kullanıcı / geliştirici) ve yayın ayarları (ayarlar.json) ═══
+if (run('N')) {
+  log('N) iki site ve yayın ayarları');
+  const PUB = { TOLERANCE_CENTS: 17, SUSTAIN_TIME_MS: 300 };
+  // 1) Kullanıcı sitesi: ayarlar.json uygulanır; kişisel ayarlardan yalnız izinliler (görünüm) kalır
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { TOLERANCE_CENTS: 5, UI: { COACH_FONT_PX: 24 } }, { site: 'user', hash: 'ayarlar', published: PUB });
+    const u = await page.evaluate(() => ({
+      api: typeof window.solfejLab, mode: document.documentElement.dataset.appMode,
+      tabs: [...document.querySelectorAll('#settingsPanel .set-tabs [data-tab]')].map((b) => b.dataset.tab).join(),
+      selected: document.querySelector('#settingsPanel .set-tabs [aria-selected="true"]')?.dataset.tab,
+      banner: !document.getElementById('devBanner').hidden, publish: !document.getElementById('publishBox').hidden,
+      chip: !document.getElementById('cfgChip').hidden, adv: !document.querySelector('.set-adv').hidden,
+      names: !!document.getElementById('editNamesToggle'), stdFields: !!document.querySelector('[data-path="TOLERANCE_CENTS"]'),
+      tol: window.__dbg.CONFIG.TOLERANCE_CENTS, sus: window.__dbg.CONFIG.SUSTAIN_TIME_MS, font: window.__dbg.CONFIG.UI.COACH_FONT_PX,
+      sub: document.getElementById('subLine').textContent,
+    }));
+    log('kullanıcı sitesi:', JSON.stringify(u));
+    assert.equal(u.api, 'undefined', 'kullanıcı sitesinde window.solfejLab olmamalı');
+    assert.equal(u.mode, 'kullanici');
+    assert.equal(u.tabs, 'audio,view,keys', 'kullanıcıda yalnız Ses ve algılama · Görünüm · Kısayollar');
+    assert.equal(u.selected, 'audio');
+    assert.deepEqual([u.banner, u.publish, u.chip, u.adv, u.names, u.stdFields], [false, false, false, false, false, false], 'geliştirici öğeleri görünmemeli');
+    assert.equal(u.tol, 17, 'ayarlar.json → tolerans 17 (kişisel tolerans 5 yok sayılır)');
+    assert.equal(u.sus, 300);
+    assert.equal(u.font, 24, 'izinli kişisel ayar (yönlendirme yazı boyutu) uygulanır');
+    assert.match(u.sub, /±17 sent/);
+    await page.click('#settingsPanel [data-tab="keys"].tab');
+    assert.equal(await page.locator('#scCopy').count(), 0, '"Kısayolları kopyala" kullanıcıda yok');
+    assert.equal(await page.locator('#shortcutsPanel .sc-row').count() > 0, true, 'kısayol listesi kullanıcıda var');
+    // Görünüm sekmesinde kaydet → yalnız kişisel ayar saklanır, ayarlar.json değeri yerinde kalır
+    await page.click('#settingsPanel [data-tab="view"].tab');
+    await page.fill('[data-path="UI.COACH_FONT_PX"]', '26');
+    await page.click('#applySettings');
+    const saved = await page.evaluate(() => ({ stored: JSON.parse(localStorage.getItem('solfejlab.config.v1')), dev: localStorage.getItem('solfejlab.dev.config.v1'), tol: window.__dbg.CONFIG.TOLERANCE_CENTS }));
+    assert.deepEqual(saved.stored, { UI: { COACH_FONT_PX: 26 } });
+    assert.equal(saved.dev, null, 'kullanıcı sitesi geliştirici anahtarlarına yazmaz');
+    assert.equal(saved.tol, 17);
+    await page.screenshot({ path: `${OUT}/n-1-user-settings.png` });
+    const bad = consoleMsgs.filter((m) => !/ERR_FAILED|Failed to load resource|yüklenemedi|piyano|Tone\.js|AudioContext was not allowed|net::/.test(m));
+    assert.deepEqual(bad, [], 'kullanıcı sitesinde beklenmeyen konsol uyarısı');
+    await context.close();
+  }
+  // 2) Bozuk ayarlar.json: sessizce varsayılanlar + konsolda uyarı
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', null, { site: 'user', hash: 'ana-sayfa', published: '{ bozuk json' });
+    assert.equal(await page.evaluate(() => window.__dbg.CONFIG.TOLERANCE_CENTS), 20);
+    assert.ok(consoleMsgs.some((m) => /ayarlar\.json/.test(m)), 'bozuk ayarlar.json konsola uyarı yazmalı');
+    await context.close();
+    const r2 = await openPage('offline', null, { site: 'user', hash: 'ana-sayfa', published: { TOLERANCE_CENTS: 999 } });
+    assert.equal(await r2.page.evaluate(() => window.__dbg.CONFIG.TOLERANCE_CENTS), 20, 'geçersiz değer → hiçbiri uygulanmaz');
+    assert.ok(r2.consoleMsgs.some((m) => /ayarlar\.json.*TOLERANCE_CENTS/.test(m)));
+    await r2.context.close();
+  }
+  // 3) Geliştirici sitesi: şerit, bütün sekmeler, yayın ayarlarını indir / yükle, ayrı hafıza
+  {
+    const { context, page } = await openPage('offline', null, { hash: 'ayarlar', published: PUB });
+    const d = await page.evaluate(() => ({
+      banner: !document.getElementById('devBanner').hidden, text: document.getElementById('devBanner').textContent,
+      publish: !document.getElementById('publishBox').hidden,
+      tabs: [...document.querySelectorAll('#settingsPanel .set-tabs [data-tab]')].map((b) => b.dataset.tab).join(),
+      tol: window.solfejLab.CONFIG.TOLERANCE_CENTS, published: window.solfejLab.published,
+      robots: document.querySelector('meta[name="robots"]')?.content,
+    }));
+    log('geliştirici sitesi:', JSON.stringify(d));
+    assert.deepEqual([d.banner, d.text, d.publish], [true, 'GELİŞTİRİCİ MODU', true]);
+    assert.equal(d.tabs, 'std,audio,view,names,keys,adv');
+    assert.equal(d.tol, 17, 'geliştirici sitesi de ayarlar.json ile açılır');
+    assert.deepEqual(d.published, PUB);
+    assert.equal(d.robots, 'noindex');
+    // Geliştirici bir ayarı değiştirir → indirilen ayarlar.json = DEFAULT_CONFIG'ten farklı olanların hepsi
+    await page.fill('[data-path="SUSTAIN_TIME_MS"]', '400');
+    await page.click('#applySettings');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('solfejlab.dev.config.v1')).SUSTAIN_TIME_MS), 400);
+    assert.equal(await page.evaluate(() => localStorage.getItem('solfejlab.config.v1')), null, 'geliştirici kullanıcı anahtarına yazmaz');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#publishDownload')]);
+    assert.equal(dl.suggestedFilename(), 'ayarlar.json');
+    const file = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+    log('indirilen ayarlar.json:', JSON.stringify(file));
+    assert.deepEqual(file, { TOLERANCE_CENTS: 17, SUSTAIN_TIME_MS: 400 });
+    await page.screenshot({ path: `${OUT}/n-2-dev-settings.png` });
+    // "Yayındaki ayarları yükle": yerel değişiklik varken iki basış ister; sonra ayarlar.json'a döner
+    await page.click('#publishLoad');
+    assert.equal(await page.evaluate(() => window.solfejLab.CONFIG.SUSTAIN_TIME_MS), 400, 'ilk basış yalnız onay ister');
+    await page.click('#publishLoad');
+    await waitFor(page, () => window.solfejLab.CONFIG.SUSTAIN_TIME_MS === 300, null, 5000);
+    const after = await page.evaluate(() => ({ form: document.querySelector('[data-path="SUSTAIN_TIME_MS"]').value, stored: localStorage.getItem('solfejlab.dev.config.v1'), msg: document.getElementById('settingsMsg').textContent }));
+    assert.deepEqual([after.form, after.stored], ['300', null]);
+    assert.match(after.msg, /Yayındaki ayarlar yüklendi/);
+    await context.close();
   }
 }
 

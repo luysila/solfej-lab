@@ -15,16 +15,18 @@ perdeyi ölçer, sesi tolerans içinde yeterince tutunca bir sonrakinin kilidini
 
 ## Çalıştırma
 - `npm run serve` → http://localhost:8000 (`scripts/serve.mjs`, yalnızca Node; Python gerekmez; `PORT` ile port değişir)
+  Kullanıcı sitesi http://localhost:8000/ · geliştirici sitesi http://localhost:8000/gelistirici/ (bkz. "İki site ve yayın ayarları")
   (mikrofon için https ya da localhost şart; dosyayı file:// ile açmak çalışmaz)
 - Hata ayıklama: `http://localhost:8000/?debug` → `window.__dbg`; aynı soru seti için `?seed=123`
-- Konsol API'si: `solfejLab.setConfig({...})`, `solfejLab.resetConfig()`, `solfejLab.generateSession(42)`
+- Konsol API'si (yalnız geliştirici sitesinde): `solfejLab.setConfig({...})`, `solfejLab.resetConfig()`, `solfejLab.generateSession(42)`
 
 ## Testler
 - `npm test` → birim testleri (Node 18+, ek paket gerekmez). Her değişiklikten sonra çalıştır; hepsi geçmeli.
-- `npm run e2e` → gerçek Chromium + "sanal şarkıcı" (hedefi +9 sent tiz söyleyen osilatör) ile uçtan uca test.
+- `npm run e2e` → (A–M geliştirici sitesinde, N iki siteyi karşılaştırır) gerçek Chromium + "sanal şarkıcı" (hedefi +9 sent tiz söyleyen osilatör) ile uçtan uca test.
   Önce bir kez `npm install` ve `npx playwright install chromium`. Ekran görüntüleri `tests/.screenshots/`.
 - Birim testleri `js/pure.js` ve `js/config.js`'i doğrudan içe aktarır (ayrı bir çıkarma adımı yok).
-  Ayrıca `index.html`'deki sürüm etiketinin ve import map'in (içe aktarma haritası) tutarlı olduğunu denetler.
+  Ayrıca `index.html`'deki sürüm etiketinin ve import map'in (içe aktarma haritası) tutarlı olduğunu,
+  `gelistirici/index.html`'in güncel olduğunu ve kökteki `ayarlar.json`'un geçerli olduğunu denetler.
 - Uçtan uca test `?seed=4242` ile sabit bir soru seti kullanır; soru üreticisini bilerek değiştirirsen
   beklenen değerleri (puan, soru tipleri) de güncelle.
 
@@ -45,15 +47,17 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | Dosya | İçerik |
 |---|---|
 | `index.html` | Yalnızca sayfa iskeleti (HTML, bütün `id`'ler): üst çubuk + menü, bölümler (`main > .section`), çalışma alanı (`#workspace`), lisans satırı; `css/style.css`, import map, `js/app.js`; file:// uyarısı |
+| `gelistirici/index.html` | **Üretilir, elle değiştirilmez** (`npm run build`, `scripts/build-dev.mjs`): kökteki index.html'in kopyası; yollar `../js`, `../css`, `noindex`, `SOLFEJ_APP_MODE = 'gelistirici'` |
+| `ayarlar.json` | Yayın ayarları (DEFAULT_CONFIG'ten farklı olanlar; başta `{}`). Geliştirici sitesinden indirilir |
 | `css/style.css` | Bütün tasarım; renkler en üstte `:root` değişkenlerinde; bölümler `/* ── … ── */` başlıklarıyla |
-| `js/config.js` | **0)** `CONFIG` (TOLERANCE_CENTS, SUSTAIN_TIME_MS, QUESTION_COUNTS, REGISTER, CHORD_RULES, EXAM, SCORING, ANALYSIS, PITCH, AUDIO, UI, HISTORY, LIBS, TEXTS, PRESETS) ve dondurulmuş `DEFAULT_CONFIG`. En sık değişecek dosya |
-| `js/pure.js` | **1)** Saf mantık (DOM ve Web Audio yok): yardımcılar, nota teorisi (`buildNotes`, çevrim: `invertTones`, `INVERSIONS`), soru üreticisi (`generateSession`, `planTriads`, `planIntervals`, `pickVoicing`, `pickInversion`, `orderForSinging`), çalım planı (`playbackPlan`), porte konumu (`makeStaffMap`, `semitoneNeighbors`), `compareToTarget`, `YinDetector`, `MedianFilter`, `SustainTracker`, yönlendirme (`CoachWindow`, `coachMessage`), durum makinesi (`S`, `ALLOWED`, `createMachine`), `Exercise`, `ExamSession`, `computeDiagnostics` + `buildAdvice`, `makeHistoryEntry`, özel sınav (`defaultCustomExam`, `normalizeCustomExam`, `validateCustomExam`, `customExamToConfig`, `estimateExamMinutes`), `validateConfig`, `sanitizeOverrides`, `textLeaves` |
+| `js/config.js` | `APP_MODE` / `IS_DEV`, `storageKey` (geliştirici öneki), `PUBLISHED_CONFIG_FILE` · **0)** `CONFIG` (TOLERANCE_CENTS, SUSTAIN_TIME_MS, QUESTION_COUNTS, REGISTER, CHORD_RULES, EXAM, SCORING, ANALYSIS, PITCH, AUDIO, UI, HISTORY, LIBS, TEXTS, PRESETS) ve dondurulmuş `DEFAULT_CONFIG`. En sık değişecek dosya |
+| `js/pure.js` | **1)** Saf mantık (DOM ve Web Audio yok): yardımcılar, nota teorisi (`buildNotes`, çevrim: `invertTones`, `INVERSIONS`), soru üreticisi (`generateSession`, `planTriads`, `planIntervals`, `pickVoicing`, `pickInversion`, `orderForSinging`), çalım planı (`playbackPlan`), porte konumu (`makeStaffMap`, `semitoneNeighbors`), `compareToTarget`, `YinDetector`, `MedianFilter`, `SustainTracker`, yönlendirme (`CoachWindow`, `coachMessage`), durum makinesi (`S`, `ALLOWED`, `createMachine`), `Exercise`, `ExamSession`, `computeDiagnostics` + `buildAdvice`, `makeHistoryEntry`, özel sınav (`defaultCustomExam`, `normalizeCustomExam`, `validateCustomExam`, `customExamToConfig`, `estimateExamMinutes`), `validateConfig`, `sanitizeOverrides`, `pickOverrides` (kişisel ayar süzgeci), `resolvePublished` (ayarlar.json denetimi), `textLeaves` |
 | `js/audio.js` | **2)** Kütüphane yükleyici (`loadScriptGlobal`, `loadPitchy`) · **3)** ses motoru: tek AudioContext, Tone.js piyano (`preparePiano`), yedek sentez, `playHarmonic`, `playMelodic` |
 | `js/mic.js` | **4)** Mikrofon (`startMic`, getUserMedia işlemsiz) ve algılayıcı kurulumu (`setupDetector`: YIN / pitchy-MPM); `settings` (oktav toleransı, gürültü eşiği, giriş) |
 | `js/ui.js` | **5)** Arayüz: `ui` (DOM bağlantıları), paylaşılan durum (`mode`, `session`, `exercise`, `fsm`, `tracker`…), nota kutuları (`buildNoteBoxes`, `onNoteBoxPlay`), `renderAll` / `renderStatus`, ilerleme şeridi, çipler, dikey akort aleti, yönlendirme satırı (`setCoach`) |
 | `js/staff.js` | Perde grafiği (`setupContour`, `pushContour`, `drawContour`), porte görünümü (`drawStaffContour`, anahtar/nota başı çizimi), VexFlow paneli (`setStaffEnabled`, `drawStaff`) |
 | `js/summary.js` | Teşhis ekranı (`renderSummary`) ve "Önceki testlerim" (`renderHistory`, localStorage) |
-| `js/settings.js` | Arayüz adları (`T`, `applyTexts`, sayfada düzenleme), ayarlar paneli (`SETTINGS_SCHEMA`, `buildField`), kalıcılık (`savePrefs`, `applyOverrides`, `onConfigChanged`) |
+| `js/settings.js` | Arayüz adları (`T`, `applyTexts`, sayfada düzenleme), ayarlar paneli (`SETTINGS_SCHEMA`, `buildField`), kalıcılık (`savePrefs`, `applyOverrides`, `onConfigChanged`, `storageGet/Set/Remove`); iki site: `USER_TABS`, `PERSONAL_PATHS`, yayın ayarları (`loadPublishedConfig`, `baseConfig`, `onPublishDownload`, `onPublishLoad`) |
 | `js/custom.js` | "Kendi sınavını hazırla" (Sınav bölümünün ikinci alt sekmesi, `#kendi-sinavim`): kompakt pencere (`buildCustomUI`, `renderCustom`), "Sınavlarım" (`solfejlab.exams.v1`, en fazla 30), alt sekme (`setExamTab`, `renderExamPanel`) |
 | `js/drill.js` | Serbest çalışma "Alıştırma" alt sekmesi: kurulum çipleri (`buildDrillUI`, `renderDrill`), sekme (`setPracticeTab`, `renderPracticePanel`), sonuç listesi (`showDrillResult`); başlatma `app.js` → `onStartDrill` |
 | `js/nav.js` | Bölümler ve menü: `showSection`, `goSection`, adres çubuğu (`SECTIONS`), geri tuşu, son bölüm (`solfejlab.ui.v1`), menü aç/kapa; bölüm değişince `pauseFlow` |
@@ -66,6 +70,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
   yalnızca bu ikisinden gelen değerler kullanılır, başlatma `app.js`'teki `init()` ile yapılır.
 - Sürüm etiketi: `index.html`'deki `?v=…` etiketleri ve import map tek yerden `npm run stamp` ile yenilenir
   (`scripts/stamp.mjs`). `css/` ya da `js/` değiştiyse göndermeden önce çalıştır; yeni modül eklersen de çalıştır.
+  stamp sonunda `gelistirici/index.html`'i de üretir. Yalnız `index.html`'i değiştirdiysen `npm run build` yeter.
 
 Akış: IDLE → PLAYING → LISTENING → VERIFIED → (LISTENING …) → COMPLETE → sıradaki soru PLAYING … → SUMMARY.
 Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
@@ -79,7 +84,7 @@ Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
 - `js/pure.js` (ve `js/config.js`) DOM'a ve Web Audio'ya dokunmaz; Node'da test edilebilir kalır.
 - Puanlama ham (yumuşatılmamış) perdeyle yapılır; ibre yumuşatması yalnızca görseldir.
 - Dış kütüphaneler sürümü sabitlenmiş CDN adresleriyle ve yedek adresle yüklenir; yüklenemezse uygulama çalışmaya devam etmeli.
-- Kullanıcı verisi yalnızca tarayıcıda: `solfejlab.history.v1`, `solfejlab.config.v1`, `solfejlab.prefs.v1`,
+- Kullanıcı verisi yalnızca tarayıcıda (geliştirici sitesinde `solfejlab.dev.` önekiyle): `solfejlab.history.v1`, `solfejlab.config.v1`, `solfejlab.prefs.v1`,
   `solfejlab.ui.v1` (arayüz durumu: son bölüm, görünüm seçimleri), `solfejlab.exams.v1` (kayıtlı özel sınavlar).
   Kayıt biçimini değiştirirsen anahtarın sürüm numarasını artır.
 - Nota yazımı harf adımı + yarım sesle yapılır (D♭ majör = D♭–F–A♭); çift diyez/bemolden kaçınılır.
@@ -171,6 +176,50 @@ Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
   sekmesinde dokunmatikte kısa uyarı. Tuval: CSS boyutu × devicePixelRatio; resize, döndürme ve piksel oranı değişince yeniden ölçülür.
   e2e M ayrıca iPhone 13 ve iPad 820×1180 dikey/yatay + döndürme (öğe düzeyinde taşma, tuval çözünürlüğü) denetler.
 
+## İki site ve yayın ayarları
+Aynı koddan iki site; ikisi de aynı `js/` ve `css/` dosyalarını yükler (kod değişikliği ikisine birden yansır).
+- **Kullanıcı sitesi**: `index.html` → https://luysila.github.io/solfej-lab/
+- **Geliştirici sitesi**: `gelistirici/index.html` → https://luysila.github.io/solfej-lab/gelistirici/
+  (kullanıcı sitesinde bağlantısı yok; `noindex`, yani arama motorları listelemez. Adresi bilen açabilir, gizli değildir.)
+- **Sayfa nasıl üretilir**: `gelistirici/index.html` elle yazılmaz. `scripts/build-dev.mjs` kökteki index.html'i kopyalar;
+  yolları `../`'ya çevirir, `noindex` ve modlardan önce `window.SOLFEJ_APP_MODE = 'gelistirici'` satırını ekler.
+  Neden bu yol: iki HTML hiç ayrışmaz, sayfa ek bir yükleme yapmadan anında açılır; birim testi kopyanın güncel olduğunu denetler.
+  `index.html`'i değiştirince `npm run build` (ya da `npm run stamp`).
+- **Mod**: `js/config.js` → `APP_MODE` ('kullanici' | 'gelistirici'), `IS_DEV`. Belge kökünde `data-app-mode`.
+- **Ayar katmanları** (açılışta, `init` → `loadPublishedConfig`): `DEFAULT_CONFIG` → `ayarlar.json` (temel, `baseConfig()`)
+  → tarayıcıdaki kişisel ayarlar (`configOverrides`, temele göre fark). ayarlar.json `resolvePublished` → `validateConfig`'ten
+  geçer; yoksa, bozuksa ya da geçersizse hiçbiri uygulanmaz, varsayılanlarla sürer ve konsola `[ayarlar.json]` uyarısı yazar.
+  "Varsayılana dön" (ayarlar ve kısayollar) temele, yani yayındaki ayarlara döner.
+- **Hangi sekme hangi sitede**:
+
+  | Ayarlar sekmesi | Kullanıcı | Geliştirici |
+  |---|---|---|
+  | Standart sınav | – | ✓ |
+  | Ses ve algılama | ✓ | ✓ |
+  | Görünüm | ✓ | ✓ |
+  | Arayüz adları (sayfada düzenleme, "Adları kopyala") | – | ✓ |
+  | Kısayollar | ✓ ("Kısayolları kopyala" yok) | ✓ |
+  | Gelişmiş (JSON) | – | ✓ |
+
+  Kullanıcı sitesinde ayrıca yok: "Özel ayarlar etkin" çipi, `window.solfejLab`, "GELİŞTİRİCİ MODU" şeridi, yayın düğmeleri.
+  `?debug` → `window.__dbg` iki sitede de çalışır (uçtan uca testler kullanıcı sitesinde de buna dayanır).
+  Kullanıcıda saklanabilen kişisel ayarlar yalnızca `PERSONAL_PATHS` (`js/settings.js`): Ses ve algılama ile Görünüm
+  sekmelerindeki alanlar ve `SHORTCUTS`; tarayıcıda kalmış başka bir ayar (ör. eski sürümden tolerans) sessizce yok sayılır
+  (`pickOverrides`). Yeni ayarı kullanıcıya açmak için onu bu sekmelerden birine koy.
+- **Tarayıcı hafızası**: iki site aynı adreste olduğu için localStorage'ı paylaşır. Geliştirici sitesi `solfejlab.` ile
+  başlayan her anahtarı `solfejlab.dev.` önekiyle kullanır (`storageKey`; `storageGet/Set/Remove` içinden), ör.
+  `solfejlab.dev.history.v1`. Kullanıcının test geçmişi ve tercihleri karışmaz.
+- **Ayar nasıl yayınlanır** (adım adım):
+  1. Geliştirici sitesini aç (yerelde http://localhost:8000/gelistirici/ ya da yayındaki adres), **Ayarlar**'a git.
+  2. İstersen önce **Yayındaki ayarları yükle**: panel o anki ayarlar.json'la başlar. Bu tarayıcıda yaptığın değişiklikler
+     silindiği için, kaydedilmemiş değişiklik varsa düğmeye iki kez basman gerekir.
+  3. Ayarları değiştir, **Kaydet ve uygula** (adlar ve kısayollar kendiliğinden kaydedilir). Siteyi deneyerek kontrol et.
+  4. **Yayın ayarlarını indir** → `ayarlar.json` iner (yalnız DEFAULT_CONFIG'ten farklı olan ayarlar).
+  5. İnen dosyayı proje klasörünün köküne koy (eskisinin yerine), `npm test` çalıştır (dosyayı denetler).
+  6. Kaydet (commit) ve GitHub'a gönder (push). Birkaç dakika içinde kullanıcı sitesi bu ayarlarla açılır
+     (dosya `cache: 'no-cache'` ile okunur). Kişisel ayar yapmamış kullanıcılar değişikliği hemen görür.
+  Bir ayar herkes için kalıcı varsayılan olacaksa onu `js/config.js`'e yazmak da mümkün; ayarlar.json kod değiştirmeden yayın içindir.
+
 ## Doğrulanmamış / bilinen sınırlar
 - Tone.js (14.8.49) ve VexFlow (4.2.5) gerçek kütüphaneleriyle henüz denenmedi (önceki geliştirme ortamında CDN'ler
   kapalıydı; aynı arayüzü taklit eden sürümlerle test edildi). İlk iş: gerçek tarayıcıda piyano sesini ve porteyi kontrol et.
@@ -179,5 +228,6 @@ Yalnızca `ALLOWED` tablosundaki geçişler serbesttir.
 
 ## İlgili belgeler
 - `docs/ilk-istek.md`: kullanıcının özellik isteğinin tam metni (gereksinimler).
+- `docs/istek-2.md`: bölüm bölüm sayfa ve Aşama 1–7. `docs/istek-3.md`: iki site (kullanıcı / geliştirici) ve yayın ayarları.
 - 10 haftalık yol haritası, kullanıcının Claude hesabındaki "İşitme Eğitimi Platformu Yol Haritası" belgesinde
   (Claude Code oradan okuyamaz; gerekirse kullanıcıdan ilgili bölümü iste).
