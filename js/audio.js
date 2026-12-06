@@ -2,7 +2,7 @@
 // Kütüphane yükleyici (CDN adreslerini sırayla dener) ve ses motoru: tek AudioContext, Tone.js piyano, yedek sentez.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { isYeniTema, pianoSampleMap, playbackPlan } from './pure.js';
+import { isYeniTema, melodyPlaybackPlan, pianoSampleMap, playbackPlan, tonicChord } from './pure.js';
 import { renderEngineChip, showNotice } from './ui.js';
 import { T } from './settings.js';
 
@@ -267,6 +267,21 @@ export function playHarmonic(notes, durationSec, when) {
 export function playMelodic(notes, mode = 'melodic', when = audioCtx.currentTime + 0.06) {
   const plan = playbackPlan(mode, notes.length, CONFIG.AUDIO);
   for (const st of plan.steps) playHarmonic(st.indices.map((i) => notes[i]), st.dur, when + st.start);
+  return plan.total;
+}
+
+/**
+ * Ezgi (istek-4 B2): tonik akoru → kısa sessizlik → melodi seçilen tempoda, PLAY_COUNT kez (plan: melodyPlaybackPlan, PURE).
+ * Piyano yoksa yedek sentez (playHarmonic). opts: { count, chord }. @returns {number} toplam süre (sn)
+ */
+export function playMelody(mel, opts = {}, when = audioCtx.currentTime + 0.08) {
+  const M = opts.cfg || CONFIG.MELODY;
+  const plan = melodyPlaybackPlan(mel, M, opts);
+  const chord = tonicChord(mel);
+  for (const ev of plan.events) {
+    if (ev.kind === 'chord') playHarmonic(chord, ev.dur, when + ev.start);
+    else playHarmonic([mel.notes[ev.index]], ev.dur, when + ev.start);
+  }
   return plan.total;
 }
 

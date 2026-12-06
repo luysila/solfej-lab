@@ -1762,6 +1762,156 @@ export function tonicChord(mel, cfg = CONFIG) {
   return notes;
 }
 
+// ── Ezgi değerlendirme (istek-4 B3): ölçüm kareleri → notalar → hedefle eşleme → perde + ritim puanı → kısa açıklamalar ──
+// Kare: { t (ms), midi (medyan süzgeçten geçmiş; geçersizse NaN) }. Ses kaydı tutulmaz; yalnızca bu sayılar.
+const medianOf = (arr) => { const s = [...arr].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+/**
+ * Perde çizgisini notalara böler: kopma (> GAP_MS) ya da parçanın ortancasından SPLIT_CENTS'ten fazla, en az CHANGE_MS süren
+ * sapma yeni nota başlatır (vibrato ve kısa kaymalar aynı notada kalır). MIN_NOTE_MS'ten kısa parçalar yok sayılır.
+ * @returns {{start, end, dur, midi}[]}
+ */
+export function segmentNotes(frames, M) {
+  const segs = [];
+  let cur = null, pend = [];
+  const startSeg = (fs) => ({ start: fs[0].t, lastT: fs.at(-1).t, vals: fs.map((f) => f.midi) });
+  const close = () => {
+    if (cur && cur.lastT - cur.start >= M.MIN_NOTE_MS) segs.push({ start: cur.start, end: cur.lastT, dur: cur.lastT - cur.start, midi: medianOf(cur.vals) });
+    cur = null;
+  };
+  const absorbPend = () => { if (cur && pend.length) { cur.vals.push(...pend.map((p) => p.midi)); cur.lastT = pend.at(-1).t; } pend = []; };
+  for (const f of frames) {
+    const ref = cur ? (pend.length ? pend.at(-1).t : cur.lastT) : 0;
+    if (!Number.isFinite(f.midi)) {
+      if (cur && f.t - ref > M.GAP_MS) { absorbPend(); close(); }
+      continue;
+    }
+    if (!cur) { cur = startSeg([f]); continue; }
+    if (f.t - ref > M.GAP_MS) { absorbPend(); close(); cur = startSeg([f]); continue; }
+    if (Math.abs(f.midi - medianOf(cur.vals)) * 100 > M.SPLIT_CENTS) {
+      pend.push(f);
+      if (pend.at(-1).t - pend[0].t >= M.CHANGE_MS) { close(); cur = startSeg(pend); pend = []; }
+    } else {
+      absorbPend();
+      cur.vals.push(f.midi);
+      cur.lastT = f.t;
+    }
+  }
+  absorbPend();
+  close();
+  return segs;
+}
+/** Perde farkı (yarım ses, işaretli): oktav toleransı açıkken en yakın oktava katlanır */
+export const melodyDiff = (sung, target, fold) => { const d = sung - target; return fold ? d - 12 * Math.round(d / 12) : d; };
+/**
+ * Söylenen notaları hedefle eşler (düzenleme uzaklığı / dinamik programlama). Bedeller: eşleme |fark| (en fazla 4 yarım ses),
+ * atlanan hedef 2, fazladan nota 1,2 (çok kısaysa 0,6). @returns {{ pairs: {ti, si}[], missed: number[], extra: number[] }}
+ */
+export function alignMelody(targetMidis, segs, fold = true) {
+  const n = targetMidis.length, m = segs.length, DEL = 2;
+  const ins = (j) => (segs[j].dur < 150 ? 0.6 : 1.2);
+  const sub = (i, j) => Math.min(Math.abs(melodyDiff(segs[j].midi, targetMidis[i], fold)), 4);
+  const D = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
+  for (let i = 1; i <= n; i++) D[i][0] = D[i - 1][0] + DEL;
+  for (let j = 1; j <= m; j++) D[0][j] = D[0][j - 1] + ins(j - 1);
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) D[i][j] = Math.min(D[i - 1][j - 1] + sub(i - 1, j - 1), D[i - 1][j] + DEL, D[i][j - 1] + ins(j - 1));
+  }
+  const pairs = [], missed = [], extra = [];
+  let i = n, j = m;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && Math.abs(D[i][j] - (D[i - 1][j - 1] + sub(i - 1, j - 1))) < 1e-9) { pairs.push({ ti: i - 1, si: j - 1 }); i--; j--; }
+    else if (i > 0 && Math.abs(D[i][j] - (D[i - 1][j] + DEL)) < 1e-9) { missed.push(i - 1); i--; }
+    else { extra.push(j - 1); j--; }
+  }
+  return { pairs: pairs.reverse(), missed: missed.reverse(), extra: extra.reverse() };
+}
+const partialScore = (v, full, partial) => (v <= full ? 1 : v >= partial ? 0 : 1 - (v - full) / (partial - full));
+/**
+ * Perde ve ritim puanı (toplam 100). Ritim GÖRELİ: öğrencinin temposu (dörtlük başına ms) eşleşen ardışık notaların
+ * başlangıç aralıklarından (ortanca) tahmin edilir; her nota sonraki eşleşen notaya kadarki aralığın beklenenden sapmasıyla
+ * (vuruşun kesri) puanlanır. Genel tempo farkı cezalandırılmaz; %TEMPO_INFO'dan fazlaysa yalnız bilgi.
+ */
+export function scoreMelody(mel, segs, M, fold = true) {
+  const notes = mel.notes, n = notes.length;
+  const al = alignMelody(notes.map((x) => x.midi), segs, fold);
+  const bySi = new Map(al.pairs.map((p) => [p.ti, segs[p.si]]));
+  const per = notes.map((x, i) => ({ i, matched: bySi.has(i), cents: null, pitch: 0, rhythm: 0, dev: null }));
+  for (const p of al.pairs) {
+    const c = melodyDiff(segs[p.si].midi, notes[p.ti].midi, fold) * 100;
+    per[p.ti].cents = c;
+    per[p.ti].pitch = partialScore(Math.abs(c), M.PITCH_FULL_CENTS, M.PITCH_PARTIAL_CENTS);
+  }
+  // Göreli tempo
+  const ratios = [];
+  for (let k = 1; k < al.pairs.length; k++) {
+    const a = al.pairs[k - 1], b = al.pairs[k];
+    const tq = notes[b.ti].start - notes[a.ti].start, ms = segs[b.si].start - segs[a.si].start;
+    if (tq > 0 && ms > 0) ratios.push({ at: k, r: ms / tq });
+  }
+  const msPerQ = ratios.length ? medianOf(ratios.map((x) => x.r)) : null;
+  const beatMs = msPerQ ? msPerQ * mel.beat : null;
+  if (msPerQ) {
+    for (let k = 0; k < al.pairs.length; k++) {
+      const a = al.pairs[k], next = al.pairs[k + 1], x = per[a.ti];
+      let dev;
+      if (next) dev = ((segs[next.si].start - segs[a.si].start) - (notes[next.ti].start - notes[a.ti].start) * msPerQ) / beatMs;
+      else {                                                   // son eşleşen nota: süresi (uzun tutmak ceza değil; nefes için %25 erken bırakma payı)
+        const want = notes[a.ti].dur * msPerQ, sung = segs[a.si].dur;
+        const d = (sung < want * 0.75 ? sung - want * 0.75 : Math.max(0, sung - want)) / beatMs;
+        dev = a.ti === n - 1 ? Math.min(0, d) : d;
+      }
+      x.dev = dev;
+      x.rhythm = partialScore(Math.abs(dev), M.RHYTHM_FULL, M.RHYTHM_PARTIAL);
+    }
+  }
+  const mean = (arr) => (arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : 0);
+  const pitch = Math.round(mean(per.map((x) => x.pitch)) * 100);
+  const rhythm = Math.round(mean(per.map((x) => x.rhythm)) * 100);
+  const total = Math.round(M.WEIGHT_PITCH * pitch + (1 - M.WEIGHT_PITCH) * rhythm);
+  // Genel tempo ve gidişat (bilgi)
+  const targetMsPerQ = 60000 / mel.tempo / mel.beat;
+  const tempoRatio = msPerQ ? msPerQ / targetMsPerQ : null;
+  let trend = 0;
+  if (ratios.length >= 4) {
+    const h1 = medianOf(ratios.slice(0, ratios.length >> 1).map((x) => x.r)), h2 = medianOf(ratios.slice(ratios.length >> 1).map((x) => x.r));
+    trend = h2 / h1 - 1;                                     // < 0: hızlandı (dörtlük kısaldı)
+  }
+  const extra = al.extra.filter((j) => segs[j].dur >= 150).length;
+  return { pitch, rhythm, total, notes: per, missed: al.missed, extra, msPerQ, tempoRatio, trend, sung: segs.length, nothing: !segs.length };
+}
+/** En önemli en fazla FEEDBACK_MAX hatayı kısa, kibar cümlelere çevirir (metinler TEXTS.MELODY); hata yoksa övgü */
+export function melodyFeedback(score, T, M) {
+  if (score.nothing) return [T.nothing];
+  const issues = [];
+  const say = (key, i, sev, kind) => issues.push({ text: T[key].replace('{n}', String(i + 1)), sev, kind });
+  for (const x of score.notes) {
+    if (!x.matched) { say('missed', x.i, 3, 'atlama'); continue; }
+    const a = Math.abs(x.cents);
+    if (a >= 80) say('wrong', x.i, 2.5, 'perde');
+    else if (x.pitch < 1) say(x.cents < 0 ? (x.pitch === 0 ? 'farFlat' : 'flat') : (x.pitch === 0 ? 'farSharp' : 'sharp'), x.i, 1 + (1 - x.pitch), 'perde');
+    if (x.rhythm < 1 && x.dev != null) say(x.dev < 0 ? 'early' : 'late', x.i, 0.8 + (1 - x.rhythm), 'ritim');
+  }
+  if (score.extra) issues.push({ text: T.extra, sev: 1.2, kind: 'fazla' });
+  if (score.trend < -M.TREND) issues.push({ text: T.faster, sev: 1.5, kind: 'ritim' });
+  else if (score.trend > M.TREND) issues.push({ text: T.slower, sev: 1.5, kind: 'ritim' });
+  issues.sort((a, b) => b.sev - a.sev);
+  const out = issues.slice(0, M.FEEDBACK_MAX).map((x) => x.text);
+  const tempoInfo = score.tempoRatio && Math.abs(score.tempoRatio - 1) > M.TEMPO_INFO ? (score.tempoRatio < 1 ? T.tempoFast : T.tempoSlow) : null;
+  if (!out.length) out.push(score.total % 2 ? T.praise.a : T.praise.b);
+  if (tempoInfo && out.length < M.FEEDBACK_MAX) out.push(tempoInfo);
+  return out;
+}
+/** En sık hata türü (teşhis ve geçmiş için): 'perde' | 'ritim' | 'atlama' | null */
+export function melodyMainIssue(scores) {
+  const c = { perde: 0, ritim: 0, atlama: 0 };
+  for (const s of scores) for (const x of s.notes) {
+    if (!x.matched) c.atlama++;
+    else { if (x.pitch < 1) c.perde++; if (x.rhythm < 1) c.ritim++; }
+  }
+  const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+  return best[1] ? best[0] : null;
+}
+
 /** Birleştirilmiş yapılandırmayı denetler; hata listesi döner (boş = geçerli) */
 export function validateConfig(cfg) {
   const errs = [];

@@ -1161,3 +1161,67 @@ test('Ezgi üreticisi: 1000 tohumda kurallar, ölçü doluluğu, register, yazı
   assert.equal(P.tonicChord(m, D).length, 3);
   console.log(`  ezgi: adım oranı ortalaması %${Math.round((steps / ivs) * 100)}`);
 });
+
+// ── istek-4 B3: ezgi değerlendirme (yapay perde çizgileriyle) ──
+/** Yapay şarkıcı: her nota onset'ten süresinin %88'i kadar, 20 ms karelerle; sonra kısa sessizlik. opt: tempo çarpanı, kaymalar, sapmalar */
+function singFrames(mel, { speed = 1, shift = () => 0, cents = () => 0, skip = -1, vibrato = 0, octave = 0 } = {}) {
+  const msPerQ = (60000 / mel.tempo / mel.beat) * speed, beatMs = msPerQ * mel.beat, frames = [];
+  const t0 = 500;
+  for (let t = 0; t < t0; t += 20) frames.push({ t, midi: NaN });
+  mel.notes.forEach((n, i) => {
+    const on = t0 + n.start * msPerQ + shift(i) * beatMs, len = n.dur * msPerQ * 0.88;
+    const next = i + 1 < mel.notes.length ? t0 + mel.notes[i + 1].start * msPerQ + shift(i + 1) * beatMs : on + len + 300;
+    for (let t = on; t < next; t += 20) {
+      const sing = i !== skip && t < on + Math.min(len, next - on - 40);
+      frames.push({ t, midi: sing ? n.midi + 12 * octave + cents(i) / 100 + (vibrato ? (vibrato / 100) * Math.sin((2 * Math.PI * 5.5 * t) / 1000) : 0) : NaN });
+    }
+  });
+  return frames;
+}
+test('Ezgi değerlendirme: bölütleme, eşleme, perde ve göreli ritim puanı, açıklamalar', () => {
+  const D = C.DEFAULT_CONFIG, M = D.MELODY, TX = D.TEXTS.MELODY;
+  const mel = P.generateMelody({ level: 'ileri', seed: 11, cfg: D });
+  const run = (o, fold = true) => { const segs = P.segmentNotes(singFrames(mel, o), M); const s = P.scoreMelody(mel, segs, M, fold); return { segs, s, fb: P.melodyFeedback(s, TX, M) }; };
+  // Tam doğru
+  let r = run({});
+  assert.equal(r.segs.length, mel.notes.length, 'her nota bir parça');
+  assert.deepEqual([r.s.pitch, r.s.rhythm, r.s.total], [100, 100, 100]);
+  assert.ok([TX.praise.a, TX.praise.b].includes(r.fb[0]) && r.fb.length === 1, 'hata yoksa kısa övgü');
+  // Vibrato (±40 sent) tek nota sayılır
+  r = run({ vibrato: 40 });
+  assert.equal(r.segs.length, mel.notes.length, 'vibrato bölmez');
+  assert.ok(r.s.pitch >= 95);
+  // %20 ritim kayması (vuruşun %20'si) → tam puana yakın
+  r = run({ shift: (i) => (i % 2 ? 0.2 : 0) });
+  assert.ok(r.s.rhythm >= 95, `ritim ${r.s.rhythm}`);
+  // Hepsi %15 hızlı → ceza yok, bilgi de yok
+  r = run({ speed: 0.85 });
+  assert.equal(r.s.rhythm, 100);
+  assert.ok(Math.abs(r.s.tempoRatio - 0.85) < 0.02 && !r.fb.includes(TX.tempoFast));
+  // %40 yavaş → ceza yok, yalnız bilgi
+  r = run({ speed: 1.4 });
+  assert.equal(r.s.rhythm, 100);
+  assert.ok(r.fb.includes(TX.tempoSlow), r.fb.join(' | '));
+  // Bir nota (3.) biraz pes
+  r = run({ cents: (i) => (i === 2 ? -35 : 0) });
+  assert.ok(r.s.notes[2].pitch > 0 && r.s.notes[2].pitch < 1);
+  assert.equal(r.fb[0], '3. notayı biraz pes söyledin.');
+  // Bir nota (5.) atlandı
+  r = run({ skip: 4 });
+  assert.deepEqual(r.s.missed, [4]);
+  assert.equal(r.fb[0], '5. notayı atladın.');
+  assert.ok(r.s.total < 95 && r.s.total > 70, `toplam ${r.s.total}`);
+  // Bir oktav aşağı söyleme: oktav toleransı açıkken tam puan, kapalıyken eşleşmez
+  assert.equal(run({ octave: -1 }).s.pitch, 100);
+  assert.ok(run({ octave: -1 }, false).s.pitch < 30);
+  // Sessizlik
+  const none = P.scoreMelody(mel, [], M);
+  assert.deepEqual([none.total, P.melodyFeedback(none, TX, M)[0]], [0, TX.nothing]);
+  // En fazla 3 açıklama, en önemlisi önce
+  r = run({ skip: 1, cents: (i) => (i === 3 ? 30 : i === 5 ? -45 : 0), shift: (i) => (i === 6 ? 0.45 : 0) });
+  assert.ok(r.fb.length <= 3 && r.fb[0] === '2. notayı atladın.', r.fb.join(' | '));
+  assert.equal(P.melodyMainIssue([r.s]) !== null, true);
+  // Aynı perdede art arda iki nota kısa sessizlikle ayrılır
+  const rep = Array.from({ length: 31 }, (_, k) => ({ t: k * 20, midi: k >= 13 && k <= 17 ? NaN : 60 }));   // 0–240 ms · 100 ms sessiz · 360–600 ms
+  assert.equal(P.segmentNotes(rep, M).length, 2);
+});
