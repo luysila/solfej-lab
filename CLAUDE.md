@@ -312,3 +312,8 @@ Uçtan uca: senaryo O (Bölüm A).
   turuncu-kırmızı #F2704F, içinde #4FB37A, birincil düğme krem dolgu + koyu yazı. Kontrast birim testi (PALET bloklarından,
   12 çift, ≥ 4,5:1). Parlama yok: index.html'deki küçük betik `solfejlab.boot.v1`'i (yalnız yeni temada yazılır) okuyup
   `data-theme`/`data-color`'ı gövde çizilmeden koyar. Mod değişince tuval renkleri yeniden okunur (`refreshCanvasColors`, staff.js).
+- **A3 Görünür düzeltmeler** (tema-yeni.css → "istek-4 A3"): bildirim küçük kutu + "×" (`showNotice` yeni temada `.notice-x` ekler);
+  piyano hatası kullanıcı sitesinde kısa (`TEXTS.pianoFailedShort`), ayrıntı yalnız geliştiricide. Kullanıcı sitesinde gürültü eşiği
+  (`.meter-row .thr`) ve teknik çipler gizli. Talimat tek cümle (`TEXTS.singShort` "“na” diye söyle ve sesi tut.", çalarken `listenShort`).
+  Telefonda (≤ 600 px) düğme çubuğu tek satır: birincil büyük, ikinciller simge + küçük etiket (`splitBtnLabel`, js/yeni.js: düğme adı
+  ilk boşluktan `data-ico` / `data-lbl`'e bölünür, ad değişince MutationObserver ile yenilenir); çalışırken devre dışı birincil gizli.

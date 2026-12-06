@@ -152,7 +152,28 @@ export function renderYeni() {
   $('weakBtn').disabled = busy;
 }
 
+/** Telefonda kompakt düğme çubuğu (istek-4 A3): ikincil düğmeler simge + küçük etiket olarak çizilir. Düğme adı
+ *  ("↻ Tekrar Çal") ilk boşluktan bölünür ve data-ico / data-lbl'e yazılır (CSS ::before / ::after); ad değişince
+ *  (Duraklat ↔ Devam, sayfada ad düzenleme) yeniden bölünür. Yalnız data-* değişir: klasik görünüm etkilenmez. */
+export function splitBtnLabel(btn) {
+  const t = (btn.textContent || '').trim();
+  const i = t.indexOf(' ');
+  const ico = i > 0 && i <= 2 ? t.slice(0, i) : '';
+  const lbl = ico ? t.slice(i + 1) : t;
+  if (btn.dataset.ico !== ico) btn.dataset.ico = ico;
+  if (btn.dataset.lbl !== lbl) btn.dataset.lbl = lbl;
+}
+function bindCompactBar() {
+  const btns = document.querySelectorAll('.mainbar .btn:not(.primary)');
+  btns.forEach(splitBtnLabel);
+  const mo = new MutationObserver((recs) => {
+    for (const r of recs) { const b = (r.target.nodeType === 1 ? r.target : r.target.parentElement)?.closest?.('.btn'); if (b) splitBtnLabel(b); }
+  });
+  btns.forEach((b) => mo.observe(b, { childList: true, characterData: true, subtree: true }));
+}
+
 export function bindYeni() {
+  bindCompactBar();
   $('homePlayBtn').addEventListener('click', onHomePlay);
   $('weakBtn').addEventListener('click', onWeakPractice);
   renderWeakLine();

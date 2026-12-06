@@ -1554,6 +1554,45 @@ if (run('O')) {
       ['klasik', null, null], 'klasik temada renk modu yok');
     await k.context.close();
   }
+  // A3: küçük kapatılabilir bildirim, kısa talimat, kullanıcıda teknik öğeler gizli, telefonda kompakt düğme çubuğu
+  {
+    const { context, page } = await openPage('offline', FAST, {
+      site: 'user', hash: 'sinav', published: { UI: { THEME: 'yeni' } },
+      device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    });
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.state === 'LISTENING', null, 15000);
+    await page.waitForTimeout(400);
+    const m = await page.evaluate(() => {
+      const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+      const bar = document.querySelector('#examControls .mainbar');
+      const btns = [...bar.querySelectorAll('.btn')].filter(vis).map((b) => b.getBoundingClientRect());
+      const fab = document.getElementById('historyFab').getBoundingClientRect();
+      const n = document.getElementById('notice');
+      return {
+        barH: Math.round(bar.getBoundingClientRect().height), rows: new Set(btns.map((r) => Math.round(r.top))).size, count: btns.length,
+        fabOverBar: fab.bottom > bar.getBoundingClientRect().top, status: document.getElementById('statusLine').textContent,
+        notice: n.hidden ? '' : n.textContent, closeBtn: !!n.querySelector('.notice-x'), noticeW: Math.round(n.getBoundingClientRect().width),
+        thr: vis(document.querySelector('.meter-row .thr')), tech: vis(document.querySelector('.tech-info')),
+        lbl: document.getElementById('skipBtn').dataset.lbl, over: document.documentElement.scrollWidth - innerWidth,
+      };
+    });
+    log('telefon (kullanıcı, yeni tema):', JSON.stringify(m));
+    assert.equal(m.rows, 1, 'düğme çubuğu tek satır');
+    assert.ok(m.barH <= 80, `düğme çubuğu kompakt (${m.barH} px)`);
+    assert.equal(m.fabOverBar, false, '"Önceki testlerim" düğme çubuğuyla çakışmıyor');
+    assert.equal(m.lbl, 'Soruyu Geç', 'ikincil düğmede küçük etiket');
+    assert.equal(m.count, 4, 'çalışırken devre dışı birincil düğme gizli');
+    assert.equal(m.status, '“na” diye söyle ve sesi tut.', 'tek kısa talimat');
+    assert.ok(['Piyano sesi yüklenemedi, basit ses kullanılıyor.', 'Kulaklık takın: hoparlör sesi mikrofona karışır; sessiz modda ses kesilebilir.'].includes(m.notice.replace('×', '')), 'kullanıcıya kısa bildirim (piyano ayrıntısı yok)');
+    assert.ok(!/CDN|internet/.test(m.notice));
+    assert.ok(m.closeBtn && m.noticeW < 390, 'bildirim küçük ve kapatılabilir');
+    assert.deepEqual([m.thr, m.tech, m.over], [false, false, 0], 'gürültü eşiği ve algılama çipi kullanıcıya gizli; taşma yok');
+    await page.screenshot({ path: `${OUT}/o-5-telefon-kompakt.png` });
+    await page.click('#notice .notice-x');
+    assert.equal(await page.evaluate(() => document.getElementById('notice').hidden), true, 'bildirim kapatılır');
+    await context.close();
+  }
 }
 
 // ═══ SENARYO S: yeni temanın sonuç ekran görüntüleri → docs/tasarim/sonuc/ (yalnız ONLY=S ile; yazı tipleri ağdan yüklenir) ═══

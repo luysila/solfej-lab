@@ -336,6 +336,11 @@ export const CONFIG = {
     weakLabel: 'Üzerinde çalıştıkların',
     btnWeakPractice: 'Bunları çalış',
     btnOptions: 'Seçenekler',
+    // Kısa talimatlar ve bildirim (yeni tema, istek-4 A3)
+    singShort: '“na” diye söyle ve sesi tut.',
+    listenShort: 'Dinle…',
+    pianoFailedShort: 'Piyano sesi yüklenemedi, basit ses kullanılıyor.',
+    btnCloseNotice: 'Bildirimi kapat',
     // Renk modu (yeni tema, istek-4 A2)
     btnColorDark: 'Koyu moda geç',
     btnColorLight: 'Açık moda geç',

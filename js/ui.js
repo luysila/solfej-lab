@@ -293,7 +293,8 @@ export function renderStatus() {
         const who = q.notes.length === 1
           ? (rev ? `${cur.name} (${cur.solfege})` : 'Sesi')
           : rev ? `${cur.role}: ${cur.name} (${cur.solfege})` : `${exercise.index + 1}. ses (${cur.role.toLocaleLowerCase('tr')})`;
-        msg = q.notes.length > 1
+        msg = isYeniTema() ? (q.notes.length === 1 && !rev ? T('singShort') : `${who} — ${T('singShort')}`)   // yeni tema: tek kısa cümle (istek-4 A3)
+          : q.notes.length > 1
           ? `${who} — ${singFrom()} sırayla, “na” hecesiyle söyleyin ve ${sec} sn sabit tutun.`
           : `${who} “na” hecesiyle söyleyin ve ${sec} sn sabit tutun.`;
         break;
@@ -331,8 +332,8 @@ export function renderStatus() {
         : practiceTab === 'drill'
         ? `Soru tiplerini ve seçenekleri belirleyip “${btnName('btnDrillStart')}” düğmesine basın. Sorular rastgele gelir; cevap seçtiğiniz zamanda açılır.`
         : `Bir ses, aralık ya da akor seçip “${btnName('btnPlay')}” düğmesine basın. İlk kullanımda mikrofon izni istenir.`; break;
-      case S.PLAYING:   msg = `Çalıyor — ${singFrom()} sesleri ayırt etmeye çalışın…`; break;
-      case S.LISTENING: msg = `${cur.role}: ${cur.name} (${cur.solfege}) sesini “na” ile söyleyin ve yeşil bölgede ${sec} sn sabit tutun.`; break;
+      case S.PLAYING:   msg = isYeniTema() ? T('listenShort') : `Çalıyor — ${singFrom()} sesleri ayırt etmeye çalışın…`; break;
+      case S.LISTENING: msg = isYeniTema() ? `${cur.name} (${cur.solfege}) — ${T('singShort')}` : `${cur.role}: ${cur.name} (${cur.solfege}) sesini “na” ile söyleyin ve yeşil bölgede ${sec} sn sabit tutun.`; break;
       case S.VERIFIED:  msg = 'Doğrulandı ✓ — sıradaki sese geçiliyor…'; break;
       default:          msg = 'Tebrikler! Tüm sesleri sırayla ve sabit biçimde okudunuz.';
     }
@@ -431,6 +432,13 @@ export function hideAlert()    { ui.alert.hidden = true; }
 export let noticeTimer = 0;
 export function showNotice(msg, ms = 12000) {
   ui.notice.textContent = msg;
+  if (isYeniTema()) {                               // yeni tema: küçük bildirim + kapat düğmesi (istek-4 A3)
+    const x = el('button', 'notice-x', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', T('btnCloseNotice'));
+    x.addEventListener('click', () => { ui.notice.hidden = true; clearTimeout(noticeTimer); });
+    ui.notice.append(x);
+  }
   ui.notice.hidden = false;
   clearTimeout(noticeTimer);
   if (ms) noticeTimer = setTimeout(() => { ui.notice.hidden = true; }, ms);

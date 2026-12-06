@@ -1,9 +1,10 @@
 // Solfej Lab — js/audio.js
 // Kütüphane yükleyici (CDN adreslerini sırayla dener) ve ses motoru: tek AudioContext, Tone.js piyano, yedek sentez.
 
-import { CONFIG } from './config.js';
-import { pianoSampleMap, playbackPlan } from './pure.js';
+import { CONFIG, IS_DEV } from './config.js';
+import { isYeniTema, pianoSampleMap, playbackPlan } from './pure.js';
 import { renderEngineChip, showNotice } from './ui.js';
+import { T } from './settings.js';
 
 // ───────────────────────────────────────────────────────────────────────
 // 2) KÜTÜPHANE YÜKLEYİCİ — klasik <script> (UMD global) ve ES modülü (CDN, sırayla)
@@ -178,7 +179,8 @@ export function preparePiano() {
     piano.state = 'failed';
     piano.error = err;
     renderEngineChip();
-    showNotice('Piyano örnekleri yüklenemedi (internet / CDN); dahili sentez sesi kullanılıyor.');
+    // Yeni tema kullanıcı sitesinde kısa metin; ayrıntı yalnız geliştirici sitesinde (istek-4 A3)
+    showNotice(isYeniTema() && !IS_DEV ? T('pianoFailedShort') : `Piyano örnekleri yüklenemedi (internet / CDN); dahili sentez sesi kullanılıyor.${isYeniTema() && err?.message ? ` [${err.message}]` : ''}`);
     return false;
   });
   return piano.promise;

@@ -462,3 +462,35 @@ html[data-theme="yeni"] .color-btn .ico-sun, html[data-theme="yeni"][data-color=
 html[data-theme="yeni"][data-color="koyu"] .color-btn .ico-sun { display: block; }
 html[data-theme="yeni"][data-color="koyu"] input[type="range"], html[data-theme="yeni"][data-color="koyu"] input[type="checkbox"] { accent-color: var(--mustard); }
 html[data-theme="yeni"][data-color="koyu"] .wavy { filter: brightness(1.08); }
+
+/* ── istek-4 A3: görünür düzeltmeler ──
+   Bildirim: geniş bant yerine küçük, kapatılabilir kutu (×); kullanıcı sitesinde gürültü eşiği gizli;
+   telefonda kompakt düğme çubuğu: tek satırda büyük birincil düğme + simgeli, küçük etiketli ikincil düğmeler. */
+html[data-theme="yeni"] .notice {
+  display: flex; align-items: center; gap: 10px; width: fit-content; max-width: min(560px, 100%);
+  margin-left: auto; margin-right: auto; padding: 8px 8px 8px 14px; font-size: 13.5px; line-height: 1.35;
+}
+html[data-theme="yeni"] .notice[hidden] { display: none; }
+html[data-theme="yeni"] .notice-x {
+  flex: none; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--stroke); background: transparent;
+  color: var(--ink); font: 700 17px/1 var(--font-body); cursor: pointer; display: grid; place-items: center; padding: 0;
+}
+html[data-theme="yeni"] .notice-x:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+html[data-theme="yeni"][data-app-mode="kullanici"] .meter-row .thr { display: none !important; }
+@media (max-width: 600px) {
+  html[data-theme="yeni"] .mainbar { flex-wrap: nowrap; gap: 6px; align-items: stretch; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  html[data-theme="yeni"] .mainbar .btn.primary { flex: 1 1 auto; min-width: 0; min-height: 52px; font-size: 16px; padding: 8px 12px; overflow: hidden; text-overflow: ellipsis; }
+  html[data-theme="yeni"] .mainbar .btn:not(.primary) {
+    flex: 0 1 60px; min-width: 50px; min-height: 52px; padding: 4px 2px; font-size: 0; border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; box-shadow: none;
+  }
+  html[data-theme="yeni"] .mainbar .btn:not(.primary)::before { content: attr(data-ico); font-size: 18px; line-height: 1; }
+  html[data-theme="yeni"] .mainbar .btn:not(.primary)::after {
+    content: attr(data-lbl); font: 600 10.5px/1.1 var(--font-body); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  /* Çalışma sürerken kullanılamayan birincil düğme yer kaplamaz; ikincil düğmeler satırı paylaşır */
+  html[data-theme="yeni"] .mainbar .btn.primary:disabled { display: none; }
+  html[data-theme="yeni"] .mainbar .btn.primary:disabled ~ .btn:not(.primary) { flex: 1 1 0; }
+  html[data-theme="yeni"] .app { padding-bottom: calc(var(--mainbar-h, 70px) + 72px); }
+  html[data-theme="yeni"] .hist-fab { width: 44px; height: 44px; bottom: calc(var(--mainbar-h, 70px) + 10px); }
+}
