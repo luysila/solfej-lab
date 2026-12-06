@@ -68,6 +68,8 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/nav.js` | Bölümler ve menü: `showSection`, `goSection`, adres çubuğu (`SECTIONS`), geri tuşu, son bölüm (`solfejlab.ui.v1`), menü aç/kapa; bölüm değişince `pauseFlow` |
 | `js/yeni.js` | Yeni tema davranışları: ana ekran (`isHome`, `homeDrillDef`), "Önceki testlerim" paneli (`toggleHistoryPop`, `renderHistoryPop`), yerleşim ve yan panel (`placeYeniLayout`, `openDrawer`), zorlanılan konular (`loadWeak`, `recordWeak`, `renderWeakLine`, `onWeakPractice`) |
 | `js/duzen.js` | Yeni tema düzeni (istek-4 A1): panel ve porte tutamakları (`bindPanelResizer`, `bindStaffResizer`), `applyLayout` (CSS değişkenleri, kart sırası), Ayarlar → Görünüm → Düzen (`buildLayoutIntro`), geliştirici düzenleme modu (`setEditMode`, `bindReorder`); kişisel düzen `solfejlab.layout.v1` |
+| `js/tanilama.js` | Geliştirici sitesi "Algılama tanılama" paneli (istek-4 A5): `bindDiag`, `diagRecord` (measureStep çağırır), `DiagWindow` özeti, "Tanılama kaydını indir" (yalnız sayılar, JSON) |
+| `js/worklet/olcum.js` | AudioWorklet işlemcisi (import map dışında; `attachWorklet` yükler): her `PITCH.WORKLET_HOP` örnekte bir parçayı ana iş parçacığına yollar |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
 - Modüller birbirini adla içe aktarır (`import { … } from './ui.js'`); okunan değişken her zaman günceldir.
@@ -332,3 +334,10 @@ Uçtan uca: senaryo O (Bölüm A).
   İzin sayfa yenilenene kadar (site ayarına göre daha uzun) hatırlanır. **Android Chrome** mikrofon açıkken iletişim kipine geçip
   sesi kısabilir (`audioSession` yok); izleri bırakmak normal medya kipine döndürür, izin site için kalıcıdır. Açılma süresi
   cihaza göre ~50–400 ms (geliştiricide `__dbg.lastReopenMs`).
+- **A5 Mobil algılama** (yalnız `MOBILE_FIX`): ölçüm `measureStep` (js/app.js) olarak çizimden ayrıldı. MOBILE_FIX açıkken mikrofon
+  AudioWorklet'e de bağlanır (`attachWorklet`, js/mic.js; sessiz kazançla hoparlör zincirine bağlı), her parça `onAnalysisChunk` ile
+  halka pencereye (`timeBuf`) eklenir ve sabit adımla ölçülür (`analysisMode` 'worklet'); yoksa / kapalıysa `frame` içinde eski yol ('raf').
+  Otomatik eşik: `prepareInput` → `calibrateGate` ilk `PITCH.AUTO_GATE.MEASURE_MS` (700) RMS'lerin 80. yüzdeliği + 10 dB
+  (`autoGateDb`, sınır −62…−30 dBFS); kişisel eşik kaydına yazılmaz. Mobil profil (`pitchProfile`, MOBILE_FIX + dokunmatik):
+  `PITCH.MOBILE` netlik 0,72, medyan 5, kopma payı 100 ms (`tracker.graceMs`); masaüstü değerleri değişmez. Mikrofonun uyguladığı
+  ayarlar `track.getSettings()` → `micSettings`; işlem kapatılmadıysa tanılama panelinde uyarı. e2e O: telefon görünümü, −45 dBFS şarkıcı.

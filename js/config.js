@@ -144,6 +144,19 @@ export const CONFIG = {
     NOISE_GATE_MIN_DB: -70,
     NOISE_GATE_MAX_DB: -15,
     MAX_FRAME_GAP_MS: 150,        // iki kare arası bundan uzunsa (sekme gizlendi vb.) süreklilik sıfırlanır
+    // ── Mobil algılama (istek-4 A5; yalnız AUDIO.MOBILE_FIX açıkken) ──
+    WORKLET_HOP: 1024,            // AudioWorklet ölçümü: bu kadar örnekte bir (48 kHz'de ≈ 21 ms) sabit adımlı perde hesabı (çizimden bağımsız)
+    AUTO_GATE: {                  // otomatik gürültü eşiği: başlatınca ilk MEASURE_MS oda gürültüsü ölçülür, eşik = gürültü + MARGIN_DB
+      MEASURE_MS: 700,
+      MARGIN_DB: 10,
+      MIN_DB: -62,                // eşik bu aralığın dışına çıkmaz (sessiz odada çok düşük, gürültülüde çok yüksek olmasın)
+      MAX_DB: -30,
+    },
+    MOBILE: {                     // dokunmatik cihazda (MOBILE_FIX açıkken) başlangıç değerleri; masaüstü değerleri değişmez
+      MIN_CLARITY: 0.72,
+      MEDIAN_FRAMES: 5,
+      SUSTAIN_DROPOUT_GRACE_MS: 100,
+    },
   },
 
   // ══ 6. SES (ÇALIM) ══════════════════════════════════════════════════

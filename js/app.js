@@ -41,7 +41,8 @@ import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, list
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { limiter } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
-import { halfDuplex, lastReopenMs, releaseMic, reopenMic } from './mic.js';
+import { analysisMode, calibrateGate, halfDuplex, lastReopenMs, prof, releaseMic, reopenMic } from './mic.js';
+import { bindDiag, diagLive, diagRecord, diagWin } from './tanilama.js';
 import { analyser, assignRmsLinear, detector, ensureMic, explainError, medianFilter, micStream, refreshDevices, rmsLinear, settings, setupDetector, startMic, timeBuf } from './mic.js';
 import { assignDuplexPhase, flowToken } from './ui.js';
 import { activeCfg, applyCoachFont, applyTheme, assignBgPaused, bgPaused, canPauseNow, drillActive, hideResumeBanner, paused, setPausedState, showResumeBanner } from './ui.js';
@@ -303,6 +304,7 @@ export async function prepareInput() {
     await ensureAudio();                            // AudioContext kullanıcı jestiyle başlatılır
     await ensureMic();
     await setupDetector();
+    await calibrateGate();                          // mobil düzeltme açıkken: oda gürültüsünden otomatik eşik (istek-4 A5)
     refreshResumeBanner();                          // iOS: resume() sonuçlanmadıysa "Sesi aç" mesajı
     return true;
   } catch (err) {
@@ -459,15 +461,30 @@ export function frame(ts) {
   if (!(dt > 0)) dt = 0;
 
   drawContour(ts);
-  if (!analyser || !detector) { easeNeedle(Math.min(dt, 100)); return; }
-
-  analyser.getFloatTimeDomainData(timeBuf);         // en güncel pencere (fftSize örnek)
-  const rms = rootMeanSquare(timeBuf);
-  paintLevel(rms);
   if (session && ts - lastTimerTs > 250) { lastTimerTs = ts; renderTimer(); }
+  // AudioWorklet varsa ölçüm onAnalysisChunk'ta (sabit adımlarla); burada yalnız çizim
+  if (analysisMode === 'raf' && analyser && detector) {
+    analyser.getFloatTimeDomainData(timeBuf);       // en güncel pencere (fftSize örnek)
+    measureStep(timeBuf, dt, ts);
+  }
+  easeNeedle(Math.min(dt, 100));
+}
 
+/** AudioWorklet'ten gelen örnek parçası (PITCH.WORKLET_HOP): halka pencereye eklenir, ölçüm sabit adımla yapılır (istek-4 A5) */
+export function onAnalysisChunk(chunk) {
+  if (!detector || !audioCtx) return;
+  const n = chunk.length, N = timeBuf.length;
+  if (n >= N) timeBuf.set(chunk.subarray(n - N));
+  else { timeBuf.copyWithin(0, n); timeBuf.set(chunk, N - n); }
+  measureStep(timeBuf, (n / audioCtx.sampleRate) * 1000, performance.now());
+}
+
+/** Bir ölçüm adımı: RMS, perde, süreklilik, yönlendirme. dt: önceki adımdan beri geçen süre (ms) */
+export function measureStep(buf, dt, ts) {
+  const rms = rootMeanSquare(buf);
+  paintLevel(rms);
   if (paused || fsm.state !== S.LISTENING) {        // çalma / bekleme / duraklatma: ölçüm yok, yalnızca ibre süzülür
-    easeNeedle(Math.min(dt, 100));
+    if (IS_DEV) diagRecord(ts, { rms, clarity: 0, pitch: 0, valid: false, dt, listening: false });
     return;
   }
   if (dt > CONFIG.PITCH.MAX_FRAME_GAP_MS) { tracker.reset(); medianFilter.reset(); dt = 0; }
@@ -482,11 +499,12 @@ export function frame(ts) {
 
   const P = CONFIG.PITCH;
   const loud = rms >= rmsLinear;                    // RMS gürültü kapısı
-  let valid = false, freq = 0, clarity = 0, cents = 0;
+  let valid = false, freq = 0, clarity = 0, cents = 0, rawPitch = 0;
   if (loud) {                                       // sessizlikte pahalı hesabı atla
-    const [pitch, c] = detector.findPitch(timeBuf, audioCtx.sampleRate);
+    const [pitch, c] = detector.findPitch(buf, audioCtx.sampleRate);
     clarity = c;
-    if (c >= P.MIN_CLARITY && pitch >= P.MIN_FREQ && pitch <= P.MAX_FREQ) {
+    rawPitch = pitch;
+    if (c >= prof.MIN_CLARITY && pitch >= P.MIN_FREQ && pitch <= P.MAX_FREQ) {   // prof: mobil profilde netlik 0,72
       freq = midiToFreq(medianFilter.push(freqToMidi(pitch)));
       const cmp = compareToTarget(freq, target.freq, octaveModeFor(exercise, settings.fold), exercise.anchorK);
       cents = cmp.cents;
@@ -495,7 +513,8 @@ export function frame(ts) {
     }
   }
   if (valid) invalidMs = 0;
-  else if ((invalidMs += dt) > CONFIG.SUSTAIN_DROPOUT_GRACE_MS) medianFilter.reset();
+  else if ((invalidMs += dt) > prof.SUSTAIN_DROPOUT_GRACE_MS) medianFilter.reset();
+  if (IS_DEV) diagRecord(ts, { rms, clarity, pitch: rawPitch, valid, dt, listening: true });
 
   const absCents = Math.abs(cents);
   const zone = valid ? zoneOf(absCents, xc) : 'none';
@@ -512,7 +531,6 @@ export function frame(ts) {
     setZone(zone);
     paintSustain(tracker.progress);
   }
-  easeNeedle(Math.min(dt, 100));
 
   if (ts - lastReadoutTs >= CONFIG.UI.READOUT_INTERVAL_MS) {    // metinler ≈ 12 Hz'de güncellenir
     assignLastReadoutTs(ts);
@@ -552,6 +570,7 @@ export function frame(ts) {
 // ───────────────────────────────────────────────────────────────────────
 export let historyClearArmed = 0;
 export function bindEvents() {
+  bindDiag();                                       // geliştirici: algılama tanılama paneli (istek-4 A5)
   bindLayout();                                     // yeni tema: düzen (tutamaklar, kart sırası; kişisel düzen okunur)
   bindYeni();                                       // yeni tema: ana ekran "▶ Çal", "Önceki testlerim" paneli
   ui.startBtn.addEventListener('click', () => onStartExam({ repeat: examTab === 'custom' }));   // özel sekmedeki teşhis ekranında aynı özel sınav
@@ -736,6 +755,7 @@ function exposeApis() {
       get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
       get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
       get limiter() { return limiter; }, get halfDuplex() { return halfDuplex(); }, get lastReopenMs() { return lastReopenMs; },
+      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get diagWin() { return diagWin; },
     };
   }
 }   // exposeApis

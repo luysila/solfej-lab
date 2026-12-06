@@ -1637,6 +1637,44 @@ if (run('O')) {
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
+  // A5: telefon görünümünde düşük seviyeli (−45 dBFS) ses: AudioWorklet ölçümü, otomatik eşik, mobil profil, tanılama kaydı
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, QUESTION_COUNTS: { single: 2, double: 1, triple: 1 } }, {
+      theme: 'yeni', hash: 'sinav', mobileFix: true,
+      device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    });
+    await page.evaluate(() => { window.__singer.level = 0.0097; window.__rms = []; });   // testere dişi ≈ −45 dBFS RMS
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.state === 'LISTENING', null, 15000);
+    const early = await page.evaluate(() => ({ mode: window.__dbg.analysisMode, mobile: window.__dbg.prof.mobile, clarity: window.__dbg.prof.MIN_CLARITY, gate: window.__dbg.gateDb, half: window.__dbg.halfDuplex }));
+    const poll = setInterval(() => page.evaluate(() => { const d = window.__dbg.diagLive; if (window.__dbg.state === 'LISTENING' && d.rms > 0) window.__rms.push(20 * Math.log10(d.rms)); }).catch(() => {}), 100);
+    await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 60000);
+    clearInterval(poll);
+    const r = await page.evaluate(() => {
+      const v = window.__rms.filter((x) => x > -70).sort((a, b) => a - b);
+      return { ...{ done: window.__dbg.session.results.filter((x) => x.status === 'done').length, n: window.__dbg.session.results.length },
+        rmsMedian: v.length ? Math.round(v[Math.floor(v.length / 2)]) : null, interval: Math.round(window.__dbg.diagWin.meanIntervalMs * 10) / 10 };
+    });
+    log('mobil algılama:', JSON.stringify({ ...early, ...r }));
+    assert.deepEqual([early.mode, early.mobile, early.clarity, early.half], ['worklet', true, 0.72, true], 'AudioWorklet ölçümü, mobil profil, yarı çift yön');
+    assert.ok(early.gate <= -50, `otomatik eşik sessiz odada düşük (${early.gate} dBFS)`);
+    assert.ok(r.rmsMedian <= -42 && r.rmsMedian >= -48, `şarkıcı ≈ −45 dBFS (${r.rmsMedian})`);
+    assert.equal(r.done, r.n, '−45 dBFS ses bütün sorularda doğru algılandı');
+    assert.ok(r.interval > 15 && r.interval < 30, 'sabit ölçüm adımı ≈ 21 ms');
+    // Tanılama paneli ve kaydı (yalnız sayılar)
+    await go(page, 'sinav');
+    await page.evaluate(() => { document.getElementById('diagPanel').open = true; });
+    await page.waitForTimeout(400);
+    const diagText = await page.evaluate(() => document.getElementById('diagBody').textContent);
+    assert.match(diagText, /AudioWorklet/);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.getElementById('diagDownload').click())]);
+    const j = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+    log('tanılama kaydı:', JSON.stringify({ keys: Object.keys(j), samples: j.samples.length, mic: j.micSettings }));
+    assert.equal(j.analysis, 'worklet');
+    assert.ok(j.samples.length > 0 && Object.keys(j.samples[0]).every((k) => ['t', 'rmsDb', 'clarity', 'pitchHz', 'validRatio10s', 'intervalMs'].includes(k)), 'yalnız sayılar');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
 }
 
 // ═══ SENARYO S: yeni temanın sonuç ekran görüntüleri → docs/tasarim/sonuc/ (yalnız ONLY=S ile; yazı tipleri ağdan yüklenir) ═══

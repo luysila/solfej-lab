@@ -1072,3 +1072,26 @@ test('Mobil ses: çift yön seçimi, kulaklık tahmini, dinleme beklemesi, ayar 
   assert.match(errs, /AUDIO\.DUPLEX/); assert.match(errs, /AUDIO\.VOLUME/); assert.match(errs, /AUDIO\.MOBILE_FIX/);
   assert.equal(C.DEFAULT_CONFIG.AUDIO.MOBILE_FIX, false, 'kullanıcı sitesinde varsayılan kapalı');
 });
+
+// ── istek-4 A5: mobil algılama ──
+test('Mobil algılama: otomatik eşik, mobil profil, tanılama penceresi', () => {
+  const G = C.DEFAULT_CONFIG.PITCH.AUTO_GATE;
+  const lin = (db) => 10 ** (db / 20);
+  assert.equal(P.autoGateDb(Array(20).fill(lin(-55)), G), -45, 'gürültü −55 dB → eşik −45 dB');
+  assert.equal(P.autoGateDb([...Array(18).fill(lin(-55)), lin(-20), lin(-20)], G), -45, 'kısa bir tıkırtı eşiği yükseltmez (80. yüzdelik)');
+  assert.equal(P.autoGateDb([], G), G.MIN_DB, 'ölçüm yoksa (sessiz) alt sınır');
+  assert.equal(P.autoGateDb([0, 0, 0], G), G.MIN_DB);
+  assert.equal(P.autoGateDb(Array(10).fill(lin(-25)), G), G.MAX_DB, 'gürültülü odada üst sınır');
+  const D = C.DEFAULT_CONFIG;
+  assert.deepEqual(P.pitchProfile(D, false), { mobile: false, MIN_CLARITY: D.PITCH.MIN_CLARITY, MEDIAN_FRAMES: D.PITCH.MEDIAN_FRAMES, SUSTAIN_DROPOUT_GRACE_MS: D.SUSTAIN_DROPOUT_GRACE_MS }, 'masaüstü değişmez');
+  assert.deepEqual(P.pitchProfile(D, true), { mobile: true, MIN_CLARITY: 0.72, MEDIAN_FRAMES: 5, SUSTAIN_DROPOUT_GRACE_MS: 100 }, 'mobil profil');
+  const t = new P.SustainTracker({ ...D, SUSTAIN_TIME_MS: 300, SUSTAIN_DROPOUT_GRACE_MS: 60, TOLERANCE_CENTS: 20 });
+  t.update(20, true, 0); t.update(100, true, 0); t.update(80, false, 0);
+  assert.equal(t.ms, 0, 'masaüstü: 80 ms kopma sıfırlar');
+  t.graceMs = 100; t.update(20, true, 0); t.update(100, true, 0); t.update(80, false, 0);
+  assert.equal(t.ms, 100, 'mobil: 100 ms pay');
+  const w = new P.DiagWindow(1000);
+  for (let i = 0; i < 100; i++) w.push(i * 20, i % 4 !== 0, 20);
+  assert.equal(w.count, 51, 'yalnız son 1 sn');
+  assert.ok(Math.abs(w.validRatio - 0.745) < 0.03 && w.meanIntervalMs === 20);
+});

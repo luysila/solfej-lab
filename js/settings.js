@@ -4,7 +4,7 @@
 import { CONFIG, DEFAULT_CONFIG, IS_DEV, PUBLISHED_CONFIG_FILE, storageKey } from './config.js';
 import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerge, diffConfig, getPath, isPlainObject, midiName, pickOverrides, resolvePublished, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
 import { applyOutputChain, audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
-import { analyser, assignMedianFilter, medianFilter, settings, setupDetector } from './mic.js';
+import { analyser, assignMedianFilter, medianFilter, refreshPitchProfile, settings, setupDetector } from './mic.js';
 import { applyCoachFont, applyTheme, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
 import { drawContour, examStaffOn, refreshCanvasColors, setExamStaff, staffView, updateVexPanel } from './staff.js';
 import { renderHistory } from './summary.js';
@@ -611,7 +611,7 @@ export function onConfigChanged(prev) {
   updateThresholdUi();
   renderConfigChip();
   tracker.reset();
-  assignMedianFilter(new MedianFilter(CONFIG.PITCH.MEDIAN_FRAMES));
+  refreshPitchProfile();                            // medyan filtre ve kopma payı (mobil profil, istek-4 A5)
   // sentez seviyesi: applyOutputChain (yukarıda; mobilde MOBILE_MASTER_GAIN)
   if (audioCtx && analyser) setupDetector().catch((err) => console.warn('[algılama]', err));
   else renderDetectorChip();

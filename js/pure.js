@@ -153,6 +153,34 @@ const HEADPHONE_RE = /head(phone|set)|earphone|ear ?bud|airpods|kulakl|bluetooth
 export const looksLikeHeadphones = (labels) => (labels || []).some((l) => HEADPHONE_RE.test(String(l || '')));
 /** Mikrofon yeniden açıldıktan sonra dinlemeden önceki bekleme: LISTEN_DELAY'den açılma süresi düşülür, en az settle */
 export const listenDelayAfterReopen = (listenDelayMs, reopenMs, settleMs) => Math.max(settleMs, Math.round(listenDelayMs - reopenMs));
+// ── Mobil algılama (istek-4 A5) ──
+/** Otomatik gürültü eşiği (dBFS): ölçülen RMS'lerin (doğrusal) 80. yüzdeliği + MARGIN_DB, [MIN_DB, MAX_DB] içinde */
+export function autoGateDb(rmsList, G) {
+  const db = (rmsList || []).filter((v) => Number.isFinite(v) && v > 0).map((v) => 20 * Math.log10(v)).sort((a, b) => a - b);
+  const noise = db.length ? db[Math.min(db.length - 1, Math.floor(db.length * 0.8))] : -Infinity;
+  return Math.round(clamp(noise + G.MARGIN_DB, G.MIN_DB, G.MAX_DB));
+}
+/** Algılama profili: mobilde (MOBILE_FIX + dokunmatik) PITCH.MOBILE, aksi hâlde masaüstü değerleri */
+export function pitchProfile(cfg, mobile) {
+  const m = mobile ? cfg.PITCH.MOBILE : null;
+  return {
+    mobile: !!m,
+    MIN_CLARITY: m ? m.MIN_CLARITY : cfg.PITCH.MIN_CLARITY,
+    MEDIAN_FRAMES: m ? m.MEDIAN_FRAMES : cfg.PITCH.MEDIAN_FRAMES,
+    SUSTAIN_DROPOUT_GRACE_MS: m ? m.SUSTAIN_DROPOUT_GRACE_MS : cfg.SUSTAIN_DROPOUT_GRACE_MS,
+  };
+}
+/** Tanılama: son windowMs içindeki ölçüm kareleri (geçerli kare oranı, ortalama kare aralığı) */
+export class DiagWindow {
+  constructor(windowMs = 10000) { this.windowMs = windowMs; this.frames = []; }
+  push(t, valid, dt) {
+    this.frames.push([t, valid ? 1 : 0, dt]);
+    while (this.frames.length && this.frames[0][0] < t - this.windowMs) this.frames.shift();
+  }
+  get count() { return this.frames.length; }
+  get validRatio() { return this.frames.length ? this.frames.reduce((s, f) => s + f[1], 0) / this.frames.length : 0; }
+  get meanIntervalMs() { return this.frames.length ? this.frames.reduce((s, f) => s + f[2], 0) / this.frames.length : 0; }
+}
 export const resolveColorMode = (mode, systemDark) => (mode === 'koyu' || (mode === 'sistem' && systemDark) ? 'koyu' : 'acik');
 
 /**
@@ -1103,7 +1131,7 @@ export class SustainTracker {
       }
     } else {
       this.dropoutMs += dtMs;
-      if (this.dropoutMs > c.SUSTAIN_DROPOUT_GRACE_MS) { this.ms = 0; this.armed = false; }
+      if (this.dropoutMs > (this.graceMs ?? c.SUSTAIN_DROPOUT_GRACE_MS)) { this.ms = 0; this.armed = false; }   // graceMs: mobil profil (istek-4 A5)
     }
     return this.ms >= c.SUSTAIN_TIME_MS - 1e-6;   // kayan nokta birikimine karşı küçük pay
   }
@@ -1618,6 +1646,15 @@ export function validateConfig(cfg) {
   num(cfg.PITCH?.YIN_THRESHOLD, 0.01, 0.9, 'PITCH.YIN_THRESHOLD');
   num(cfg.PITCH?.YIN_ADAPTIVE_K, 0, 0.99, 'PITCH.YIN_ADAPTIVE_K');
   num(cfg.PITCH?.MIN_CLARITY, 0, 1, 'PITCH.MIN_CLARITY');
+  num(cfg.PITCH?.WORKLET_HOP, 128, 4096, 'PITCH.WORKLET_HOP');
+  num(cfg.PITCH?.AUTO_GATE?.MEASURE_MS, 100, 3000, 'PITCH.AUTO_GATE.MEASURE_MS');
+  num(cfg.PITCH?.AUTO_GATE?.MARGIN_DB, 0, 30, 'PITCH.AUTO_GATE.MARGIN_DB');
+  num(cfg.PITCH?.AUTO_GATE?.MIN_DB, -90, -10, 'PITCH.AUTO_GATE.MIN_DB');
+  num(cfg.PITCH?.AUTO_GATE?.MAX_DB, -90, -10, 'PITCH.AUTO_GATE.MAX_DB');
+  if (cfg.PITCH?.AUTO_GATE?.MAX_DB < cfg.PITCH?.AUTO_GATE?.MIN_DB) errs.push('PITCH.AUTO_GATE: üst sınır alt sınırdan küçük olamaz');
+  num(cfg.PITCH?.MOBILE?.MIN_CLARITY, 0, 1, 'PITCH.MOBILE.MIN_CLARITY');
+  num(cfg.PITCH?.MOBILE?.MEDIAN_FRAMES, 1, 9, 'PITCH.MOBILE.MEDIAN_FRAMES');
+  num(cfg.PITCH?.MOBILE?.SUSTAIN_DROPOUT_GRACE_MS, 0, 1000, 'PITCH.MOBILE.SUSTAIN_DROPOUT_GRACE_MS');
   num(cfg.PITCH?.MEDIAN_FRAMES, 1, 15, 'PITCH.MEDIAN_FRAMES');
   num(cfg.PITCH?.MIN_FREQ, 20, 500, 'PITCH.MIN_FREQ');
   num(cfg.PITCH?.MAX_FREQ, 200, 4000, 'PITCH.MAX_FREQ');

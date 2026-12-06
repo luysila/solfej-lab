@@ -641,3 +641,11 @@ html { --gutter: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ── Algılama tanılama (yalnız geliştirici sitesinde oluşturulur; js/tanilama.js, istek-4 A5) ── */
+.diag-panel { flex-basis: 100%; margin-top: 8px; font-size: 12.5px; }
+.diag-panel > summary { cursor: pointer; font-weight: 600; }
+.diag-list { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.diag-list dt { color: var(--muted); }
+.diag-list dd { margin: 0; overflow-wrap: anywhere; }
+.diag-warn { color: var(--red); margin: 4px 0 8px; }

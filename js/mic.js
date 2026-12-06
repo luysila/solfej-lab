@@ -2,10 +2,10 @@
 // Mikrofon (getUserMedia, işlemsiz giriş) ve perde algılama kurulumu (YIN / pitchy-MPM).
 
 import { CONFIG } from './config.js';
-import { MedianFilter, YinDetector, dbToLin, looksLikeHeadphones, resolveDuplex } from './pure.js';
-import { audioCtx, isTouchDevice, loadPitchy, setAudioSession } from './audio.js';
-import { bgPaused, examActive, renderDetectorChip, setMicChip, showAlert, showNotice, ui, updateLatencyChip } from './ui.js';
-import { assignRafId, frame, hardReset, rafId } from './app.js';
+import { MedianFilter, YinDetector, autoGateDb, dbToLin, looksLikeHeadphones, pitchProfile, resolveDuplex, rootMeanSquare } from './pure.js';
+import { audioCtx, isTouchDevice, loadPitchy, mobileAudio, setAudioSession, sleep } from './audio.js';
+import { bgPaused, examActive, renderDetectorChip, setMicChip, showAlert, showNotice, tracker, ui, updateLatencyChip, updateThresholdUi } from './ui.js';
+import { assignRafId, frame, hardReset, onAnalysisChunk, rafId } from './app.js';
 
 // ───────────────────────────────────────────────────────────────────────
 // 4) MİKROFON & PERDE ALGILAMA
@@ -82,7 +82,7 @@ export async function setupDetector() {
   detectorKey = key;
   if (timeBuf.length !== size) timeBuf = new Float32Array(size);
   if (analyser && analyser.fftSize !== size) analyser.fftSize = size;
-  medianFilter = new MedianFilter(P.MEDIAN_FRAMES);
+  refreshPitchProfile();
   renderDetectorChip();
   return det;
 }
@@ -115,6 +115,7 @@ export async function startMic(deviceId) {
 
   const track = stream.getAudioTracks()[0];
   track?.addEventListener('ended', onMicLost);
+  micSettings = track?.getSettings?.() || null;     // tarayıcının gerçekten uyguladığı ayarlar (tanılama)
   micStream = stream;
   setAudioSession('play-and-record');               // iOS: mikrofon + çalım aynı oturumda (destek varsa)
   micSource = audioCtx.createMediaStreamSource(stream);
@@ -127,6 +128,7 @@ export async function startMic(deviceId) {
   if (track) updateLatencyChip(track);
   refreshDevices();
   if (CONFIG.AUDIO.MOBILE_FIX) detectHeadphones();
+  await attachWorklet();
   if (!rafId) assignRafId(requestAnimationFrame(frame));
 }
 
@@ -140,6 +142,7 @@ export const halfDuplex = () => CONFIG.AUDIO.MOBILE_FIX
 /** Çalım başında: mikrofonu bırak, oturumu 'playback' yap */
 export function releaseMic() {
   if (!micStream) return;
+  detachWorklet();
   micStream.getTracks().forEach((t) => t.stop());
   if (micSource) micSource.disconnect();
   micStream = null; micSource = null; analyser = null;
@@ -164,7 +167,71 @@ export async function detectHeadphones() {
   return headphonesLikely;
 }
 
+// ── Mobil algılama (istek-4 A5) ──
+// AudioWorklet: ölçüm çizimden ayrı, sabit adımlarla (PITCH.WORKLET_HOP); yoksa ya da MOBILE_FIX kapalıysa çizim döngüsünde (eski yol).
+export let workletNode = null, workletSink = null, analysisMode = 'raf', micSettings = null, autoGate = null;
+export let prof = pitchProfile(CONFIG, false);     // algılama profili (mobil / masaüstü)
+let workletLoadedFor = null;
+export async function attachWorklet() {
+  detachWorklet();
+  if (!CONFIG.AUDIO.MOBILE_FIX || !micSource || !audioCtx?.audioWorklet || typeof AudioWorkletNode === 'undefined') return false;
+  try {
+    if (workletLoadedFor !== audioCtx) {
+      const u = new URL('./worklet/olcum.js', import.meta.url);
+      u.search = new URL(import.meta.url).search;   // sürüm etiketi (önbellek)
+      await audioCtx.audioWorklet.addModule(u.href);
+      workletLoadedFor = audioCtx;
+    }
+    if (!micSource) return false;                   // bu arada mikrofon bırakıldı
+    const node = new AudioWorkletNode(audioCtx, 'solfej-olcum', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { hop: CONFIG.PITCH.WORKLET_HOP } });
+    const sink = audioCtx.createGain();
+    sink.gain.value = 0;                            // sessiz: işlemcinin çalışması için hoparlör zincirine bağlı
+    micSource.connect(node);
+    node.connect(sink);
+    sink.connect(audioCtx.destination);
+    node.port.onmessage = (e) => onAnalysisChunk(e.data);
+    workletNode = node; workletSink = sink; analysisMode = 'worklet';
+    return true;
+  } catch (err) {
+    console.warn('[AudioWorklet] kullanılamıyor, çizim döngüsüyle ölçülüyor:', err);
+    detachWorklet();
+    return false;
+  }
+}
+export function detachWorklet() {
+  if (workletNode) {
+    workletNode.port.onmessage = null;
+    try { workletNode.disconnect(); workletSink.disconnect(); } catch { /* yoksay */ }
+  }
+  workletNode = null; workletSink = null; analysisMode = 'raf';
+}
+/** Profil ve ona bağlı süzgeçler: mobilde (MOBILE_FIX + dokunmatik) PITCH.MOBILE */
+export function refreshPitchProfile() {
+  prof = pitchProfile(CONFIG, mobileAudio());
+  medianFilter = new MedianFilter(prof.MEDIAN_FRAMES);
+  tracker.graceMs = prof.mobile ? prof.SUSTAIN_DROPOUT_GRACE_MS : undefined;
+}
+/** Otomatik gürültü eşiği: ilk AUTO_GATE.MEASURE_MS oda gürültüsü → eşik = gürültü + MARGIN_DB (sınırlar içinde). Yalnız MOBILE_FIX */
+export async function calibrateGate() {
+  if (!CONFIG.AUDIO.MOBILE_FIX || !analyser) return null;
+  const G = CONFIG.PITCH.AUTO_GATE, buf = new Float32Array(analyser.fftSize), list = [];
+  const t0 = performance.now();
+  while (performance.now() - t0 < G.MEASURE_MS) {
+    await sleep(40);
+    if (!analyser) return null;
+    analyser.getFloatTimeDomainData(buf);
+    list.push(rootMeanSquare(buf));
+  }
+  const db = autoGateDb(list, G);
+  settings.rmsDb = db;
+  rmsLinear = dbToLin(db);
+  autoGate = { db, frames: list.length };
+  updateThresholdUi();
+  return db;
+}
+
 export function stopMic() {
+  detachWorklet();
   if (micStream) micStream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
   if (micSource) micSource.disconnect();
   micStream = null; micSource = null; analyser = null;
