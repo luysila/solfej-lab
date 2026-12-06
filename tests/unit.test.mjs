@@ -1050,3 +1050,25 @@ test('Yeni tema: açık ve koyu modda yazı/zemin kontrastı en az 4,5:1 (WCAG A
   }
   assert.equal(pal.koyu.cream, '#1F1B16', 'koyu mod simsiyah değil (sıcak koyu kahve-gri)');
 });
+
+// ── istek-4 A4: mobil ses (yarı çift yönlü) ──
+test('Mobil ses: çift yön seçimi, kulaklık tahmini, dinleme beklemesi, ayar denetimi', () => {
+  assert.equal(P.resolveDuplex('otomatik', { touch: true }), 'yari', 'dokunmatikte yarı');
+  assert.equal(P.resolveDuplex('otomatik', { touch: true, headphones: true }), 'tam', 'kulaklıkla tam');
+  assert.equal(P.resolveDuplex('otomatik', { touch: false }), 'tam', 'bilgisayarda tam (bugünkü davranış)');
+  assert.equal(P.resolveDuplex('yari', { touch: false }), 'yari');
+  assert.equal(P.resolveDuplex('tam', { touch: true }), 'tam');
+  assert.equal(P.looksLikeHeadphones(['Varsayılan', 'AirPods Pro']), true);
+  assert.equal(P.looksLikeHeadphones(['Kablolu kulaklık']), true);
+  assert.equal(P.looksLikeHeadphones(['Headset Microphone (USB)']), true);
+  assert.equal(P.looksLikeHeadphones(['Speaker', 'Built-in Microphone', '']), false);
+  assert.equal(P.looksLikeHeadphones([]), false, 'adlar boşsa (izin yok) tahmin yok');
+  assert.equal(P.listenDelayAfterReopen(450, 200, 120), 250, 'açılma süresi beklemeden düşülür');
+  assert.equal(P.listenDelayAfterReopen(450, 900, 120), 120, 'en az yerleşme beklemesi');
+  assert.deepEqual(P.validateConfig(C.DEFAULT_CONFIG), []);
+  const bad = structuredClone(C.DEFAULT_CONFIG);
+  bad.AUDIO.DUPLEX = 'yarım'; bad.AUDIO.VOLUME = 5; bad.AUDIO.MOBILE_FIX = 'evet';
+  const errs = P.validateConfig(bad).join(' · ');
+  assert.match(errs, /AUDIO\.DUPLEX/); assert.match(errs, /AUDIO\.VOLUME/); assert.match(errs, /AUDIO\.MOBILE_FIX/);
+  assert.equal(C.DEFAULT_CONFIG.AUDIO.MOBILE_FIX, false, 'kullanıcı sitesinde varsayılan kapalı');
+});

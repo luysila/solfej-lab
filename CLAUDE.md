@@ -317,3 +317,18 @@ Uçtan uca: senaryo O (Bölüm A).
   (`.meter-row .thr`) ve teknik çipler gizli. Talimat tek cümle (`TEXTS.singShort` "“na” diye söyle ve sesi tut.", çalarken `listenShort`).
   Telefonda (≤ 600 px) düğme çubuğu tek satır: birincil büyük, ikinciller simge + küçük etiket (`splitBtnLabel`, js/yeni.js: düğme adı
   ilk boşluktan `data-ico` / `data-lbl`'e bölünür, ad değişince MutationObserver ile yenilenir); çalışırken devre dışı birincil gizli.
+- **A4 Mobil ses** (`CONFIG.AUDIO.MOBILE_FIX`, geliştiricide `setPublished` ile açık; e2e geliştirici senaryoları kapalı açar, `mobileFix: true`
+  ile açık). `AUDIO.DUPLEX` 'otomatik' (dokunmatikte yarı; kulaklık adı algılanırsa tam; bilgisayarda tam) | 'yari' | 'tam' (`resolveDuplex`,
+  `looksLikeHeadphones` pure). Yarı çift yönlü (js/mic.js `releaseMic` / `reopenMic`, js/app.js `reopenAndListen`): PLAYING başında
+  izler `track.stop()` + `navigator.audioSession.type = 'playback'`; çalım bitince "Hazırlanıyor…" (`duplexPhase`, js/ui.js), mikrofon
+  yeniden açılır ('play-and-record'), bekleme `listenDelayAfterReopen(LISTEN_DELAY_MS, açılma, REOPEN_SETTLE_MS)`, sonra "Şimdi söyle — …".
+  Duraklatma/sıfırlama sırasında açılma biterse akış jetonu (`flowToken`) ile yok sayılır. Çıkış zinciri (js/audio.js `applyOutputChain`):
+  masterGain → `outBus` (kişisel `AUDIO.VOLUME`, yeni temada Ayarlar → Ses ve algılama → "Ses düzeyi") → MOBILE_FIX açıkken
+  DynamicsCompressor sınırlayıcı (`AUDIO.LIMITER`) → hoparlör. Dokunmatik + MOBILE_FIX: `MOBILE_MASTER_GAIN` 0,9, `MOBILE_PIANO_DB` −2.
+  Piyano MOBILE_FIX ya da VOLUME ≠ 1 iken outBus'a bağlanır (ayar açılışta değişirse sayfa yenilenene kadar eski yol). Yeni temada
+  yarı çift yönlü çalışırken küçük ipucu `#quietHint` ("Ses kısık mı? …").
+  Tarayıcı davranışı (bilinen, gerçek cihazda doğrulanmadı): **iOS Safari** mikrofon açıkken ses oturumunu "play-and-record"a alır,
+  çıkış ahizeye/kısığa düşer; Safari 16.4+ `navigator.audioSession` ile 'playback'e dönülebilir, izler bırakılınca hoparlöre döner.
+  İzin sayfa yenilenene kadar (site ayarına göre daha uzun) hatırlanır. **Android Chrome** mikrofon açıkken iletişim kipine geçip
+  sesi kısabilir (`audioSession` yok); izleri bırakmak normal medya kipine döndürür, izin site için kalıcıdır. Açılma süresi
+  cihaza göre ~50–400 ms (geliştiricide `__dbg.lastReopenMs`).

@@ -37,10 +37,13 @@
 import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
 import { bindYeni, loadWeak, recordWeak } from './yeni.js';
 import { applyColorMode, bindLayout } from './duzen.js';
-import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema } from './pure.js';
+import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, listenDelayAfterReopen } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
+import { limiter } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
+import { halfDuplex, lastReopenMs, releaseMic, reopenMic } from './mic.js';
 import { analyser, assignRmsLinear, detector, ensureMic, explainError, medianFilter, micStream, refreshDevices, rmsLinear, settings, setupDetector, startMic, timeBuf } from './mic.js';
+import { assignDuplexPhase, flowToken } from './ui.js';
 import { activeCfg, applyCoachFont, applyTheme, assignBgPaused, bgPaused, canPauseNow, drillActive, hideResumeBanner, paused, setPausedState, showResumeBanner } from './ui.js';
 import { buildCustomUI, examTab } from './custom.js';
 import { applyPracticeExercise, bindDrill, buildDrillUI, hideDrillResult, showDrillResult } from './drill.js';
@@ -56,6 +59,26 @@ import { CONFIG_KEY, PREFS_KEY, T, applyOverrides, loadPublishedConfig, onPublis
 // ───────────────────────────────────────────────────────────────────────
 export let invalidMs = 0, lastOctave = 0;
 export const octaveVotes = new Map();          // ilk sesin tolerans içi karelerinde oktav kayması oyları → sağlam çapa
+
+/** Yarı çift yönlü: çalım bitti → "Hazırlanıyor…", mikrofon yeniden açılır; açılma süresi LISTEN_DELAY'den düşülür → "Şimdi söyle" */
+export async function reopenAndListen() {
+  const tok = flowToken;
+  assignDuplexPhase('preparing');
+  renderAll();
+  let ms = 0;
+  try {
+    ms = await reopenMic();
+    await setupDetector();
+  } catch (err) {
+    console.error(err);
+    assignDuplexPhase('');
+    if (tok === flowToken) { showAlert(explainError(err)); hardReset(); }
+    return;
+  }
+  if (tok !== flowToken || paused || fsm.state !== S.PLAYING) return;   // bu arada duraklatıldı / sıfırlandı
+  const A = CONFIG.AUDIO;
+  after(listenDelayAfterReopen(A.LISTEN_DELAY_MS, ms, A.REOPEN_SETTLE_MS), () => { assignDuplexPhase('ready'); fsm.go(S.LISTENING); });
+}
 
 export function onStateChange(next, prev, payload) {
   queueMicrotask(refreshResumeBanner);             // "Sesi aç" mesajı yalnız çalışma sürerken (durum değişince güncellenir)
@@ -78,13 +101,17 @@ export function onStateChange(next, prev, payload) {
       clearReadouts();
       resetCoach();
       stopAllSound();
+      const half = halfDuplex();                    // telefon: çalarken mikrofon kapalı (istek-4 A4)
+      assignDuplexPhase(half ? 'playing' : '');
+      if (half) releaseMic();
       // Ne çalınacak: tek ses (kutuya tıklandı) · sınavda EXAM.PLAYBACK · serbest çalışmada "Çalım biçimi"
       const single = Number.isInteger(payload?.single) ? payload.single : null;
       const how = single !== null ? 'melodic' : session ? activeCfg().EXAM.PLAYBACK : (payload?.playback ?? 'harmonic');
       const total = playMelodic(single !== null ? [exercise.notes[single]] : exercise.notes, how, audioCtx.currentTime + 0.06);
       markContour(performance.now(), single !== null ? `♪${single + 1}` : session ? `▶${session.index + 1}` : '▶');
       // Dinleme çalım bitince başlar (ilerleme korunur: yalnızca fresh çalımda baştan)
-      after(total * 1000 + 60 + CONFIG.AUDIO.LISTEN_DELAY_MS, () => fsm.go(S.LISTENING));
+      if (half) after(total * 1000 + 60, reopenAndListen);   // yarı çift yönlü: mikrofon açılınca dinle
+      else after(total * 1000 + 60 + CONFIG.AUDIO.LISTEN_DELAY_MS, () => fsm.go(S.LISTENING));
       break;
     }
 
@@ -708,6 +735,7 @@ function exposeApis() {
       get tracker() { return tracker; }, get detector() { return detector; }, get audioCtx() { return audioCtx; },
       get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
       get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
+      get limiter() { return limiter; }, get halfDuplex() { return halfDuplex(); }, get lastReopenMs() { return lastReopenMs; },
     };
   }
 }   // exposeApis

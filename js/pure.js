@@ -141,6 +141,18 @@ export function panelWidthBounds(avail, viewport, L, gap = 20) {
 }
 export const clampPanelWidth = (w, avail, viewport, L, gap = 20) => { const b = panelWidthBounds(avail, viewport, L, gap); return Math.round(clamp(w, b.min, b.max)); };
 /** Renk modu: 'sistem' → cihazın tercihi (prefers-color-scheme). @returns {'acik'|'koyu'} */
+// ── Mobil ses (istek-4 A4) ──
+export const DUPLEX_MODES = ['otomatik', 'yari', 'tam'];
+/** Yarı mı tam mı çift yönlü: 'otomatik' dokunmatik cihazda yarı, kulaklık algılandıysa ya da bilgisayarda tam */
+export function resolveDuplex(mode, { touch = false, headphones = false } = {}) {
+  if (mode === 'yari' || mode === 'tam') return mode;
+  return touch && !headphones ? 'yari' : 'tam';
+}
+const HEADPHONE_RE = /head(phone|set)|earphone|ear ?bud|airpods|kulakl|bluetooth|hands-?free|\bbuds\b/i;
+/** Cihaz adlarından (enumerateDevices etiketleri) kulaklık takılı mı tahmini; adlar boşsa false */
+export const looksLikeHeadphones = (labels) => (labels || []).some((l) => HEADPHONE_RE.test(String(l || '')));
+/** Mikrofon yeniden açıldıktan sonra dinlemeden önceki bekleme: LISTEN_DELAY'den açılma süresi düşülür, en az settle */
+export const listenDelayAfterReopen = (listenDelayMs, reopenMs, settleMs) => Math.max(settleMs, Math.round(listenDelayMs - reopenMs));
 export const resolveColorMode = (mode, systemDark) => (mode === 'koyu' || (mode === 'sistem' && systemDark) ? 'koyu' : 'acik');
 
 /**
@@ -1617,6 +1629,17 @@ export function validateConfig(cfg) {
   num(cfg.AUDIO?.MELODIC_GAP_S, 0, 3, 'AUDIO.MELODIC_GAP_S');
   num(cfg.AUDIO?.BOTH_PAUSE_S, 0, 5, 'AUDIO.BOTH_PAUSE_S');
   oneOf(cfg.AUDIO?.PRACTICE_PLAYBACK, PLAYBACK_MODES, 'AUDIO.PRACTICE_PLAYBACK');
+  if (typeof cfg.AUDIO?.MOBILE_FIX !== 'boolean') errs.push('AUDIO.MOBILE_FIX: true | false olmalı');
+  oneOf(cfg.AUDIO?.DUPLEX, DUPLEX_MODES, 'AUDIO.DUPLEX');
+  num(cfg.AUDIO?.REOPEN_SETTLE_MS, 0, 3000, 'AUDIO.REOPEN_SETTLE_MS');
+  num(cfg.AUDIO?.VOLUME, 0.1, 2, 'AUDIO.VOLUME');
+  num(cfg.AUDIO?.MOBILE_MASTER_GAIN, 0.05, 1.5, 'AUDIO.MOBILE_MASTER_GAIN');
+  num(cfg.AUDIO?.MOBILE_PIANO_DB, -30, 6, 'AUDIO.MOBILE_PIANO_DB');
+  num(cfg.AUDIO?.LIMITER?.THRESHOLD_DB, -30, 0, 'AUDIO.LIMITER.THRESHOLD_DB');
+  num(cfg.AUDIO?.LIMITER?.KNEE_DB, 0, 40, 'AUDIO.LIMITER.KNEE_DB');
+  num(cfg.AUDIO?.LIMITER?.RATIO, 1, 20, 'AUDIO.LIMITER.RATIO');
+  num(cfg.AUDIO?.LIMITER?.ATTACK_S, 0, 1, 'AUDIO.LIMITER.ATTACK_S');
+  num(cfg.AUDIO?.LIMITER?.RELEASE_S, 0, 1, 'AUDIO.LIMITER.RELEASE_S');
   oneOf(cfg.EXAM?.PLAYBACK, PLAYBACK_MODES, 'EXAM.PLAYBACK');
   num(cfg.AUDIO?.PIANO?.SAMPLE_EVERY, 1, 12, 'AUDIO.PIANO.SAMPLE_EVERY');
   num(cfg.UI?.CONTOUR_SECONDS, 1, 30, 'UI.CONTOUR_SECONDS');

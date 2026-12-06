@@ -2,8 +2,8 @@
 // Mikrofon (getUserMedia, işlemsiz giriş) ve perde algılama kurulumu (YIN / pitchy-MPM).
 
 import { CONFIG } from './config.js';
-import { MedianFilter, YinDetector, dbToLin } from './pure.js';
-import { audioCtx, loadPitchy, setAudioSession } from './audio.js';
+import { MedianFilter, YinDetector, dbToLin, looksLikeHeadphones, resolveDuplex } from './pure.js';
+import { audioCtx, isTouchDevice, loadPitchy, setAudioSession } from './audio.js';
 import { bgPaused, examActive, renderDetectorChip, setMicChip, showAlert, showNotice, ui, updateLatencyChip } from './ui.js';
 import { assignRafId, frame, hardReset, rafId } from './app.js';
 
@@ -126,7 +126,42 @@ export async function startMic(deviceId) {
   setMicChip(true, 'Mikrofon açık');
   if (track) updateLatencyChip(track);
   refreshDevices();
+  if (CONFIG.AUDIO.MOBILE_FIX) detectHeadphones();
   if (!rafId) assignRafId(requestAnimationFrame(frame));
+}
+
+// ── Yarı çift yönlü ses (istek-4 A4) ──
+// Telefonda mikrofon açıkken işletim sistemi ses oturumunu "görüşme" kipine alır: ses ahizeden ve kısık gelir. Yarı çift yönlüde
+// referans ses çalarken mikrofon izleri tamamen bırakılır (track.stop) ve oturum 'playback' olur; çalım bitince yeniden açılır.
+// İzin bir kez verildikten sonra aynı sayfada yeniden sorulmaz (getUserMedia izni hatırlar).
+export let micReleased = false, lastReopenMs = 0, headphonesLikely = false;
+export const halfDuplex = () => CONFIG.AUDIO.MOBILE_FIX
+  && resolveDuplex(CONFIG.AUDIO.DUPLEX, { touch: isTouchDevice(), headphones: headphonesLikely }) === 'yari';
+/** Çalım başında: mikrofonu bırak, oturumu 'playback' yap */
+export function releaseMic() {
+  if (!micStream) return;
+  micStream.getTracks().forEach((t) => t.stop());
+  if (micSource) micSource.disconnect();
+  micStream = null; micSource = null; analyser = null;
+  micReleased = true;
+  setAudioSession('playback');
+  setMicChip(false, 'Mikrofon beklemede');
+}
+/** Çalım sonunda: mikrofonu yeniden aç; açılma süresini (ms) döndürür */
+export async function reopenMic() {
+  const t0 = performance.now();
+  await startMic(settings.deviceId);
+  micReleased = false;
+  lastReopenMs = Math.round(performance.now() - t0);
+  return lastReopenMs;
+}
+/** Kulaklık tahmini: cihaz adlarında kulaklık/headset/AirPods/Bluetooth geçiyor mu (adlar izinden sonra görünür) */
+export async function detectHeadphones() {
+  try {
+    const list = await navigator.mediaDevices.enumerateDevices();
+    headphonesLikely = looksLikeHeadphones(list.filter((d) => d.kind === 'audiooutput' || d.kind === 'audioinput').map((d) => d.label));
+  } catch { headphonesLikely = false; }
+  return headphonesLikely;
 }
 
 export function stopMic() {

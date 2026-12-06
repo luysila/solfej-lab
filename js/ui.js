@@ -37,7 +37,7 @@ export const ui = {
   sumBiasMark: $('sumBiasMark'), sumBiasMin: $('sumBiasMin'), sumBiasMax: $('sumBiasMax'), sumHardest: $('sumHardest'), sumHardestWhy: $('sumHardestWhy'),
   sumRows: $('sumRows'), sumRoles: $('sumRoles'), sumAdvice: $('sumAdvice'), sumNew: $('sumNewBtn'), sumClose: $('sumCloseBtn'),
   exTitle: $('exTitle'), stateLabel: $('stateLabel'), progress: $('examProgress'), progressText: $('progressText'), progressTimer: $('progressTimer'),
-  segments: $('segments'), notes: $('notes'), status: $('statusLine'), coach: $('coachLine'),
+  segments: $('segments'), notes: $('notes'), status: $('statusLine'), quietHint: $('quietHint'), coach: $('coachLine'),
   staffPanel: $('staffPanel'), staff: $('staff'), staffMsg: $('staffMsg'),
   tuner: $('tuner'), targetName: $('targetName'), targetFreq: $('targetFreq'), centsVal: $('centsVal'),
   heardFreq: $('heardFreq'), heardNote: $('heardNote'), gauge: $('gauge'), ticks: $('ticks'), needle: $('needle'),
@@ -338,6 +338,9 @@ export function renderStatus() {
       default:          msg = 'Tebrikler! Tüm sesleri sırayla ve sabit biçimde okudunuz.';
     }
   }
+  if (st === S.PLAYING && duplexPhase === 'preparing') msg = T('micPreparing');          // yarı çift yönlü: mikrofon açılıyor
+  else if (st === S.LISTENING && duplexPhase === 'ready' && msg) msg = `${T('singNow')} — ${msg}`;
+  if (ui.quietHint) ui.quietHint.hidden = !(duplexPhase && isYeniTema() && (examActive() || drillActive() || st !== S.IDLE));
   if (paused) msg = `${T('statePaused')} — sürdürmek için “${btnName('btnResume')}” düğmesine basın.`;
   setText(ui.status, msg);
   setText(ui.stateLabel, paused ? T('statePaused') : STATE_TEXT[st]);
@@ -429,6 +432,9 @@ export function renderAll() {
 
 export function showAlert(msg) { ui.alert.textContent = msg; ui.alert.hidden = false; }
 export function hideAlert()    { ui.alert.hidden = true; }
+// Yarı çift yönlü ses: '' · 'preparing' (mikrofon yeniden açılıyor) · 'ready' (şimdi söyle)
+export let duplexPhase = '';
+export function assignDuplexPhase(v) { duplexPhase = v; }
 export let noticeTimer = 0;
 export function showNotice(msg, ms = 12000) {
   ui.notice.textContent = msg;

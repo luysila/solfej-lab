@@ -76,6 +76,31 @@ export function loadPitchy() {
 // ───────────────────────────────────────────────────────────────────────
 export let audioCtx = null;                    // tek AudioContext: piyano, sentez ve mikrofon analizi aynı saatte
 export let masterGain = null;
+export let outBus = null, limiter = null;       // çıkış: ses düzeyi (AUDIO.VOLUME) ve MOBILE_FIX açıkken sınırlayıcı
+/** Dokunmatik cihaz (telefon / tablet) */
+export const isTouchDevice = () => !!window.matchMedia?.('(pointer: coarse)').matches;
+/** Mobil düzeltmeler bu cihazda etkin mi (MOBILE_FIX açık ve dokunmatik) */
+export const mobileAudio = () => CONFIG.AUDIO.MOBILE_FIX && isTouchDevice();
+/** Çıkış zincirini ayara göre kurar (ayar değişince yeniden çağrılır). Varsayılanlarda (VOLUME 1, MOBILE_FIX kapalı) ses değişmez */
+export function applyOutputChain() {
+  if (!audioCtx) return;
+  const A = CONFIG.AUDIO;
+  outBus.gain.value = A.VOLUME;
+  masterGain.gain.value = mobileAudio() ? A.MOBILE_MASTER_GAIN : A.MASTER_GAIN;
+  if (piano.sampler?.volume) piano.sampler.volume.value = mobileAudio() ? A.MOBILE_PIANO_DB : A.PIANO.VOLUME_DB;
+  outBus.disconnect();
+  if (A.MOBILE_FIX) {
+    if (!limiter) limiter = audioCtx.createDynamicsCompressor();
+    const L = A.LIMITER;
+    limiter.threshold.value = L.THRESHOLD_DB; limiter.knee.value = L.KNEE_DB; limiter.ratio.value = L.RATIO;
+    limiter.attack.value = L.ATTACK_S; limiter.release.value = L.RELEASE_S;
+    outBus.connect(limiter);
+    limiter.connect(audioCtx.destination);
+  } else {
+    limiter?.disconnect();
+    outBus.connect(audioCtx.destination);
+  }
+}
 export let voiceWave = null;
 export const activeVoices = new Set();         // susturma için çalan sentez sesleri
 export const piano = { state: 'off', sampler: null, promise: null, error: null };   // off · loading · ready · failed
@@ -101,7 +126,9 @@ export function createAudioContext() {
   audioCtx = new Ctx({ latencyHint: 'interactive' });
   masterGain = audioCtx.createGain();
   masterGain.gain.value = CONFIG.AUDIO.MASTER_GAIN;
-  masterGain.connect(audioCtx.destination);
+  outBus = audioCtx.createGain();
+  masterGain.connect(outBus);
+  applyOutputChain();
   voiceWave = createVoiceWave(audioCtx);
   // Ses bağlamı askıya alınınca (iOS arka plan, arama, Android pil tasarrufu) arayüz "Sesi aç" mesajı gösterir (app.js)
   audioCtx.addEventListener?.('statechange', () => window.dispatchEvent(new CustomEvent('solfej:audiostate', { detail: audioCtx.state })));
@@ -167,8 +194,10 @@ export function preparePiano() {
         onload: () => { clearTimeout(timer); setTimeout(() => resolve(s), 0); },
         onerror: (e) => { clearTimeout(timer); reject(e instanceof Error ? e : new Error(String(e))); },
       });
-      s.toDestination();
-      s.volume.value = P.VOLUME_DB;
+      // Piyano da ana çıkış zincirinden geçer (ses düzeyi, sınırlayıcı); Tone eski sürümse doğrudan hoparlöre
+      if (typeof s.connect === 'function' && (CONFIG.AUDIO.MOBILE_FIX || CONFIG.AUDIO.VOLUME !== 1)) s.connect(outBus);
+      else s.toDestination();
+      s.volume.value = mobileAudio() ? CONFIG.AUDIO.MOBILE_PIANO_DB : P.VOLUME_DB;
     });
     piano.sampler = sampler;
     piano.state = 'ready';

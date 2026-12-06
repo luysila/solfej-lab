@@ -3,7 +3,7 @@
 
 import { CONFIG, DEFAULT_CONFIG, IS_DEV, PUBLISHED_CONFIG_FILE, storageKey } from './config.js';
 import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerge, diffConfig, getPath, isPlainObject, midiName, pickOverrides, resolvePublished, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
-import { audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
+import { applyOutputChain, audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
 import { analyser, assignMedianFilter, medianFilter, settings, setupDetector } from './mic.js';
 import { applyCoachFont, applyTheme, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
 import { drawContour, examStaffOn, refreshCanvasColors, setExamStaff, staffView, updateVexPanel } from './staff.js';
@@ -212,6 +212,19 @@ export const SETTINGS_SCHEMA = [
     { path: 'PITCH.MIN_CLARITY', label: 'En düşük netlik', type: 'number', min: 0.3, max: 0.99, step: 0.01 },
     { path: 'PITCH.MEDIAN_FRAMES', label: 'Medyan filtre (kare)', type: 'number', min: 1, max: 9, step: 1 },
   ] },
+  // Ses düzeyi (kişisel; yalnız yeni temada görünür, istek-4 A4)
+  { title: 'Ses düzeyi', tab: 'audio', cls: 'only-yeni', fields: [
+    { path: 'AUDIO.VOLUME', label: 'Ses düzeyi (%)', type: 'percent', min: 10, max: 200, step: 5, slider: true },
+  ] },
+  // Mobil ses ve algılama (geliştirici; ayarlar.json ile kullanıcı sitesinde açılır)
+  { title: 'Mobil ses (yayın)', tab: 'audio', devOnly: true, fields: [
+    { path: 'AUDIO.MOBILE_FIX', label: 'Mobil ses ve algılama düzeltmeleri', type: 'bool' },
+    { path: 'AUDIO.DUPLEX', label: 'Mikrofon ve çalım', type: 'select', options: [['otomatik', 'Otomatik (dokunmatikte yarı)'], ['yari', 'Yarı: çalarken mikrofon kapalı'], ['tam', 'Tam: mikrofon hep açık']] },
+    { path: 'AUDIO.REOPEN_SETTLE_MS', label: 'Mikrofon açıldıktan sonra en az bekleme (ms)', type: 'number', min: 0, max: 3000, step: 10 },
+    { path: 'AUDIO.MOBILE_MASTER_GAIN', label: 'Mobil sentez seviyesi', type: 'number', min: 0.05, max: 1.5, step: 0.05 },
+    { path: 'AUDIO.MOBILE_PIANO_DB', label: 'Mobil piyano düzeyi (dB)', type: 'number', min: -30, max: 6, step: 1 },
+    { path: 'AUDIO.LIMITER.THRESHOLD_DB', label: 'Sınırlayıcı eşiği (dB)', type: 'number', min: -30, max: 0, step: 1 },
+  ] },
   // Tema (yalnız geliştirici sitesinde): anahtar hemen uygular; kullanıcı sitesi temayı yalnız ayarlar.json'dan alır
   { title: 'Tema', tab: 'view', devOnly: true, intro: () => buildThemeIntro(), fields: [] },
   { title: 'Serbest çalışma · alıştırma', tab: 'view', fields: [
@@ -322,7 +335,7 @@ export function buildField(f) {
     for (const [value, text] of opts) input.add(new Option(text, value));
   } else {
     input = el('input');
-    input.type = 'number';
+    input.type = f.slider ? 'range' : 'number';
     input.min = String(f.min);
     input.max = String(f.max);
     input.step = String(f.step ?? 'any');
@@ -485,6 +498,7 @@ function setPublished(clean) {
   publishedOverrides = deepClone(clean);
   const base = deepMerge(DEFAULT_CONFIG, clean);
   if (IS_DEV && clean.UI?.THEME === undefined) base.UI.THEME = 'yeni';   // geliştirici sitesinde varsayılan yeni tema
+  if (IS_DEV && clean.AUDIO?.MOBILE_FIX === undefined) base.AUDIO.MOBILE_FIX = true;   // geliştiricide mobil ses düzeltmeleri açık (istek-4 A4)
   baseCfg = deepFreeze(base);
 }
 /** ayarlar.json'u okur ve denetler; yoksa ya da bozuksa {} (konsola uyarı). Açılışta ve "Yayındaki ayarları yükle"de. */
@@ -520,7 +534,8 @@ export function onPublishDownload() {
   if (out.UI) { delete out.UI.COLOR_MODE; if (!Object.keys(out.UI).length) delete out.UI; }   // renk modu kişiseldir, yayınlanmaz
   downloadJson(out, PUBLISHED_CONFIG_FILE);
   const n = textLeaves(out).length;
-  const theme = out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '';
+  const theme = (out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '')
+    + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '');
   showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
 }
 /** Geliştirici: yayındaki ayarlar.json'u panele yükler (bu tarayıcıdaki geliştirici değişiklikleri silinir) */
@@ -588,6 +603,7 @@ export function onConfigChanged(prev) {
     toggleHistoryPop(false);
     if (currentSection) showSection(currentSection);
   }
+  applyOutputChain();                               // ses düzeyi ve sınırlayıcı (istek-4 A4)
   paintGaugeBackground();
   buildTicks();
   updateHeaderText();
@@ -596,7 +612,7 @@ export function onConfigChanged(prev) {
   renderConfigChip();
   tracker.reset();
   assignMedianFilter(new MedianFilter(CONFIG.PITCH.MEDIAN_FRAMES));
-  if (masterGain) masterGain.gain.value = CONFIG.AUDIO.MASTER_GAIN;
+  // sentez seviyesi: applyOutputChain (yukarıda; mobilde MOBILE_MASTER_GAIN)
   if (audioCtx && analyser) setupDetector().catch((err) => console.warn('[algılama]', err));
   else renderDetectorChip();
 

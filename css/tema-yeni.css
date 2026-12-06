@@ -494,3 +494,6 @@ html[data-theme="yeni"][data-app-mode="kullanici"] .meter-row .thr { display: no
   html[data-theme="yeni"] .app { padding-bottom: calc(var(--mainbar-h, 70px) + 72px); }
   html[data-theme="yeni"] .hist-fab { width: 44px; height: 44px; bottom: calc(var(--mainbar-h, 70px) + 10px); }
 }
+
+/* ── istek-4 A4: yarı çift yönlü ses ── sessiz ipucu (yalnız mikrofon çalarken kapanıyorsa) */
+html[data-theme="yeni"] .quiet-hint { margin: 2px 0 0; font-size: 13px; color: var(--muted); }

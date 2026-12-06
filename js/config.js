@@ -158,6 +158,16 @@ export const CONFIG = {
     VERIFIED_HOLD_MS: 650,        // doğrulamadan sonra sıradaki sese geçmeden önce
     MASTER_GAIN: 0.6,             // yedek sentez seviyesi
     SYNTH_RELEASE_TAU: 0.12,      // yedek sentez bırakma zaman sabiti (sn)
+    // ── Mobil ses düzeltmeleri (istek-4 A4) ──
+    MOBILE_FIX: false,            // mobil ses ve algılama düzeltmeleri (yarı çift yönlü ses, sınırlayıcı, otomatik eşik, mobil algılama profili).
+                                  // Geliştirici sitesinde açık; kullanıcı sitesinde ayarlar.json ile açılana kadar kapalı
+    DUPLEX: 'otomatik',           // MOBILE_FIX açıkken: 'otomatik' → dokunmatik cihazda yarı (kulaklık algılanırsa tam), bilgisayarda tam ·
+                                  // 'yari' → çalarken mikrofon kapatılır, bitince yeniden açılır · 'tam' → mikrofon hep açık (eski davranış)
+    REOPEN_SETTLE_MS: 120,        // yarı çift yönlüde mikrofon yeniden açıldıktan sonra dinlemeden önceki en az bekleme (LISTEN_DELAY_MS'ten açılma süresi düşülür)
+    VOLUME: 1,                    // kişisel "Ses düzeyi" (çıkış kazancı; 1 = %100). Yeni temada Ayarlar → Ses ve algılama
+    MOBILE_MASTER_GAIN: 0.9,      // MOBILE_FIX + dokunmatik cihaz: yedek sentez seviyesi (sınırlayıcı bozulmayı önler)
+    MOBILE_PIANO_DB: -2,          // MOBILE_FIX + dokunmatik cihaz: piyano düzeyi (dB; masaüstünde PIANO.VOLUME_DB)
+    LIMITER: { THRESHOLD_DB: -3, KNEE_DB: 0, RATIO: 20, ATTACK_S: 0.003, RELEASE_S: 0.25 },   // MOBILE_FIX: ana çıkıştaki sınırlayıcı (DynamicsCompressor)
     PIANO: {
       // Salamander Grand Piano V3 — Alexander Holm, CC BY 3.0 (Tone.js örnek deposu).
       // Başka bir örnek seti (ör. MIDI.js soundfont mp3'leri) için BASE_URL / FILE_PATTERN değiştirilir.
@@ -336,6 +346,10 @@ export const CONFIG = {
     weakLabel: 'Üzerinde çalıştıkların',
     btnWeakPractice: 'Bunları çalış',
     btnOptions: 'Seçenekler',
+    // Yarı çift yönlü ses (istek-4 A4)
+    micPreparing: 'Hazırlanıyor…',
+    singNow: 'Şimdi söyle',
+    quietHint: 'Ses kısık mı? Kulaklık takın ya da hoparlörü açın.',
     // Kısa talimatlar ve bildirim (yeni tema, istek-4 A3)
     singShort: '“na” diye söyle ve sesi tut.',
     listenShort: 'Dinle…',

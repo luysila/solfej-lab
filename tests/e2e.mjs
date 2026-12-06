@@ -118,10 +118,12 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
   if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
+  // Geliştiricide mobil ses düzeltmeleri varsayılan açık; eski senaryolar kapalı açar (mobileFix: true ile açık)
+  if (site === 'dev' && !mobileFix) overrides = { ...overrides, AUDIO: { ...(overrides?.AUDIO || {}), MOBILE_FIX: false } };
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);
   // Hafıza anahtarı: geliştirici sitesinde 'solfejlab.dev.' öneki (testler iki sitede de aynı kodla okur)
@@ -1560,6 +1562,7 @@ if (run('O')) {
       site: 'user', hash: 'sinav', published: { UI: { THEME: 'yeni' } },
       device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     });
+    await page.evaluate(() => { window.__singer.enabled = false; });   // talimat yazısı dinlerken okunur (doğrulanmadan)
     await page.click('#startBtn');
     await waitFor(page, () => window.__dbg.state === 'LISTENING', null, 15000);
     await page.waitForTimeout(400);
@@ -1591,6 +1594,47 @@ if (run('O')) {
     await page.screenshot({ path: `${OUT}/o-5-telefon-kompakt.png` });
     await page.click('#notice .notice-x');
     assert.equal(await page.evaluate(() => document.getElementById('notice').hidden), true, 'bildirim kapatılır');
+    await context.close();
+  }
+  // A4: yarı çift yönlü ses — çalarken mikrofon izleri bırakılır, bitince yeniden açılır ("Hazırlanıyor…" → "Şimdi söyle"),
+  // izin yeniden sorulmaz (sahte izin), akış ve puanlama sürer; sınırlayıcı çıkış zincirinde
+  {
+    const { context, page, consoleMsgs } = await openPage('offline',
+      { ...FAST, QUESTION_COUNTS: { single: 2, double: 1, triple: 0 }, AUDIO: { ...FAST.AUDIO, DUPLEX: 'yari' } },
+      { theme: 'yeni', hash: 'sinav', width: 1280, height: 900, mobileFix: true });
+    await page.evaluate(() => {
+      window.__gum = 0; window.__trackLog = [];
+      const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (c) => { window.__gum++; const s = await orig(c); window.__lastTrack = s.getAudioTracks()[0]; return s; };
+      setInterval(() => {
+        const d = window.__dbg, st = document.getElementById('statusLine').textContent;
+        window.__trackLog.push([d.state, window.__lastTrack?.readyState || 'yok', st]);
+      }, 40);
+    });
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 60000);
+    const r = await page.evaluate(() => {
+      const log = window.__trackLog;
+      return {
+        gum: window.__gum, reopenMs: window.__dbg.lastReopenMs,
+        playingLive: log.filter(([s, t, st]) => s === 'PLAYING' && st !== 'Hazırlanıyor…' && t === 'live').length,   // çalım sırasında (hazırlık hariç)
+        playingEnded: log.filter(([s, t]) => s === 'PLAYING' && t === 'ended').length,
+        preparing: log.some(([s, , st]) => s === 'PLAYING' && st === 'Hazırlanıyor…'),
+        singNow: log.some(([s, , st]) => s === 'LISTENING' && st.startsWith('Şimdi söyle')),
+        listenEnded: log.filter(([s, t]) => s === 'LISTENING' && t === 'ended').length,
+        limiter: !!window.__dbg.limiter, half: window.__dbg.halfDuplex,
+      };
+    });
+    log('yarı çift yönlü:', JSON.stringify(r));
+    assert.ok(r.gum >= 3, 'her soruda mikrofon yeniden açıldı');
+    assert.equal(r.playingLive, 0, 'çalarken mikrofon izi açık değil');
+    assert.ok(r.playingEnded > 0);
+    assert.equal(r.listenEnded, 0, 'dinlerken mikrofon açık');
+    assert.ok(r.preparing && r.singNow, '"Hazırlanıyor…" ve "Şimdi söyle"');
+    assert.ok(r.limiter && r.half, 'sınırlayıcı ve yarı çift yön etkin');
+    const done = await page.evaluate(() => window.__dbg.session.results.filter((x) => x.status === 'done').length);
+    assert.equal(done, 3, 'bütün sorular doğrulandı');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
 }
