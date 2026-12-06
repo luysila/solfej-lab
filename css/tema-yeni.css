@@ -533,3 +533,7 @@ html[data-theme="yeni"][data-ezgi-exam] #examControls .mainbar { display: none !
 @media (min-width: 1100px) { html[data-theme="yeni"] #sec-exam > .ezgi-card { grid-column: 1; grid-row: 2; } }
 html[data-theme="yeni"] #sec-exam > .ezgi-card { margin-bottom: 16px; }
 html[data-theme="yeni"] .ezgi-status:empty { display: none; }
+html[data-theme="yeni"] #sec-ezgi:not([hidden]) { width: 100%; box-sizing: border-box; }
+html[data-theme="yeni"] .ezgi-setup .cx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+html[data-theme="yeni"] .ezgi-setup .cx-label { flex: 0 0 72px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+html[data-theme="yeni"] .ezgi-setup .cx-chip { width: auto; flex: 0 0 auto; padding-inline: 14px; }

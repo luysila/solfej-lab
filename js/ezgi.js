@@ -330,7 +330,7 @@ export function drawMelodyStaff(cv, r) {
     for (let l = bottom + 10; l <= p; l += 2) { g.beginPath(); g.moveTo(cx - 9, y(l)); g.lineTo(cx + 9, y(l)); g.stroke(); }
     g.lineWidth = 1.8;
     g.beginPath(); g.ellipse(cx, cy, hs * 1.05, hs * 0.78, -0.35, 0, Math.PI * 2); g.stroke();
-    if (n.acc) { g.font = `${hs * 2.2}px "Segoe UI Symbol", serif`; g.fillText(n.acc > 0 ? '♯' : '♭', cx - hs * 3, cy + hs * 0.7); }
+    if (n.acc) { g.font = `${hs * 3}px "Segoe UI Symbol", serif`; g.fillText(n.acc > 0 ? '♯' : '♭', cx - hs * 3, cy + hs * 0.7); }
   });
 }
 

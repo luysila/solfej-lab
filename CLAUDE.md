@@ -31,6 +31,7 @@ perdeyi ölçer, sesi tolerans içinde yeterince tutunca bir sonrakinin kilidini
   yazı tipi ve yazısı `tests/klasik-izi.json`'daki kayıtla karşılaştırılır (işletim sistemine göre; o sistemde kayıt yoksa oluşturulur).
   Klasik görünümü bilerek değiştirirsen: `KLASIK_IZI=yaz npm run e2e` (ayrıntı `tests/.screenshots/klasik-izi/`).
   `ONLY=S npm run e2e` yeni temanın ekran görüntülerini `docs/tasarim/sonuc/`'a yazar (yazı tipleri ağdan).
+  `ONLY=T npm run e2e` istek-4 ekran görüntüleri (açık/koyu × masaüstü/tablet/telefon; tek ses, sınav, ezgi) → `docs/tasarim/sonuc-2/`.
 - Uçtan uca test `?seed=4242` ile sabit bir soru seti kullanır; soru üreticisini bilerek değiştirirsen
   beklenen değerleri (puan, soru tipleri) de güncelle.
 

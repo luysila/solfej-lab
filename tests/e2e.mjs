@@ -1834,6 +1834,61 @@ if (process.env.ONLY && ONLY.includes('S')) {
   }
 }
 
+// ═══ SENARYO T: istek-4 sonuç ekran görüntüleri → docs/tasarim/sonuc-2/ (yalnız ONLY=T ile; yazı tipleri ağdan) ═══
+// Geliştirici sitesi, açık ve koyu mod; masaüstü, tablet, telefon; tek ses, sınav (dinlerken), ezgi (dinlerken ve sonuç).
+if (process.env.ONLY && ONLY.includes('T')) {
+  log('T) istek-4 ekran görüntüleri → docs/tasarim/sonuc-2/');
+  const DOC = path.join(ROOT, 'docs', 'tasarim', 'sonuc-2');
+  fs.mkdirSync(DOC, { recursive: true });
+  const cfg = { ...FAST, MELODY: { PLAY_COUNT: 1, CHORD_S: 0.5, CHORD_GAP_S: 0.3, TEMPO_MIN: 100, TEMPO_MAX: 110, END_SILENCE_MS: 900 } };
+  const sizes = [
+    ['masaustu', { viewport: { width: 1440, height: 900 } }],
+    ['tablet', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+    ['telefon', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+  ];
+  for (const [mode, scheme] of [['acik', 'light'], ['koyu', 'dark']]) {
+    for (const [size, dev] of sizes) {
+      const context = await browser.newContext({ ...dev, colorScheme: scheme, permissions: ['microphone'] });
+      await context.addInitScript(SINGER);
+      await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear();
+        localStorage.setItem('solfejlab.dev.config.v1', ${JSON.stringify(JSON.stringify(cfg))}); } } catch (e) {} })();`);
+      await context.route(/cdn.jsdelivr.net|unpkg.com|esm.sh|tonejs.github.io/, (r) => r.abort());
+      const page = await context.newPage();
+      const shot = async (name) => {
+        await page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('alert').hidden = true; });
+        if (!dev.hasTouch) await page.mouse.move(dev.viewport.width / 2, dev.viewport.height - 4);
+        await page.screenshot({ path: path.join(DOC, `${size}-${mode}-${name}.png`) });
+        log('  ', `${size}-${mode}-${name}`);
+      };
+      await page.goto(`${BASE}?debug&seed=4242#ana-sayfa`);
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'yeni');
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(600);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.color), mode);
+      await shot('tek-ses');
+      await page.goto(`${BASE}?debug&seed=4242#sinav`);
+      await page.waitForTimeout(500);
+      await page.click('#startBtn', { force: true });
+      await page.waitForFunction(() => document.getElementById('stateLabel').dataset.s === 'LISTENING', null, { timeout: 15000 });
+      await page.waitForTimeout(900);
+      await shot('sinav');
+      await page.click('#endBtn', { force: true }); await page.waitForTimeout(150); await page.click('#endBtn', { force: true }).catch(() => {});
+      await page.goto(`${BASE}?debug&seed=4242#ezgi`);
+      await page.waitForTimeout(500);
+      await shot('ezgi-kurulum');
+      await page.evaluate(() => { window.__singer.melody.jitter = 0.12; window.__singer.melody.cents = 14; });
+      await page.click('#ezgiStart');
+      await page.waitForFunction(() => window.__dbg.ezgi?.phase === 'listening', null, { timeout: 20000 });
+      await page.waitForTimeout(700);
+      await shot('ezgi-dinliyor');
+      await page.waitForFunction(() => window.__dbg.ezgi?.phase === 'result', null, { timeout: 30000 });
+      await page.waitForTimeout(300);
+      await shot('ezgi-sonuc');
+      await context.close();
+    }
+  }
+}
+
 // ═══ SENARYO Z: kullanıcı sitesi (tema 'klasik') değişmedi mi? Görünen her öğenin "parmak izi" ═══
 // Her bölümde görünen öğelerin yeri, boyutu, renkleri, yazı tipi ve kendi yazısı toplanır; özeti (SHA-256) kayıtlı izle
 // karşılaştırılır (tests/klasik-izi.json, işletim sistemine göre: yazı tipleri sistemden gelir, ölçüler değişir).
