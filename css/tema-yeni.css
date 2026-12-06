@@ -497,3 +497,39 @@ html[data-theme="yeni"][data-app-mode="kullanici"] .meter-row .thr { display: no
 
 /* ── istek-4 A4: yarı çift yönlü ses ── sessiz ipucu (yalnız mikrofon çalarken kapanıyorsa) */
 html[data-theme="yeni"] .quiet-hint { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+
+/* ── istek-4 B4: ezgi tekrarı ──
+   #ezgi bölümü (serbest çalışma) ve sınavın sonundaki "Ezgi tekrarı" (kart sınav bölümüne taşınır; html[data-ezgi-exam]).
+   Söyleme sırasında yalnız "Dinliyor…" ve hafif seviye göstergesi; hata işareti yok. Sonuçta kırmızı kullanılmaz. */
+html[data-theme="yeni"] #sec-ezgi:not([hidden]) { display: grid; gap: var(--gap, 16px); max-width: 880px; margin: 0 auto; }
+html[data-theme="yeni"] .ezgi-head .page-title { margin-bottom: 10px; }
+html[data-theme="yeni"] .ezgi-setup { display: grid; gap: 8px; }
+html[data-theme="yeni"] .ezgi-setup[hidden] { display: none; }
+html[data-theme="yeni"] .ezgi-card .panel-head { align-items: baseline; }
+html[data-theme="yeni"] .ezgi-progress { font-size: 14px; font-variant-numeric: tabular-nums; }
+html[data-theme="yeni"] .ezgi-status { font-size: 20px; font-weight: 700; margin: 6px 0 10px; min-height: 1.4em; }
+html[data-theme="yeni"] .ezgi-meter { height: 10px; border-radius: 999px; background: var(--beige); overflow: hidden; border: 1.5px solid var(--stroke); }
+html[data-theme="yeni"] .ezgi-meter[hidden] { display: none; }
+html[data-theme="yeni"] .ezgi-meter-fill { height: 100%; background: var(--ok); transform-origin: left; transform: scaleX(0); transition: transform 80ms linear; }
+html[data-theme="yeni"] .ezgi-scores { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; margin: 4px 0 10px; }
+html[data-theme="yeni"] .ezgi-score { display: grid; }
+html[data-theme="yeni"] .ezgi-score .label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+html[data-theme="yeni"] .ezgi-score b { font: 800 24px var(--font-head); }
+html[data-theme="yeni"] .ezgi-score.big b { font-size: 40px; }
+html[data-theme="yeni"] .ezgi-staff { display: block; width: 100%; height: 150px; border-radius: 12px; background: var(--surface); }
+html[data-theme="yeni"] .ezgi-legend { font-size: 12.5px; margin: 6px 0 0; display: flex; gap: 12px; flex-wrap: wrap; }
+html[data-theme="yeni"] .ezgi-legend .lg-ok { color: var(--ok); } html[data-theme="yeni"] .ezgi-legend .lg-mid { color: #B8860B; }
+html[data-theme="yeni"][data-color="koyu"] .ezgi-legend .lg-mid { color: var(--mustard); }
+html[data-theme="yeni"] .ezgi-feedback { margin: 10px 0 0; padding-left: 20px; font-size: 16px; line-height: 1.5; }
+html[data-theme="yeni"] .ezgi-list { padding-left: 20px; }
+html[data-theme="yeni"] .ezgi-list li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px solid rgba(var(--ink-rgb), .12); }
+html[data-theme="yeni"] .sum-melody { margin: 14px 0; }
+html[data-theme="yeni"] .sum-melody[hidden] { display: none; }
+html[data-theme="yeni"] .sum-melody-list { padding-left: 20px; }
+html[data-theme="yeni"] .sum-melody-list .ezgi-feedback { font-size: 14px; margin-top: 2px; }
+/* Sınavın ezgi bölümü: sınavın çalışma alanı ve ana düğmeleri yerine ezgi kartı */
+html[data-theme="yeni"][data-ezgi-exam] #sec-exam > .ws-slot,
+html[data-theme="yeni"][data-ezgi-exam] #examControls .mainbar { display: none !important; }
+@media (min-width: 1100px) { html[data-theme="yeni"] #sec-exam > .ezgi-card { grid-column: 1; grid-row: 2; } }
+html[data-theme="yeni"] #sec-exam > .ezgi-card { margin-bottom: 16px; }
+html[data-theme="yeni"] .ezgi-status:empty { display: none; }

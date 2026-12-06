@@ -3,6 +3,7 @@
 
 import { CONFIG, DEFAULT_CONFIG, IS_DEV, PUBLISHED_CONFIG_FILE, storageKey } from './config.js';
 import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerge, diffConfig, getPath, isPlainObject, midiName, pickOverrides, resolvePublished, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
+import { refreshEzgi } from './ezgi.js';
 import { applyOutputChain, audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
 import { analyser, assignMedianFilter, medianFilter, refreshPitchProfile, settings, setupDetector } from './mic.js';
 import { applyCoachFont, applyTheme, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
@@ -215,6 +216,21 @@ export const SETTINGS_SCHEMA = [
   // Ses düzeyi (kişisel; yalnız yeni temada görünür, istek-4 A4)
   { title: 'Ses düzeyi', tab: 'audio', cls: 'only-yeni', fields: [
     { path: 'AUDIO.VOLUME', label: 'Ses düzeyi (%)', type: 'percent', min: 10, max: 200, step: 5, slider: true },
+  ] },
+  // Ezgi tekrarı (istek-4 B; yalnız yeni temada görünür ve uygulanır)
+  { title: 'Ezgi tekrarı', tab: 'std', cls: 'only-yeni', fields: [
+    { path: 'MELODY.EXAM_COUNT', label: 'Standart sınavda ezgi sayısı (0 = yok)', type: 'number', min: 0, max: 20, step: 1 },
+    { path: 'MELODY.EXAM_LEVEL', label: 'Sınav ezgi seviyesi', type: 'select', options: [['baslangic', 'Başlangıç (4–5 nota)'], ['orta', 'Orta (6–7 nota)'], ['ileri', 'İleri (8–10 nota)']] },
+    { path: 'MELODY.PLAY_COUNT', label: 'Ezgi kaç kez çalınır', type: 'number', min: 1, max: 5, step: 1 },
+    { path: 'MELODY.EXAM_REPLAYS', label: 'Sınavda ek dinleme hakkı', type: 'number', min: 0, max: 5, step: 1 },
+    { path: 'MELODY.TEMPO_MIN', label: 'Tempo en az (BPM)', type: 'number', min: 40, max: 160, step: 1 },
+    { path: 'MELODY.TEMPO_MAX', label: 'Tempo en çok (BPM)', type: 'number', min: 40, max: 160, step: 1 },
+    { path: 'MELODY.PITCH_FULL_CENTS', label: 'Perde: tam puan (± sent)', type: 'number', min: 1, max: 100, step: 1 },
+    { path: 'MELODY.PITCH_PARTIAL_CENTS', label: 'Perde: kısmi puan (± sent)', type: 'number', min: 1, max: 200, step: 1 },
+    { path: 'MELODY.RHYTHM_FULL', label: 'Ritim: tam puan (vuruşun kesri)', type: 'number', min: 0.05, max: 1, step: 0.05 },
+    { path: 'MELODY.RHYTHM_PARTIAL', label: 'Ritim: kısmi puan (vuruşun kesri)', type: 'number', min: 0.05, max: 2, step: 0.05 },
+    { path: 'MELODY.WEIGHT_PITCH', label: 'Perde ağırlığı (ritim = 1 − bu)', type: 'number', min: 0, max: 1, step: 0.05 },
+    { path: 'MELODY.END_SILENCE_MS', label: 'Bitti sayılan sessizlik (ms)', type: 'number', min: 300, max: 10000, step: 100 },
   ] },
   // Mobil ses ve algılama (geliştirici; ayarlar.json ile kullanıcı sitesinde açılır)
   { title: 'Mobil ses (yayın)', tab: 'audio', devOnly: true, fields: [
@@ -604,6 +620,7 @@ export function onConfigChanged(prev) {
     if (currentSection) showSection(currentSection);
   }
   applyOutputChain();                               // ses düzeyi ve sınırlayıcı (istek-4 A4)
+  refreshEzgi();                                    // ezgi kurulumu ve adları (istek-4 B4)
   paintGaugeBackground();
   buildTicks();
   updateHeaderText();

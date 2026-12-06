@@ -69,6 +69,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/yeni.js` | Yeni tema davranışları: ana ekran (`isHome`, `homeDrillDef`), "Önceki testlerim" paneli (`toggleHistoryPop`, `renderHistoryPop`), yerleşim ve yan panel (`placeYeniLayout`, `openDrawer`), zorlanılan konular (`loadWeak`, `recordWeak`, `renderWeakLine`, `onWeakPractice`) |
 | `js/duzen.js` | Yeni tema düzeni (istek-4 A1): panel ve porte tutamakları (`bindPanelResizer`, `bindStaffResizer`), `applyLayout` (CSS değişkenleri, kart sırası), Ayarlar → Görünüm → Düzen (`buildLayoutIntro`), geliştirici düzenleme modu (`setEditMode`, `bindReorder`); kişisel düzen `solfejlab.layout.v1` |
 | `js/tanilama.js` | Geliştirici sitesi "Algılama tanılama" paneli (istek-4 A5): `bindDiag`, `diagRecord` (measureStep çağırır), `DiagWindow` özeti, "Tanılama kaydını indir" (yalnız sayılar, JSON) |
+| `js/ezgi.js` | Ezgi tekrarı (istek-4 B4; yalnız yeni tema): #ezgi bölümü (kurulum çipleri, `startPractice`), sınavın sonundaki ezgi bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `afterPlay`, `listen`, `melodyFrame` ← measureStep, `finishMelody`), sonuç ve porte (`renderResult`, `drawMelodyStaff`) |
 | `js/worklet/olcum.js` | AudioWorklet işlemcisi (import map dışında; `attachWorklet` yükler): her `PITCH.WORKLET_HOP` örnekte bir parçayı ana iş parçacığına yollar |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
@@ -341,3 +342,27 @@ Uçtan uca: senaryo O (Bölüm A).
   (`autoGateDb`, sınır −62…−30 dBFS); kişisel eşik kaydına yazılmaz. Mobil profil (`pitchProfile`, MOBILE_FIX + dokunmatik):
   `PITCH.MOBILE` netlik 0,72, medyan 5, kopma payı 100 ms (`tracker.graceMs`); masaüstü değerleri değişmez. Mikrofonun uyguladığı
   ayarlar `track.getSettings()` → `micSettings`; işlem kapatılmadıysa tanılama panelinde uyarı. e2e O: telefon görünümü, −45 dBFS şarkıcı.
+
+### Bölüm B: Ezgi tekrarı (yalnız yeni tema; uçtan uca: senaryo P)
+- Öğrenci ezginin tamamını "na" ile kesintisiz söyler; nota nota kilit yok. Akış: tonik akoru + ezgi `MELODY.PLAY_COUNT` (3) kez →
+  (yarı çift yönlüde mikrofon yeniden açılır) → "Dinliyor…" + hafif seviye çubuğu (hedef, Hz ve hata işareti yok) → bitiş:
+  "■ Bitirdim", söylemeye başladıktan sonra sessizlik (`END_SILENCE_MS`, en az ezginin en uzun notası + 0,6 sn; atlanan uzun nota
+  "bitti" sayılmasın) ya da süre (`MAX_SING_FACTOR`, `START_TIMEOUT_MS`). Ölçümler yalnız sayı olarak bellekte; değerlendirmeden sonra atılır.
+- Üretici (B1, js/pure.js `generateMelody`): seviyeler başlangıç 4–5 nota (majör, doğal minör; 4/4; adım ağırlıklı) · orta 6–7
+  (+ armonik minör, 3/4) · ileri 8–10 (+ 6/8, noktalı ritimler). Tempo 70–90. Yazım harf adımı + yarım ses (`scaleNote`).
+- Değerlendirme (B3): `segmentNotes` (perde değişimi `SPLIT_CENTS`/`CHANGE_MS`, boşluk `GAP_MS`, aynı perdede seviye çukuru
+  `DIP_DB` = yeni "na") → `alignMelody` (atlanan / fazla notalar) → `scoreMelody`: perde ±20 sent tam, ±50 kısmi; ritim göreli
+  (öğrencinin temposuna göre), vuruşun %25'i tam, %50'si kısmi; puan %50 perde + %50 ritim. Tempo farkı > %30 yalnız bilgi.
+  `melodyFeedback`: en çok 3 kibar cümle (`TEXTS.MELODY`).
+- Sonuç ekranı: puan / perde / ritim, portede hedef (içi boş nota başı) ve söylenen (yumuşak şerit: doğru yeşil, yakın sarı, uzak soluk;
+  kırmızı yok), açıklamalar, "↻ Tekrar dene" (sonuç yerine geçer) ve "Sonraki →".
+- Yerler: üst menüde "Ezgi" (#ezgi; serbest: seviye, tonlar, tek / 5 / 10 / "Ben durdurana kadar"; son kurulum `solfejlab.ui.v1` → `ezgi`),
+  Serbest çalışma sekmelerinde "Ezgi" bağlantısı, standart sınavın sonunda "Ezgi tekrarı" (`MELODY.EXAM_COUNT` 3, 0 = yok;
+  `EXAM_LEVEL` orta; `EXAM_REPLAYS` 1 ek dinleme). Sınavda kart sınav bölümüne taşınır (`html[data-ezgi-exam]`), duraklatma yok,
+  "Testi Bitir" ezgi bölümünü keser. Kendi sınavını hazırla: ezgi sayısı 0–20, seviye, tonlar, çalım sayısı, tempo (60–75 / 70–90 /
+  85–105), ritim toleransı esnek/orta/sıkı (`CUSTOM_RHYTHM`); eski kayıtlarda `melody` yoksa varsayılanla tamamlanır.
+- Teşhis ekranı `#sumMelody` (ortalamalar, en sık hata türü, ezgi başına açıklamalar); geçmiş kaydına `melody: {n, total, pitch,
+  rhythm, issue}` (eski kayıtlar olduğu gibi okunur), "Önceki testlerim"de etiket. Ayarlar → Standart sınav → "Ezgi tekrarı" (geliştirici).
+- Klasik temada hiçbiri görünmez ve sınavda ezgi bölümü çalışmaz (`isYeniTema()`). e2e: yeni temalı geliştirici senaryoları
+  `MELODY.EXAM_COUNT: 0` ile açılır (`melody: true` ile açık). Sanal şarkıcı ezgiyi kendi temposunda, notalara ±%15 vuruş kayması
+  ve hafif perde sapmasıyla söyler (`__singer.melody`: jitter, cents, skip, speed).

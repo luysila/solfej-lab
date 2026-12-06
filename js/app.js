@@ -37,7 +37,8 @@
 import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
 import { bindYeni, loadWeak, recordWeak } from './yeni.js';
 import { applyColorMode, bindLayout } from './duzen.js';
-import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, listenDelayAfterReopen } from './pure.js';
+import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, listenDelayAfterReopen, melodySummary } from './pure.js';
+import { abortExamPart, bindEzgi, melodyFrame, melodyListening, run as ezgiRun, startExamPart } from './ezgi.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { limiter } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
@@ -219,6 +220,14 @@ export function loadQuestion(q) {
 /** Sınavı kapatır: teşhisi hesaplar, kaydeder, teşhis ekranına geçer */
 export function finishSession() {
   if (!session) return;
+  // Yeni tema: sınavın sonunda "Ezgi tekrarı" bölümü (istek-4 B4). Bitince bu fonksiyon yeniden çağrılır.
+  if (session.melodyRunning) { abortExamPart(); session.melodyRunning = false; }          // "Testi Bitir" ezgi bölümünde
+  else if (!session.drill && !session.aborted && !session.melodyDone && isYeniTema() && activeCfg().MELODY.EXAM_COUNT > 0) {
+    session.melodyRunning = true;
+    cancelFlow();
+    startExamPart(session, () => { session.melodyRunning = false; session.melodyDone = true; finishSession(); });
+    return;
+  }
   setPausedState(false);
   session.finishedAt = Date.now();
   const attempted = session.attempted;
@@ -226,7 +235,9 @@ export function finishSession() {
   assignLastDiag(attempted.length ? computeDiagnostics(attempted, cfg) : null);
   const save = session.drill ? CONFIG.PRACTICE.SAVE_HISTORY : true;   // alıştırma kaydı ayarla kapatılabilir
   if (lastDiag && save && CONFIG.HISTORY.ENABLED && (!session.aborted || CONFIG.HISTORY.SAVE_UNFINISHED || (session.drill && !session.drill.count))) {
-    addHistory(makeHistoryEntry(session, lastDiag, cfg));
+    const entry = makeHistoryEntry(session, lastDiag, cfg);
+    if (session.melody?.results?.length) entry.melody = melodySummary(session.melody.results);   // ezgi sonuçları (eski kayıtlarda yok)
+    addHistory(entry);
   }
   recordWeak(session);                              // yeni tema: zorlanılan konular (sınav da kaydedilir; sınav soruları etkilenmez)
   cancelFlow();
@@ -483,6 +494,7 @@ export function onAnalysisChunk(chunk) {
 export function measureStep(buf, dt, ts) {
   const rms = rootMeanSquare(buf);
   paintLevel(rms);
+  if (melodyListening()) { melodyFrame(buf, rms, dt, ts); return; }   // ezgi: serbest akış kaydı (js/ezgi.js)
   if (paused || fsm.state !== S.LISTENING) {        // çalma / bekleme / duraklatma: ölçüm yok, yalnızca ibre süzülür
     if (IS_DEV) diagRecord(ts, { rms, clarity: 0, pitch: 0, valid: false, dt, listening: false });
     return;
@@ -571,6 +583,7 @@ export function measureStep(buf, dt, ts) {
 export let historyClearArmed = 0;
 export function bindEvents() {
   bindDiag();                                       // geliştirici: algılama tanılama paneli (istek-4 A5)
+  bindEzgi();                                       // yeni tema: ezgi tekrarı (istek-4 B4)
   bindLayout();                                     // yeni tema: düzen (tutamaklar, kart sırası; kişisel düzen okunur)
   bindYeni();                                       // yeni tema: ana ekran "▶ Çal", "Önceki testlerim" paneli
   ui.startBtn.addEventListener('click', () => onStartExam({ repeat: examTab === 'custom' }));   // özel sekmedeki teşhis ekranında aynı özel sınav
@@ -755,7 +768,7 @@ function exposeApis() {
       get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
       get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
       get limiter() { return limiter; }, get halfDuplex() { return halfDuplex(); }, get lastReopenMs() { return lastReopenMs; },
-      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get diagWin() { return diagWin; },
+      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, get diagWin() { return diagWin; },
     };
   }
 }   // exposeApis

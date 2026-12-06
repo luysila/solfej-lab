@@ -1224,4 +1224,24 @@ test('Ezgi değerlendirme: bölütleme, eşleme, perde ve göreli ritim puanı, 
   // Aynı perdede art arda iki nota kısa sessizlikle ayrılır
   const rep = Array.from({ length: 31 }, (_, k) => ({ t: k * 20, midi: k >= 13 && k <= 17 ? NaN : 60 }));   // 0–240 ms · 100 ms sessiz · 360–600 ms
   assert.equal(P.segmentNotes(rep, M).length, 2);
+  // Perde sürerken seviye çukuru ("na na") da ayırır; düz seviyede tek nota
+  const dip = Array.from({ length: 31 }, (_, k) => ({ t: k * 20, midi: 60, db: k >= 14 && k <= 16 ? -40 : -20 }));
+  assert.equal(P.segmentNotes(dip, M).length, 2);
+  assert.equal(P.segmentNotes(dip.map((f) => ({ ...f, db: -20 + Math.sin(f.t / 30) * 3 })), M).length, 1, 'küçük seviye dalgası bölmez');
+});
+
+test('istek-4 B4: özel sınavda ezgi ayarları (eski kayıt, dönüşüm, doğrulama)', () => {
+  const old = P.normalizeCustomExam({ name: 'Eski', counts: { single: 2, double: 0, triple: 0 } });
+  assert.equal(old.melody.count, C.DEFAULT_CONFIG.MELODY.EXAM_COUNT, 'eski kayıtta ezgi varsayılanla tamamlanır');
+  assert.deepEqual(old.melody.modes, C.DEFAULT_CONFIG.MELODY.MODES);
+  const ex = P.normalizeCustomExam({ name: 'E', counts: { single: 1, double: 0, triple: 0 },
+    melody: { count: 99, level: 'ileri', modes: ['minor', 'x'], playCount: 2, tempoMin: 60, tempoMax: 75, rhythm: 'siki' } });
+  assert.deepEqual([ex.melody.count, ex.melody.level, ex.melody.modes, ex.melody.playCount, ex.melody.tempoMin, ex.melody.rhythm], [20, 'ileri', ['minor'], 2, 60, 'siki']);
+  const cfg = P.customExamToConfig(ex, C.DEFAULT_CONFIG);
+  assert.deepEqual([cfg.MELODY.EXAM_COUNT, cfg.MELODY.EXAM_LEVEL, cfg.MELODY.MODES, cfg.MELODY.PLAY_COUNT, cfg.MELODY.TEMPO_MAX, cfg.MELODY.RHYTHM_FULL], [20, 'ileri', ['minor'], 2, 75, 0.15]);
+  assert.deepEqual(P.validateConfig(cfg), []);
+  assert.deepEqual(C.DEFAULT_CONFIG.MELODY.MODES, ['major', 'minor', 'harmonic'], 'genel ayar değişmez');
+  assert.match(P.validateCustomExam({ ...ex, melody: { ...ex.melody, modes: [] } }).join(), /ton seçilmemiş/);
+  const s = P.melodySummary([{ total: 90, pitch: 100, rhythm: 80, issue: 'ritim' }, { total: 70, pitch: 60, rhythm: 80, issue: 'ritim' }, { total: 80, pitch: 80, rhythm: 80, issue: 'perde' }]);
+  assert.deepEqual(s, { n: 3, total: 80, pitch: 80, rhythm: 80, issue: 'ritim' });
 });

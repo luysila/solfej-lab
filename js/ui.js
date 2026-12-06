@@ -129,7 +129,7 @@ export const drillActive = () => isDrill() && fsm.state !== S.IDLE && fsm.state 
 /** Sınav akışının etkin ayarı: oturum varsa oturumun (özel sınavda kendi ayarı), yoksa genel CONFIG */
 export const activeCfg = () => session?.cfg ?? CONFIG;
 /** Şu an duraklatılabilir mi? Sınav sürerken ya da serbest çalışmada çalım / dinleme / doğrulama sırasında */
-export const canPauseNow = () => !paused && (examActive() || drillActive() || (mode === 'practice' && !session && [S.PLAYING, S.LISTENING, S.VERIFIED].includes(fsm.state)));
+export const canPauseNow = () => !paused && !ezgiExamBusy() && (examActive() || drillActive() || (mode === 'practice' && !session && [S.PLAYING, S.LISTENING, S.VERIFIED].includes(fsm.state)));
 export const gaugeRange = () => Math.max(CONFIG.UI.GAUGE_RANGE_CENTS, activeCfg().WARNING_CENTS + 5);
 export const biasRange  = () => Math.max(30, Math.round(activeCfg().TOLERANCE_CENTS * 1.5));
 
@@ -432,6 +432,8 @@ export function renderAll() {
 
 export function showAlert(msg) { ui.alert.textContent = msg; ui.alert.hidden = false; }
 export function hideAlert()    { ui.alert.hidden = true; }
+// Sınavın ezgi bölümü sürerken duraklatma yok (ezgi kendi akışını yönetir; js/ezgi.js)
+export const ezgiExamBusy = () => document.documentElement.dataset.ezgiExam !== undefined;
 // Yarı çift yönlü ses: '' · 'preparing' (mikrofon yeniden açılıyor) · 'ready' (şimdi söyle)
 export let duplexPhase = '';
 export function assignDuplexPhase(v) { duplexPhase = v; }
@@ -530,7 +532,8 @@ export function updateHeaderText() {
     el('b', null, `${total} soru`),
     document.createTextNode(` · ${parts.join(', ')} · ${CONFIG.QUESTION_ORDER === 'grouped' ? 'sıra: tek → iki → üç' : 'karışık sıra'}`
       + ` · ±${CONFIG.TOLERANCE_CENTS} sent · ${sec} sn tutma · register ${midiName(CONFIG.REGISTER.minMidi)}–${midiName(CONFIG.REGISTER.maxMidi)}`
-      + (lim > 0 ? ` · soru başına ${lim} sn` : '')),
+      + (lim > 0 ? ` · soru başına ${lim} sn` : '')
+      + (isYeniTema() && CONFIG.MELODY.EXAM_COUNT > 0 ? ` · sonunda ${CONFIG.MELODY.EXAM_COUNT} ezgi` : '')),   // ezgi tekrarı (istek-4 B4)
   );
   setText(ui.contourSpan, nf0.format(CONFIG.UI.CONTOUR_SECONDS));
   setText(ui.staffSpan, nf0.format(CONFIG.UI.CONTOUR_SECONDS));

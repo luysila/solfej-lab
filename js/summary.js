@@ -2,7 +2,7 @@
 // Teşhis ekranı (sınav sonucu) ve "Önceki testlerim" (localStorage geçmişi, puan grafiği).
 
 import { CONFIG } from './config.js';
-import { KINDS, KIND_DETAIL, KIND_LABEL, MINUS, TENDENCY_LABEL, clamp, isYeniTema, fmtSigned, normalizeHistory, tendencyOf } from './pure.js';
+import { KINDS, KIND_DETAIL, KIND_LABEL, MELODY_ISSUE_LABEL, MINUS, TENDENCY_LABEL, clamp, isYeniTema, fmtSigned, melodySummary, normalizeHistory, tendencyOf } from './pure.js';
 import { biasRange, dateFmt, el, fmtDuration, lastDiag, nf0, nf1, nf2, nfMax1, prefersReducedMotion, session, setText, shortDay, showNotice, ui } from './ui.js';
 import { T, storageGet, storageRemove, storageSet } from './settings.js';
 import { loadUiState, saveUiState } from './nav.js';
@@ -102,8 +102,29 @@ export function renderAnswers(sess) {
     return li;
   }));
 }
+/** Teşhis ekranında ezgi bölümü (yeni tema; sınavda ezgi tekrarı yapıldıysa) */
+export function renderMelodySummary(sess) {
+  const box = document.getElementById('sumMelody');
+  if (!box) return;
+  const res = sess?.melody?.results || [];
+  box.hidden = !res.length || !isYeniTema();
+  if (box.hidden) { box.replaceChildren(); return; }
+  const s = melodySummary(res);
+  const head = el('p', 'sum-melody-head', `Puan ${s.total} · Perde ${s.pitch} · Ritim ${s.rhythm}${s.issue ? ` · en sık: ${MELODY_ISSUE_LABEL[s.issue]}` : ''}`);
+  const list = el('ol', 'sum-melody-list');
+  for (const r of res) {
+    const li = el('li');
+    li.append(el('b', null, `${r.title} — ${r.total}`));
+    const fb = el('ul', 'ezgi-feedback');
+    for (const t of r.fb) fb.append(el('li', null, t));
+    li.append(fb);
+    list.append(li);
+  }
+  box.replaceChildren(el('h3', 'set-h3', T('MELODY.title')), head, list);
+}
 export function showSummary() {
   renderSummary(lastDiag, session);
+  renderMelodySummary(session);
   ui.summaryPanel.hidden = false;
   renderHistory();
   ui.summaryPanel.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -198,6 +219,7 @@ export function historyItem(e) {
   ].filter(Boolean);
   if (e.name) tags.unshift(`“${e.name}”`);       // özel sınavın adı (eski kayıtlarda yok)
   if (e.mode === 'drill') tags.unshift(T('tagDrill'));
+  if (e.melody) tags.push(`ezgi ${e.melody.total} (perde ${e.melody.pitch} · ritim ${e.melody.rhythm})`);   // eski kayıtlarda yok
   meta.append(...tags.map((t) => el('span', null, t)));
   const score = el('div', 'h-score');
   score.append(el('b', null, nfMax1.format(e.score)), el('span', 'muted', ' puan'));

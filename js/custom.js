@@ -4,7 +4,7 @@
 // Doğrulama ve CONFIG'e çevirme js/pure.js'te (validateCustomExam, customExamToConfig); ayar yalnız o oturuma uygulanır.
 
 import { CONFIG } from './config.js';
-import { INTERVAL_TYPES, INVERSIONS, KINDS, KIND_LABEL, S, TYPE_BY_ID, deepClone, defaultCustomExam, estimateExamMinutes, midiName, normalizeCustomExam, normalizeCustomExams, validateCustomExam } from './pure.js';
+import { CUSTOM_TEMPOS, deepClone, defaultCustomExam, estimateExamMinutes, INTERVAL_TYPES, INVERSIONS, isYeniTema, KIND_LABEL, KINDS, MELODY_LEVEL_LABEL, MELODY_LEVELS, MELODY_MODE_LABEL, MELODY_MODES, midiName, normalizeCustomExam, normalizeCustomExams, S, TYPE_BY_ID, validateCustomExam } from './pure.js';
 import { el, examActive, fsm, mode, session, setText, showNotice, ui, updateHeaderText } from './ui.js';
 import { MIDI_OPTIONS, T, storageGet, storageSet } from './settings.js';
 import { onStartExam } from './app.js';
@@ -176,6 +176,28 @@ export function buildCustomUI() {
   reg.append(midiSelect('cxRegMin', () => draft.register.minMidi, (v) => { draft.register.minMidi = v; }), el('span', 'muted', '–'),
     midiSelect('cxRegMax', () => draft.register.maxMidi, (v) => { draft.register.maxMidi = v; }));
 
+  // Ezgi tekrarı (yalnız yeni tema; klasikte .only-yeni gizli)
+  const mchips = (name, opts, isOn, onClick) => {
+    const box = el('div', 'chips-row');
+    refs[name] = opts.map(([value, label, key]) => {
+      const b = key ? textChip(key, () => { onClick(value); renderCustom(); }) : chip(label, null, () => { onClick(value); renderCustom(); });
+      b.dataset.value = String(value);
+      box.append(b);
+      return { b, on: () => isOn(value) };
+    });
+    return box;
+  };
+  const mel = () => draft.melody;
+  const melodyRows = [
+    row('cxMelodyCount', stepper('cxMelodyCount', () => mel().count, (v) => { mel().count = v; }, { min: 0, max: 20 })),
+    row('cxMelodyLevel', mchips('mLevel', MELODY_LEVELS.map((lv) => [lv, MELODY_LEVEL_LABEL[lv]]), (v) => mel().level === v, (v) => { mel().level = v; })),
+    row('cxMelodyModes', mchips('mModes', MELODY_MODES.map((m) => [m, MELODY_MODE_LABEL[m]]), (v) => mel().modes.includes(v), (v) => toggle(mel().modes, v))),
+    row('cxMelodyPlays', stepper('cxMelodyPlays', () => mel().playCount, (v) => { mel().playCount = v; }, { min: 1, max: 5, fmt: (v) => `${v} kez` })),
+    row('cxMelodyTempo', mchips('mTempo', CUSTOM_TEMPOS.map(([a, b]) => [`${a}-${b}`, `${a}–${b}`]), (v) => v === `${mel().tempoMin}-${mel().tempoMax}`, (v) => { [mel().tempoMin, mel().tempoMax] = v.split('-').map(Number); })),
+    row('cxMelodyRhythm', mchips('mRhythm', [['esnek', null, 'cxRhythmLoose'], ['orta', null, 'cxRhythmMid'], ['siki', null, 'cxRhythmStrict']], (v) => mel().rhythm === v, (v) => { mel().rhythm = v; })),
+  ];
+  for (const r of melodyRows) r.classList.add('only-yeni');
+
   const grid = el('div', 'cx-grid');
   grid.append(
     row('cxName', name),
@@ -193,6 +215,7 @@ export function buildCustomUI() {
     row('cxFeedback', choice('feedback', [[true, 'cxFeedbackOn'], [false, 'cxFeedbackOff']], () => draft.liveFeedback, (v) => { draft.liveFeedback = v; })),
     row('cxTolerance', choice('tolerance', [[30, 'cxTolLoose'], [20, 'cxTolDefault'], [10, 'cxTolStrict']], () => draft.tolerance, (v) => { draft.tolerance = v; })),
     row('cxSustain', stepper('cxSustain', () => draft.sustainMs, (v) => { draft.sustainMs = v; }, { min: 100, max: 2000, step: 50, fmt: (v) => `${(v / 1000).toLocaleString('tr-TR', { minimumFractionDigits: 2 })} sn` })),
+    ...melodyRows,
   );
 
   // Sınavlarım
@@ -209,7 +232,8 @@ export function renderCustom() {
   if (!built) return;
   if (document.activeElement !== refs.name) refs.name.value = draft.name;
   for (const k of KINDS) { const r = refs[`cxCount-${k}`]; setText(r.val, r.fmt(r.get())); r.minus.disabled = r.get() <= r.min; r.plus.disabled = r.get() >= r.max; }
-  const rs = refs.cxSustain; setText(rs.val, rs.fmt(rs.get())); rs.minus.disabled = rs.get() <= rs.min; rs.plus.disabled = rs.get() >= rs.max;
+  for (const id of ['cxSustain', 'cxMelodyCount', 'cxMelodyPlays']) { const rs = refs[id]; setText(rs.val, rs.fmt(rs.get())); rs.minus.disabled = rs.get() <= rs.min; rs.plus.disabled = rs.get() >= rs.max; }
+  for (const name of ['mLevel', 'mModes', 'mTempo', 'mRhythm']) for (const r of refs[name]) r.b.setAttribute('aria-pressed', String(r.on()));
   for (const b of refs.intervals) b.setAttribute('aria-pressed', String(draft.intervals.includes(b.dataset.value)));
   for (const b of refs.chords) b.setAttribute('aria-pressed', String(draft.chords.includes(b.dataset.value)));
   for (const b of refs.inversions) b.setAttribute('aria-pressed', String(draft.inversions.includes(b.dataset.value)));
@@ -220,7 +244,8 @@ export function renderCustom() {
   refs.cxRegMin.s.value = String(draft.register.minMidi);
   refs.cxRegMax.s.value = String(draft.register.maxMidi);
   const total = KINDS.reduce((s, k) => s + draft.counts[k], 0);
-  setText(refs.summary, `${total} soru · yaklaşık ${estimateExamMinutes(draft, CONFIG.AUDIO)} dk`);
+  const nMel = isYeniTema() ? draft.melody.count : 0;
+  setText(refs.summary, `${total} soru${nMel ? ` + ${nMel} ezgi` : ''} · yaklaşık ${estimateExamMinutes(draft, CONFIG.AUDIO)} dk`);
   const errs = validateCustomExam(draft, CONFIG);
   setText(refs.error, errs.join(' · '));
   refs.start.disabled = errs.length > 0;
@@ -244,6 +269,7 @@ export function saveDraft() {
 }
 function examSummary(ex) {
   const parts = KINDS.filter((k) => ex.counts[k] > 0).map((k) => `${ex.counts[k]} ${KIND_LABEL[k].toLocaleLowerCase('tr')}`);
+  if (isYeniTema() && ex.melody?.count > 0) parts.push(`${ex.melody.count} ezgi`);   // ezgi tekrarı (yeni tema)
   return `${parts.join(', ') || '—'} · ±${ex.tolerance} sent · ~${estimateExamMinutes(ex, CONFIG.AUDIO)} dk`;
 }
 export function renderExamList() {

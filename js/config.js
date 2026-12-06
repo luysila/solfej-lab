@@ -253,7 +253,7 @@ export const CONFIG = {
     BETWEEN_S: 1.4,               // tekrar çalımlar arası (sn)
     LEGATO: 0.92,                 // her nota süresinin çalınan kısmı (kalan kısa boşluk notaları ayırır)
     // Söyleme ve bitiş
-    END_SILENCE_MS: 1500,         // bir şey söylendikten sonra bu kadar sessizlik → bitti
+    END_SILENCE_MS: 1500,         // bir şey söylendikten sonra bu kadar sessizlik → bitti (en az ezginin en uzun notası + 0,6 sn)
     MAX_SING_FACTOR: 2.5,         // en uzun söyleme süresi = melodinin süresi × bu + 4 sn
     START_TIMEOUT_MS: 15000,      // hiç başlanmazsa bu süre sonra soru biter
     // Bölütleme (söylenen perde çizgisi → notalar)
@@ -261,6 +261,7 @@ export const CONFIG = {
     GAP_MS: 70,                   // bu kadar uzun sessizlik/kopma → yeni nota
     SPLIT_CENTS: 70,              // perde parçanın ortancasından bu kadar uzaklaşırsa …
     CHANGE_MS: 60,                // … ve en az bu kadar sürerse yeni nota (vibrato ve kaymalar tek nota sayılır)
+    DIP_DB: 9,                    // aynı perdede seviye bu kadar düşüp yeniden yükselirse yeni nota ("na" hecesi); 0 = kapalı
     // Puanlama (toplam 100)
     WEIGHT_PITCH: 0.5,            // perde ağırlığı (ritim = 1 − bu)
     PITCH_FULL_CENTS: 20,         // ±20 sent tam puan …
@@ -515,6 +516,16 @@ export const CONFIG = {
     cxTolDefault: 'Varsayılan ±20',
     cxTolStrict: 'Sıkı ±10',
     cxSustain: 'Tutma süresi',
+    // Özel sınav: ezgi tekrarı (yalnız yeni tema; istek-4 B4)
+    cxMelodyCount: 'Ezgi sayısı',
+    cxMelodyLevel: 'Ezgi seviyesi',
+    cxMelodyModes: 'Ezgi tonları',
+    cxMelodyPlays: 'Ezgi kaç kez çalınsın',
+    cxMelodyTempo: 'Ezgi temposu',
+    cxMelodyRhythm: 'Ritim toleransı',
+    cxRhythmLoose: 'Esnek',
+    cxRhythmMid: 'Orta',
+    cxRhythmStrict: 'Sıkı',
     btnCxStart: '▶ Bu sınavı başlat',
     btnCxSave: 'Kaydet',
     btnCxReset: 'Sıfırla',

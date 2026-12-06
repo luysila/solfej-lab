@@ -503,6 +503,9 @@ export function orderForSinging(notes, singOrder = 'bass') {
 // KENDİ SINAVIN — kompakt pencereden gelen tanım → doğrulama → oturuma özel CONFIG (genel CONFIG değişmez)
 // ───────────────────────────────────────────────────────────────────────
 export const CUSTOM_TIME_LIMITS = [0, 15, 30, 60];
+// Özel sınav ezgi ayarları: ritim toleransı (vuruşun kesri: tam · kısmi) ve tempo aralıkları (istek-4 B4)
+export const CUSTOM_RHYTHM = { esnek: [0.35, 0.65], orta: [0.25, 0.5], siki: [0.15, 0.35] };
+export const CUSTOM_TEMPOS = [[60, 75], [70, 90], [85, 105]];
 export const CUSTOM_TOLERANCES = { 30: 50, 20: 35, 10: 25 };   // tolerans → sarı bant sınırı (esnek · varsayılan · sıkı)
 export const CUSTOM_REVEALS = ['after', 'end', 'session', 'never'];
 export const CUSTOM_CHORDS = ['major', 'minor', 'augmented', 'diminished'];
@@ -525,6 +528,11 @@ export function defaultCustomExam(cfg = CONFIG) {
     liveFeedback: cfg.EXAM.LIVE_FEEDBACK,
     tolerance: CUSTOM_TOLERANCES[cfg.TOLERANCE_CENTS] ? cfg.TOLERANCE_CENTS : 20,
     sustainMs: cfg.SUSTAIN_TIME_MS,
+    melody: {                                       // ezgi tekrarı (yalnız yeni temada uygulanır)
+      count: cfg.MELODY.EXAM_COUNT, level: cfg.MELODY.EXAM_LEVEL, modes: [...cfg.MELODY.MODES], playCount: cfg.MELODY.PLAY_COUNT,
+      tempoMin: cfg.MELODY.TEMPO_MIN, tempoMax: cfg.MELODY.TEMPO_MAX,
+      rhythm: Object.keys(CUSTOM_RHYTHM).find((k) => CUSTOM_RHYTHM[k][0] === cfg.MELODY.RHYTHM_FULL) ?? 'orta',
+    },
   };
 }
 /** Dışarıdan / kayıttan gelen tanımı varsayılanlarla tamamlar, türleri düzeltir (bilinmeyen değerler atılır) */
@@ -550,6 +558,13 @@ export function normalizeCustomExam(raw, cfg = CONFIG) {
     liveFeedback: typeof x.liveFeedback === 'boolean' ? x.liveFeedback : d.liveFeedback,
     tolerance: CUSTOM_TOLERANCES[+x.tolerance] ? +x.tolerance : d.tolerance,
     sustainMs: int(x.sustainMs, 50, 3000, d.sustainMs),
+    melody: (() => {                                // eski kayıtlarda yok → varsayılan
+      const m = isPlainObject(x.melody) ? x.melody : {}, dm = d.melody;
+      const tempo = CUSTOM_TEMPOS.find(([a, b]) => a === +m.tempoMin && b === +m.tempoMax) ?? [dm.tempoMin, dm.tempoMax];
+      const modes = list(m.modes, MELODY_MODES, dm.modes);
+      return { count: int(m.count, 0, 20, dm.count), level: pick(m.level, MELODY_LEVELS, dm.level), modes: modes.length ? modes : dm.modes,
+        playCount: int(m.playCount, 1, 5, dm.playCount), tempoMin: tempo[0], tempoMax: tempo[1], rhythm: pick(m.rhythm, Object.keys(CUSTOM_RHYTHM), dm.rhythm) };
+    })(),
   };
   if (typeof x.id === 'string') out.id = x.id.slice(0, 40);
   if (Number.isFinite(x.savedAt)) out.savedAt = x.savedAt;
@@ -578,7 +593,13 @@ export function customExamToConfig(ex, base = CONFIG) {
     TOLERANCE_CENTS: ex.tolerance,
     WARNING_CENTS: CUSTOM_TOLERANCES[ex.tolerance] ?? Math.round(ex.tolerance * 1.75),
     SUSTAIN_TIME_MS: ex.sustainMs,
+    MELODY: ex.melody ? {
+      EXAM_COUNT: ex.melody.count, EXAM_LEVEL: ex.melody.level, PLAY_COUNT: ex.melody.playCount,
+      TEMPO_MIN: ex.melody.tempoMin, TEMPO_MAX: ex.melody.tempoMax,
+      RHYTHM_FULL: CUSTOM_RHYTHM[ex.melody.rhythm][0], RHYTHM_PARTIAL: CUSTOM_RHYTHM[ex.melody.rhythm][1],
+    } : {},
   });
+  if (ex.melody) out.MELODY.MODES = [...ex.melody.modes];   // liste birleştirilmez, değiştirilir
   // Ağırlık sözlükleri birleştirilmez, tümüyle değiştirilir (yoksa standart sınavın seçilmeyen akorları kalırdı)
   out.CHORD_RULES.MAIN_WEIGHTS = Object.fromEntries((ruleOn || main.length ? (ruleOn ? main : ex.chords) : alt).map((id) => [id, 1]));
   out.CHORD_RULES.INVERSIONS = invW;
@@ -594,6 +615,7 @@ export function validateCustomExam(ex, base = CONFIG) {
   if (ex.counts?.triple > 0 && !ex.chords?.length) errs.push('Üç ses sorusu var ama akor seçilmemiş');
   if (ex.counts?.triple > 0 && !ex.inversions?.length) errs.push('Üç ses sorusu var ama akor durumu seçilmemiş');
   if (!(ex.register?.maxMidi > ex.register?.minMidi)) errs.push('Ses aralığının üst sınırı alt sınırdan yüksek olmalı');
+  if (ex.melody?.count > 0 && !ex.melody.modes?.length) errs.push('Ezgi var ama ton seçilmemiş');
   if (errs.length) return errs;
   try { generateSession(customExamToConfig(ex, base), mulberry32(1)); }   // dar register vb. burada yakalanır
   catch (err) { errs.push(err.code === 'REGISTER' ? `Ses aralığı çok dar: ${err.message}` : err.message); }
@@ -607,6 +629,7 @@ export function estimateExamMinutes(ex, audio = CONFIG.AUDIO) {
     const n = ex.counts?.[k] || 0;
     sec += n * (per[k] + playbackDuration(ex.playback, voices[k], audio) - audio.CHORD_DURATION_S);
   }
+  if (ex.melody?.count > 0 && isYeniTema()) sec += ex.melody.count * (15 + 6 * (ex.melody.playCount || 1));   // ezgi: dinleme + söyleme (yaklaşık)
   return Math.max(1, Math.round(sec / 60));
 }
 /** Kayıtlı sınav listesi: geçersizleri at, en fazla max tane */
@@ -1763,17 +1786,18 @@ export function tonicChord(mel, cfg = CONFIG) {
 }
 
 // ── Ezgi değerlendirme (istek-4 B3): ölçüm kareleri → notalar → hedefle eşleme → perde + ritim puanı → kısa açıklamalar ──
-// Kare: { t (ms), midi (medyan süzgeçten geçmiş; geçersizse NaN) }. Ses kaydı tutulmaz; yalnızca bu sayılar.
+// Kare: { t (ms), midi (medyan süzgeçten geçmiş; geçersizse NaN), db (seviye, isteğe bağlı) }. Ses kaydı tutulmaz; yalnızca bu sayılar.
 const medianOf = (arr) => { const s = [...arr].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 /**
  * Perde çizgisini notalara böler: kopma (> GAP_MS) ya da parçanın ortancasından SPLIT_CENTS'ten fazla, en az CHANGE_MS süren
- * sapma yeni nota başlatır (vibrato ve kısa kaymalar aynı notada kalır). MIN_NOTE_MS'ten kısa parçalar yok sayılır.
+ * sapma yeni nota başlatır (vibrato ve kısa kaymalar aynı notada kalır). Aynı perdede art arda "na"lar için seviye çukuru:
+ * parçanın tepesinden DIP_DB aşağı inip yeniden yükselen seviye de yeni nota başlatır. MIN_NOTE_MS'ten kısa parçalar yok sayılır.
  * @returns {{start, end, dur, midi}[]}
  */
 export function segmentNotes(frames, M) {
   const segs = [];
   let cur = null, pend = [];
-  const startSeg = (fs) => ({ start: fs[0].t, lastT: fs.at(-1).t, vals: fs.map((f) => f.midi) });
+  const startSeg = (fs) => ({ start: fs[0].t, lastT: fs.at(-1).t, vals: fs.map((f) => f.midi), peak: Math.max(-Infinity, ...fs.map((f) => (Number.isFinite(f.db) ? f.db : -Infinity))), dipT: null });
   const close = () => {
     if (cur && cur.lastT - cur.start >= M.MIN_NOTE_MS) segs.push({ start: cur.start, end: cur.lastT, dur: cur.lastT - cur.start, midi: medianOf(cur.vals) });
     cur = null;
@@ -1787,6 +1811,13 @@ export function segmentNotes(frames, M) {
     }
     if (!cur) { cur = startSeg([f]); continue; }
     if (f.t - ref > M.GAP_MS) { absorbPend(); close(); cur = startSeg([f]); continue; }
+    if (Number.isFinite(f.db) && M.DIP_DB > 0) {         // seviye çukuru → yeni hece ("na na")
+      if (cur.dipT === null && f.db < cur.peak - M.DIP_DB) cur.dipT = f.t;
+      else if (cur.dipT !== null && f.db >= cur.peak - M.DIP_DB / 2 && Math.abs(f.midi - medianOf(cur.vals)) * 100 <= M.SPLIT_CENTS) {
+        absorbPend(); close(); cur = startSeg([f]); continue;
+      }
+      if (cur.dipT === null) cur.peak = Math.max(cur.peak, f.db);
+    }
     if (Math.abs(f.midi - medianOf(cur.vals)) * 100 > M.SPLIT_CENTS) {
       pend.push(f);
       if (pend.at(-1).t - pend[0].t >= M.CHANGE_MS) { close(); cur = startSeg(pend); pend = []; }
@@ -1877,7 +1908,7 @@ export function scoreMelody(mel, segs, M, fold = true) {
     trend = h2 / h1 - 1;                                     // < 0: hızlandı (dörtlük kısaldı)
   }
   const extra = al.extra.filter((j) => segs[j].dur >= 150).length;
-  return { pitch, rhythm, total, notes: per, missed: al.missed, extra, msPerQ, tempoRatio, trend, sung: segs.length, nothing: !segs.length };
+  return { pitch, rhythm, total, notes: per, pairs: al.pairs, missed: al.missed, extra, msPerQ, tempoRatio, trend, sung: segs.length, nothing: !segs.length };
 }
 /** En önemli en fazla FEEDBACK_MAX hatayı kısa, kibar cümlelere çevirir (metinler TEXTS.MELODY); hata yoksa övgü */
 export function melodyFeedback(score, T, M) {
@@ -1901,6 +1932,14 @@ export function melodyFeedback(score, T, M) {
   if (tempoInfo && out.length < M.FEEDBACK_MAX) out.push(tempoInfo);
   return out;
 }
+/** Sınavın ezgi sonuçlarının özeti (geçmiş kaydı): ortalama puanlar ve en sık hata türü */
+export function melodySummary(results) {
+  const n = results.length, avg = (k) => (n ? Math.round(results.reduce((s, r) => s + (r[k] || 0), 0) / n) : 0);
+  const issues = results.map((r) => r.issue).filter(Boolean);
+  const top = issues.sort((a, b) => issues.filter((x) => x === b).length - issues.filter((x) => x === a).length)[0] ?? null;
+  return { n, total: avg('total'), pitch: avg('pitch'), rhythm: avg('rhythm'), issue: top };
+}
+export const MELODY_ISSUE_LABEL = { perde: 'perde', ritim: 'ritim', atlama: 'atlanan nota' };
 /** En sık hata türü (teşhis ve geçmiş için): 'perde' | 'ritim' | 'atlama' | null */
 export function melodyMainIssue(scores) {
   const c = { perde: 0, ritim: 0, atlama: 0 };
@@ -1989,6 +2028,7 @@ export function validateConfig(cfg) {
   num(MM.MAX_SING_FACTOR, 1, 10, 'MELODY.MAX_SING_FACTOR');
   num(MM.START_TIMEOUT_MS, 2000, 120000, 'MELODY.START_TIMEOUT_MS');
   for (const k of ['MIN_NOTE_MS', 'GAP_MS', 'CHANGE_MS']) num(MM[k], 0, 1000, `MELODY.${k}`);
+  num(MM.DIP_DB, 0, 40, 'MELODY.DIP_DB');
   num(MM.SPLIT_CENTS, 20, 300, 'MELODY.SPLIT_CENTS');
   num(MM.WEIGHT_PITCH, 0, 1, 'MELODY.WEIGHT_PITCH');
   num(MM.PITCH_FULL_CENTS, 1, 200, 'MELODY.PITCH_FULL_CENTS');

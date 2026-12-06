@@ -43,7 +43,8 @@ const USER_BASE = `http://127.0.0.1:${server.address().port}/index.html`;       
 const BASE = `http://127.0.0.1:${server.address().port}/gelistirici/index.html`;          // geliştirici sitesi (A–M)
 
 const SINGER = `(() => {
-  const S = window.__singer = { bias: 9, jitter: 3, reactMs: 120, level: 0.3, octave: {}, silent: new Set(), wrongFirst: {}, delay: {}, enabled: true, practiceOctave: 0 };
+  const S = window.__singer = { bias: 9, jitter: 3, reactMs: 120, level: 0.3, octave: {}, silent: new Set(), wrongFirst: {}, delay: {}, enabled: true, practiceOctave: 0,
+    melody: { jitter: 0.15, cents: 8, skip: -1, speed: 1, startMs: 400, octave: 0 } };
   navigator.mediaDevices.getUserMedia = async () => {
     const ctx = new AudioContext();
     try { await ctx.resume(); } catch {}
@@ -57,6 +58,24 @@ const SINGER = `(() => {
       const d = window.__dbg;
       const mute = () => g.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
       if (!d || !S.enabled) return mute();
+      // Ezgi (istek-4 B5): melodiyi kendi temposunda söyler; notalara ±jitter vuruş kayması, hafif perde sapması, istenirse bir notayı atlar
+      const ez = d.ezgi;
+      if (ez && ez.phase === 'listening' && ez.mel) {
+        const M = S.melody, mel = ez.mel, key = mel.title + '|' + ez.index + '|' + ez.t0;
+        if (S._mk !== key) { S._mk = key; S._mj = mel.notes.map(() => (Math.random() * 2 - 1) * M.jitter); S._mc = mel.notes.map(() => (Math.random() * 2 - 1) * M.cents); }
+        const msPerQ = 60000 / mel.tempo / mel.beat * M.speed, beatMs = msPerQ * mel.beat;
+        const t = performance.now() - ez.t0 - M.startMs;
+        const on = (k) => mel.notes[k].start * msPerQ + S._mj[k] * beatMs;
+        let k = -1;
+        for (let i = 0; i < mel.notes.length; i++) if (t >= on(i)) k = i;
+        if (k < 0 || k === M.skip) return mute();
+        const end = k + 1 < mel.notes.length ? on(k + 1) - 90 : on(k) + mel.notes[k].dur * msPerQ * 0.9;   // "na" arası kısa boşluk
+        if (t > end) return mute();
+        const n = mel.notes[k];
+        osc.frequency.setTargetAtTime(n.freq * Math.pow(2, M.octave + S._mc[k] / 1200), ctx.currentTime, 0.006);
+        g.gain.setTargetAtTime(S.level, ctx.currentTime, 0.008);
+        return;
+      }
       const st = d.state, ex = d.exercise, sess = d.session, qi = sess ? sess.index : -1;
       const key = st + '|' + qi + '|' + (ex && ex.index);
       if (key !== lastKey) { lastKey = key; listenStart = performance.now(); }
@@ -118,11 +137,13 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
   if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
   // Geliştiricide mobil ses düzeltmeleri varsayılan açık; eski senaryolar kapalı açar (mobileFix: true ile açık)
+  // Yeni temalı geliştirici senaryolarında sınavın ezgi bölümü varsayılan kapalı (melody: true ile açık; P senaryosu)
+  if (site === 'dev' && theme === 'yeni' && !melody) overrides = { ...overrides, MELODY: { EXAM_COUNT: 0, ...(overrides?.MELODY || {}) } };
   if (site === 'dev' && !mobileFix) overrides = { ...overrides, AUDIO: { ...(overrides?.AUDIO || {}), MOBILE_FIX: false } };
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);
@@ -1672,6 +1693,93 @@ if (run('O')) {
     log('tanılama kaydı:', JSON.stringify({ keys: Object.keys(j), samples: j.samples.length, mic: j.micSettings }));
     assert.equal(j.analysis, 'worklet');
     assert.ok(j.samples.length > 0 && Object.keys(j.samples[0]).every((k) => ['t', 'rmsDb', 'clarity', 'pitchHz', 'validRatio10s', 'intervalMs'].includes(k)), 'yalnız sayılar');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+}
+
+// ═══ SENARYO P: istek-4 Bölüm B — ezgi tekrarı (yeni tema; sanal şarkıcı ezgiyi söyler) ═══
+if (run('P')) {
+  log('P) ezgi tekrarı (yeni tema)');
+  const ezgiState = (page) => page.evaluate(() => {
+    const e = window.__dbg.ezgi, g = (id) => document.getElementById(id);
+    return { phase: e?.phase ?? null, total: e?.last?.score.total, pitch: e?.last?.score.pitch, rhythm: e?.last?.score.rhythm, missed: e?.last?.score.missed,
+      fb: [...g('ezgiFeedback').children].map((li) => li.textContent), status: g('ezgiStatus').textContent, title: g('ezgiTitle').textContent };
+  });
+  // 1) Serbest çalışma, masaüstü: tek ezgi; küçük zaman kaymaları (±%15 vuruş) ve hafif perde sapmaları → yüksek puan
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } },
+      { theme: 'yeni', hash: 'ezgi', width: 1280, height: 900 });
+    await page.evaluate(() => { window.__singer.melody.jitter = 0.15; window.__singer.melody.cents = 8; });
+    const setupVisible = await page.evaluate(() => !document.getElementById('ezgiSetup').hidden && document.getElementById('sec-ezgi').hidden === false);
+    assert.ok(setupVisible, '#ezgi bölümü ve kurulum görünür');
+    await page.click('#ezgiSetup .cx-row:nth-child(1) .cx-chip:nth-child(3)');   // Orta (1. çocuk etiket)
+    await page.click('#ezgiStart');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'listening', null, 20000);
+    const listen = await ezgiState(page);
+    assert.equal(listen.status, 'Dinliyor…', 'söylerken sade "Dinliyor…"');
+    assert.ok(!/♯|♭|[A-G]\d/.test(listen.title), 'hedef notalar gizli');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
+    const r1 = await ezgiState(page);
+    log('ezgi (küçük kaymalar):', JSON.stringify(r1));
+    assert.ok(r1.total >= 85 && r1.pitch >= 85 && r1.rhythm >= 80, `küçük kaymalar yüksek puan (${r1.total})`);
+    assert.ok(r1.fb.length >= 1 && r1.fb.length <= 3);
+    await page.screenshot({ path: `${OUT}/p-1-ezgi-sonuc.png` });
+    // 2) Bir notayı atla → açıklama doğru notayı söyler
+    await page.evaluate(() => { window.__singer.melody.skip = 2; window.__singer.melody.jitter = 0.05; });
+    await page.click('#ezgiRetry');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'listening', null, 20000);
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
+    const r2 = await ezgiState(page);
+    log('ezgi (3. nota atlandı):', JSON.stringify(r2));
+    assert.deepEqual(r2.missed, [2], 'atlanan nota bulundu');
+    assert.equal(r2.fb[0], '3. notayı atladın.', 'atlanan nota doğru açıklandı');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    // Koyu modda sonuç ekranı
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await page.screenshot({ path: `${OUT}/p-2-ezgi-koyu.png` });
+    await context.close();
+  }
+  // 3) Standart sınavın sonunda "Ezgi tekrarı" bölümü → teşhis ekranında ezgi sonuçları, geçmiş kaydında ezgi
+  {
+    const { context, page, consoleMsgs } = await openPage('offline',
+      { ...FAST, QUESTION_COUNTS: { single: 1, double: 0, triple: 0 }, MELODY: { EXAM_COUNT: 2, EXAM_LEVEL: 'baslangic', PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } },
+      { theme: 'yeni', hash: 'sinav', width: 1280, height: 900, melody: true });
+    await page.click('#startBtn');
+    try { await waitFor(page, () => window.__dbg.ezgi?.ctx === 'exam', null, 30000); }
+    catch (err) { log('ezgi bölümü başlamadı:', JSON.stringify(await page.evaluate(() => [window.__dbg.state, window.__dbg.session?.index, document.getElementById('statusLine').textContent, window.__dbg.session?.cfg?.MELODY?.EXAM_COUNT, window.__dbg.CONFIG.MELODY.EXAM_COUNT])), consoleMsgs.join(' | ')); throw err; }
+    const inExam = await page.evaluate(() => ({ card: document.getElementById('ezgiCard').parentElement.id, ws: getComputedStyle(document.querySelector('#sec-exam > .ws-slot')).display, info: document.getElementById('examInfo').textContent }));
+    assert.equal(inExam.card, 'sec-exam', 'ezgi kartı sınav bölümünde');
+    assert.equal(inExam.ws, 'none', 'sınavın çalışma alanı gizli');
+    await waitFor(page, () => window.__dbg.state === 'SUMMARY' && !window.__dbg.ezgi, null, 60000);
+    const s = await page.evaluate(() => ({ sum: document.getElementById('sumMelody').textContent, hidden: document.getElementById('sumMelody').hidden,
+      hist: JSON.parse(localStorage.getItem(window.__key('history.v1')) || '[]').at(-1)?.melody, card: document.getElementById('ezgiCard').parentElement.id }));
+    log('sınav ezgi bölümü:', JSON.stringify(s));
+    assert.equal(s.hidden, false);
+    assert.match(s.sum, /Perde \d+ · Ritim \d+/);
+    assert.ok(s.hist && s.hist.n === 2 && s.hist.total >= 70, 'geçmiş kaydında ezgi özeti');
+    assert.equal(s.card, 'sec-ezgi', 'kart yerine döndü');
+    await page.screenshot({ path: `${OUT}/p-3-sinav-ezgi.png`, fullPage: true });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 4) Telefon görünümü (yarı çift yönlü): ezgi
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } }, {
+      theme: 'yeni', hash: 'ezgi', mobileFix: true,
+      device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    });
+    await page.evaluate(() => { window.__singer.melody.jitter = 0.1; });
+    await page.click('#ezgiStart');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 40000);
+    const r = await ezgiState(page);
+    const m = await page.evaluate(() => ({ half: window.__dbg.halfDuplex, over: document.documentElement.scrollWidth - innerWidth }));
+    log('ezgi (telefon):', JSON.stringify({ ...r, ...m }));
+    assert.ok(r.total >= 80, `telefonda yüksek puan (${r.total})`);
+    assert.deepEqual([m.half, m.over], [true, 0]);
+    await page.screenshot({ path: `${OUT}/p-4-telefon.png` });
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
