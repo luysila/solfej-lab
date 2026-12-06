@@ -236,6 +236,42 @@ export const CONFIG = {
     ORDER: { workspace: ['notes', 'tuner'], tuner: ['porte', 'oneri'], options: ['sekme', 'kontrol', 'ses'] },
   },
 
+  // ══ 7c. EZGİ (MELODİ) TEKRARI (yalnız yeni temada; istek-4 B) ══════════════
+  // Öğrenci melodinin tamamını "na" ile kesintisiz söyler (nota nota kilit yok); sonra perde ve ritim birlikte puanlanır.
+  MELODY: {
+    PLAY_COUNT: 3,                // melodi kaç kez çalınır (öncesinde bir kez tonik akoru)
+    EXAM_REPLAYS: 1,              // sınavda "Tekrar çal" en fazla (her biri melodiyi bir kez çalar)
+    EXAM_COUNT: 3,                // standart sınavın sonundaki "Ezgi tekrarı" bölümünde soru sayısı (0 = bölüm yok)
+    EXAM_LEVEL: 'orta',           // standart sınav ezgi seviyesi
+    LEVEL: 'baslangic',           // serbest çalışma varsayılanı: 'baslangic' | 'orta' | 'ileri'
+    MODES: ['major', 'minor', 'harmonic'],   // tonlar: majör · doğal minör · armonik minör (armonik minör yalnız orta ve ileride)
+    TEMPO_MIN: 70,                // BPM (vuruş: x/4'te dörtlük, 6/8'de noktalı dörtlük)
+    TEMPO_MAX: 90,
+    MIN_STEP_RATIO: 0.6,          // aralıkların en az bu kadarı adım (2'li)
+    CHORD_S: 1.2,                 // tonik akoru süresi (sn)
+    CHORD_GAP_S: 0.7,             // akordan sonra sessizlik (sn)
+    BETWEEN_S: 1.4,               // tekrar çalımlar arası (sn)
+    LEGATO: 0.92,                 // her nota süresinin çalınan kısmı (kalan kısa boşluk notaları ayırır)
+    // Söyleme ve bitiş
+    END_SILENCE_MS: 1500,         // bir şey söylendikten sonra bu kadar sessizlik → bitti
+    MAX_SING_FACTOR: 2.5,         // en uzun söyleme süresi = melodinin süresi × bu + 4 sn
+    START_TIMEOUT_MS: 15000,      // hiç başlanmazsa bu süre sonra soru biter
+    // Bölütleme (söylenen perde çizgisi → notalar)
+    MIN_NOTE_MS: 80,              // daha kısa parçalar yok sayılır
+    GAP_MS: 70,                   // bu kadar uzun sessizlik/kopma → yeni nota
+    SPLIT_CENTS: 70,              // perde parçanın ortancasından bu kadar uzaklaşırsa …
+    CHANGE_MS: 60,                // … ve en az bu kadar sürerse yeni nota (vibrato ve kaymalar tek nota sayılır)
+    // Puanlama (toplam 100)
+    WEIGHT_PITCH: 0.5,            // perde ağırlığı (ritim = 1 − bu)
+    PITCH_FULL_CENTS: 20,         // ±20 sent tam puan …
+    PITCH_PARTIAL_CENTS: 50,      // … ±50 sente kadar doğrusal azalan kısmi puan
+    RHYTHM_FULL: 0.25,            // vuruşun %25'ine kadar kayma tam puan …
+    RHYTHM_PARTIAL: 0.5,          // … %50'ye kadar kısmi; ötesi 0
+    TEMPO_INFO: 0.3,              // genel tempo çalınandan %30'dan fazla farklıysa yalnız bilgi olarak söylenir (ceza yok)
+    TREND: 0.15,                  // ikinci yarı ilkinden %15'ten fazla hızlı/yavaşsa "Ritim genel olarak hızlandı/yavaşladı"
+    FEEDBACK_MAX: 3,              // en fazla bu kadar açıklama
+  },
+
   // ══ 8. KAYIT — "Önceki Testlerim" ═══════════════════════════════════
   HISTORY: {
     ENABLED: true,
@@ -359,6 +395,38 @@ export const CONFIG = {
     weakLabel: 'Üzerinde çalıştıkların',
     btnWeakPractice: 'Bunları çalış',
     btnOptions: 'Seçenekler',
+    // Ezgi tekrarı (istek-4 B); {n} = nota sırası
+    MELODY: {
+      navMelody: 'Ezgi',
+      title: 'Ezgi tekrarı',
+      hint: 'Dinle, sonra ezgiyi “na” ile baştan sona söyle.',
+      listening: 'Dinliyor…',
+      playing: 'Dinle…',
+      btnPlay: '▶ Ezgiyi çal',
+      btnDone: '■ Bitirdim',
+      btnRetry: '↻ Tekrar dene',
+      btnNext: 'Sonraki →',
+      btnReplay: '↻ Tekrar çal',
+      btnStop: '■ Durdur',
+      scorePitch: 'Perde',
+      scoreRhythm: 'Ritim',
+      scoreTotal: 'Puan',
+      missed: '{n}. notayı atladın.',
+      wrong: '{n}. notada farklı bir ses söyledin.',
+      flat: '{n}. notayı biraz pes söyledin.',
+      sharp: '{n}. notayı biraz tiz söyledin.',
+      farFlat: '{n}. notayı epey pes söyledin.',
+      farSharp: '{n}. notayı epey tiz söyledin.',
+      early: '{n}. notayı biraz erken bitirdin.',
+      late: '{n}. notayı biraz uzun tuttun.',
+      extra: 'Fazladan bir ses söyledin.',
+      faster: 'Ritim genel olarak hızlandı.',
+      slower: 'Ritim genel olarak yavaşladı.',
+      tempoFast: 'Çalınandan epey hızlı söyledin (puanı etkilemez).',
+      tempoSlow: 'Çalınandan epey yavaş söyledin (puanı etkilemez).',
+      nothing: 'Ses duyulmadı; mikrofona yakın söyle.',
+      praise: { a: 'Çok güzel, ezgi yerinde!', b: 'Harika, perde ve ritim doğru.' },
+    },
     // Yarı çift yönlü ses (istek-4 A4)
     micPreparing: 'Hazırlanıyor…',
     singNow: 'Şimdi söyle',

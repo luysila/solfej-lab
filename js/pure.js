@@ -1587,6 +1587,181 @@ export function textLeaves(obj, prefix = '') {
 /** Ad en fazla 80 karakter; yönlendirme cümleleri (COACH.*) en fazla 160 */
 export const textMaxLen = (path) => (path.startsWith('COACH.') || path.endsWith('Note') ? 160 : 80);   // açıklama cümleleri (…Note) daha uzun olabilir
 
+// ───────────────────────────────────────────────────────────────────────
+// EZGİ (MELODİ) TEKRARI — üretici (istek-4 B1). Notalar dizi derecesiyle (0 = tonik) kurulur, sonra tona yazılır.
+// ───────────────────────────────────────────────────────────────────────
+export const MELODY_LEVELS = ['baslangic', 'orta', 'ileri'];
+export const MELODY_LEVEL_LABEL = { baslangic: 'Başlangıç', orta: 'Orta', ileri: 'İleri' };
+export const MELODY_MODES = ['major', 'minor', 'harmonic'];
+export const MELODY_MODE_LABEL = { major: 'majör', minor: 'doğal minör', harmonic: 'armonik minör' };
+export const SCALE_PATTERNS = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], harmonic: [0, 2, 3, 5, 7, 8, 11] };
+/** Seviye kuralları: nota sayısı, en büyük sıçrama (derece: 3'lü = 2, 5'li = 4, oktav = 7), ölçüler, ritim kalıpları (dörtlük = 1) */
+export const MELODY_RULES = {
+  baslangic: { notes: [4, 5], maxLeap: 2, meters: ['4/4'], modes: ['major', 'minor'] },
+  orta:      { notes: [6, 7], maxLeap: 4, meters: ['4/4', '3/4'], modes: ['major', 'minor', 'harmonic'] },
+  ileri:     { notes: [8, 10], maxLeap: 7, meters: ['4/4', '3/4', '6/8'], modes: ['major', 'minor', 'harmonic'] },
+};
+export const METERS = { '4/4': { len: 4, beat: 1 }, '3/4': { len: 3, beat: 1 }, '6/8': { len: 3, beat: 1.5 } };
+// Ölçü kalıpları (dörtlük = 1). end: son ölçü olabilir (son nota uzun). lv: en az bu seviyede
+const RP = (lv, durs, end = false) => ({ lv, durs, end });
+export const RHYTHM_PATTERNS = {
+  '4/4': [
+    RP(0, [1, 1, 1, 1]), RP(0, [2, 1, 1]), RP(0, [1, 1, 2], true), RP(0, [1, 2, 1]), RP(0, [2, 2], true),
+    RP(1, [0.5, 0.5, 1, 1, 1]), RP(1, [1, 0.5, 0.5, 2], true), RP(1, [1, 1, 0.5, 0.5, 1]), RP(1, [0.5, 0.5, 0.5, 0.5, 2], true),
+    RP(2, [1.5, 0.5, 1, 1]), RP(2, [1.5, 0.5, 2], true), RP(2, [1, 1.5, 0.5, 1]),
+  ],
+  '3/4': [
+    RP(1, [1, 1, 1]), RP(1, [2, 1]), RP(1, [1, 2], true), RP(1, [0.5, 0.5, 1, 1]), RP(1, [0.5, 0.5, 2], true),
+    RP(2, [1.5, 0.5, 1]),
+  ],
+  '6/8': [
+    RP(2, [1.5, 1.5], true), RP(2, [1, 0.5, 1.5], true), RP(2, [0.5, 0.5, 0.5, 1.5], true), RP(2, [1, 0.5, 1, 0.5]),
+    RP(2, [0.5, 0.5, 0.5, 1, 0.5]),
+  ],
+};
+// Tonlar: anahtar değiştiricisi en fazla 4 olanlar (armonik minörde yükseltilmiş 7. de tek değiştirici kalır)
+export const MELODY_KEYS = {
+  major: [[0, 0], [4, 0], [1, 0], [5, 0], [2, 0], [3, 0], [6, -1], [2, -1], [5, -1]],          // C G D A E F B♭ E♭ A♭
+  minor: [[5, 0], [2, 0], [6, 0], [3, 1], [0, 1], [1, 0], [4, 0], [0, 0], [3, 0]],             // A E B F♯ C♯ D G C F
+};
+MELODY_KEYS.harmonic = MELODY_KEYS.minor;
+
+/** Tona göre bir dizi derecesinin notası (harf adımı + yarım ses; D♭ majörde D♭–E♭–F …) */
+export function scaleNote(tonic, tonicOctave, degree, mode, a4 = CONFIG.A4_HZ) {
+  const pat = SCALE_PATTERNS[mode];
+  const oct = Math.floor(degree / 7), d = ((degree % 7) + 7) % 7;
+  const tonicMidi = 12 * (tonicOctave + 1) + NATURAL_PC[tonic.letter] + tonic.acc;
+  const midi = tonicMidi + 12 * oct + pat[d];
+  const absStep = tonic.letter + degree;
+  const letter = ((absStep % 7) + 7) % 7;
+  const octave = tonicOctave + Math.floor(absStep / 7);
+  const acc = midi - (12 * (octave + 1) + NATURAL_PC[letter]);
+  return { degree, midi, letter, acc, octave, name: spell(letter, acc), solfege: solfege(letter, acc), fullName: spell(letter, acc) + octave, freq: midiToFreq(midi, a4) };
+}
+
+/** Ritim: ölçüleri tam dolduran kalıplarla tam n nota; son ölçü "end" kalıbı (son nota uzun) */
+export function pickRhythm(n, meter, levelIdx, rng) {
+  const pats = RHYTHM_PATTERNS[meter].filter((p) => p.lv <= levelIdx);
+  const ends = pats.filter((p) => p.end);
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const measures = [];
+    let left = n;
+    while (left > 0) {
+      const fitsEnd = ends.filter((p) => p.durs.length === left);
+      if (fitsEnd.length && (rng() < 0.55 || !pats.some((p) => p.durs.length < left))) { measures.push(fitsEnd[Math.floor(rng() * fitsEnd.length)].durs); left = 0; break; }
+      const mid = pats.filter((p) => p.durs.length < left);
+      if (!mid.length) break;
+      const p = mid[Math.floor(rng() * mid.length)];
+      measures.push(p.durs);
+      left -= p.durs.length;
+    }
+    if (left === 0 && measures.length <= 4) return measures;
+  }
+  return null;
+}
+
+/**
+ * Tohumlu ezgi üreticisi. opts: { level, mode, tonic {letter, acc}, register {minMidi, maxMidi}, seed, cfg }.
+ * Kurallar: tonik ya da dominantla başlar, tonikle biter; aralıkların en az MIN_STEP_RATIO'su adım; sıçrama seviyeye göre sınırlı;
+ * 4'lü ve üstü sıçramadan sonra ters yönde adım; aynı nota 3 kez üst üste gelmez; register'a sığar.
+ * @returns {{ level, mode, meter, beat, measureLen, tempo, tonic, tonicOctave, notes, measures, totalQ, title } | null}
+ */
+export function generateMelody(opts = {}) {
+  const cfg = opts.cfg || CONFIG, M = cfg.MELODY;
+  const rng = typeof opts.rng === 'function' ? opts.rng : mulberry32((opts.seed ?? 1) >>> 0);
+  const level = MELODY_LEVELS.includes(opts.level) ? opts.level : M.LEVEL;
+  const levelIdx = MELODY_LEVELS.indexOf(level), R = MELODY_RULES[level];
+  const allowed = (opts.modes || M.MODES).filter((m) => R.modes.includes(m));
+  const modes = allowed.length ? allowed : ['major'];
+  const register = opts.register || cfg.REGISTER;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const mode = opts.mode && R.modes.includes(opts.mode) ? opts.mode : modes[Math.floor(rng() * modes.length)];
+    const n = R.notes[0] + Math.floor(rng() * (R.notes[1] - R.notes[0] + 1));
+    const meter = R.meters[Math.floor(rng() * R.meters.length)];
+    const rhythm = pickRhythm(n, meter, levelIdx, rng);
+    if (!rhythm) continue;
+    const degrees = melodyDegrees(n, R.maxLeap, M.MIN_STEP_RATIO, rng);
+    if (!degrees) continue;
+    // Ton ve oktav: register'a sığan adaylardan
+    const keys = opts.tonic ? [[opts.tonic.letter, opts.tonic.acc]] : MELODY_KEYS[mode];
+    const order = shuffle([...keys], rng);
+    let placed = null;
+    for (const [letter, acc] of order) {
+      const tonic = { letter, acc };
+      const octs = [];
+      for (let o = 1; o <= 6; o++) {
+        const ns = degrees.map((d) => scaleNote(tonic, o, d, mode, cfg.A4_HZ));
+        if (ns.every((x) => x.midi >= register.minMidi && x.midi <= register.maxMidi && Math.abs(x.acc) <= 1)) octs.push({ o, ns });
+      }
+      if (octs.length) { const pick = octs[Math.floor(rng() * octs.length)]; placed = { tonic, tonicOctave: pick.o, ns: pick.ns }; break; }
+    }
+    if (!placed) continue;
+    const { len, beat } = METERS[meter];
+    let t = 0, i = 0;
+    const notes = [];
+    rhythm.forEach((durs, m) => durs.forEach((dur) => { notes.push({ ...placed.ns[i], index: i, measure: m, start: t, dur }); t += dur; i++; }));
+    const tempo = Math.round(M.TEMPO_MIN + rng() * (M.TEMPO_MAX - M.TEMPO_MIN));
+    const tonicName = spell(placed.tonic.letter, placed.tonic.acc);
+    return {
+      level, mode, meter, beat, measureLen: len, tempo, tonic: { ...placed.tonic, name: tonicName },
+      tonicOctave: placed.tonicOctave, notes, measures: rhythm.length, totalQ: t,
+      title: `${tonicName} ${MELODY_MODE_LABEL[mode]} · ${meter} · ${notes.length} nota`,
+    };
+  }
+  return null;
+}
+
+/** Derece dizisi (0 = tonik): kurallara uyan rastgele yürüyüş; uymazsa null */
+export function melodyDegrees(n, maxLeap, minStepRatio, rng) {
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const start = [0, 0, 4, -3][Math.floor(rng() * 4)];          // tonik ya da dominant (üstte / altta)
+    const ds = [start];
+    let ok = true;
+    for (let i = 1; i < n && ok; i++) {
+      const prev = ds[i - 1], last = i === n - 1;
+      const before = i >= 2 ? prev - ds[i - 2] : 0;
+      let cands = [];
+      for (let iv = -maxLeap; iv <= maxLeap; iv++) {
+        const d = prev + iv;
+        if (d < -5 || d > 11) continue;                             // makul ambitus (≈ bir buçuk oktav)
+        if (Math.abs(before) >= 3 && !(Math.abs(iv) === 1 && Math.sign(iv) === -Math.sign(before))) continue;   // sıçramadan sonra ters adım
+        if (iv === 0 && i >= 2 && ds[i - 2] === prev) continue;   // aynı nota 3 kez üst üste değil
+        if (last && ((d % 7) + 7) % 7 !== 0) continue;             // tonikle bitir
+        const w = iv === 0 ? 0.25 : Math.abs(iv) === 1 ? 4 : Math.abs(iv) === 2 ? 1.2 : 0.5;
+        cands.push([d, w]);
+      }
+      if (!cands.length) { ok = false; break; }
+      ds.push(weightedPick(cands, (c) => c[1], rng)[0]);
+    }
+    if (!ok) continue;
+    const steps = ds.slice(1).filter((d, i) => Math.abs(d - ds[i]) === 1).length;
+    if (steps / (n - 1) < minStepRatio) continue;
+    return ds;
+  }
+  return null;
+}
+
+/** Çalım planı (sn): tonik akoru → sessizlik → melodi × PLAY_COUNT (aralarında BETWEEN_S). count verilirse o kadar (Tekrar çal: 1, akorsuz) */
+export function melodyPlaybackPlan(mel, M, { count = M.PLAY_COUNT, chord = true } = {}) {
+  const secPerQ = 60 / mel.tempo / mel.beat;                       // tempo vuruş başına; 6/8'de vuruş noktalı dörtlük
+  const events = [];
+  let t = 0;
+  if (chord) { events.push({ kind: 'chord', start: 0, dur: M.CHORD_S }); t = M.CHORD_S + M.CHORD_GAP_S; }
+  const melSec = mel.totalQ * secPerQ;
+  for (let k = 0; k < count; k++) {
+    for (const n of mel.notes) events.push({ kind: 'note', index: n.index, start: t + n.start * secPerQ, dur: n.dur * secPerQ * M.LEGATO });
+    t += melSec + (k < count - 1 ? M.BETWEEN_S : 0);
+  }
+  return { events, total: t, secPerQ, melSec };
+}
+/** Tonik akoru notaları (majör / minör üçlüsü), tonik oktavında; register üstüne taşarsa bir oktav aşağı */
+export function tonicChord(mel, cfg = CONFIG) {
+  const type = TYPE_BY_ID[mel.mode === 'major' ? 'major' : 'minor'];
+  let notes = buildNotes(mel.tonic, mel.tonicOctave, type, cfg.A4_HZ);
+  if (notes[2].midi > cfg.REGISTER.maxMidi + 5) notes = buildNotes(mel.tonic, mel.tonicOctave - 1, type, cfg.A4_HZ);
+  return notes;
+}
+
 /** Birleştirilmiş yapılandırmayı denetler; hata listesi döner (boş = geçerli) */
 export function validateConfig(cfg) {
   const errs = [];
@@ -1647,6 +1822,34 @@ export function validateConfig(cfg) {
   num(cfg.PITCH?.YIN_ADAPTIVE_K, 0, 0.99, 'PITCH.YIN_ADAPTIVE_K');
   num(cfg.PITCH?.MIN_CLARITY, 0, 1, 'PITCH.MIN_CLARITY');
   num(cfg.PITCH?.WORKLET_HOP, 128, 4096, 'PITCH.WORKLET_HOP');
+  const MM = cfg.MELODY || {};
+  num(MM.PLAY_COUNT, 1, 6, 'MELODY.PLAY_COUNT');
+  num(MM.EXAM_REPLAYS, 0, 5, 'MELODY.EXAM_REPLAYS');
+  num(MM.EXAM_COUNT, 0, 20, 'MELODY.EXAM_COUNT');
+  oneOf(MM.EXAM_LEVEL, MELODY_LEVELS, 'MELODY.EXAM_LEVEL');
+  oneOf(MM.LEVEL, MELODY_LEVELS, 'MELODY.LEVEL');
+  if (!Array.isArray(MM.MODES) || !MM.MODES.length || MM.MODES.some((m) => !MELODY_MODES.includes(m))) errs.push(`MELODY.MODES: ${MELODY_MODES.join(' | ')} listesi olmalı`);
+  num(MM.TEMPO_MIN, 40, 160, 'MELODY.TEMPO_MIN');
+  num(MM.TEMPO_MAX, 40, 160, 'MELODY.TEMPO_MAX');
+  if (MM.TEMPO_MAX < MM.TEMPO_MIN) errs.push('MELODY.TEMPO_MAX, TEMPO_MIN değerinden küçük olamaz');
+  num(MM.MIN_STEP_RATIO, 0, 1, 'MELODY.MIN_STEP_RATIO');
+  for (const k of ['CHORD_S', 'CHORD_GAP_S', 'BETWEEN_S']) num(MM[k], 0, 10, `MELODY.${k}`);
+  num(MM.LEGATO, 0.3, 1, 'MELODY.LEGATO');
+  num(MM.END_SILENCE_MS, 300, 10000, 'MELODY.END_SILENCE_MS');
+  num(MM.MAX_SING_FACTOR, 1, 10, 'MELODY.MAX_SING_FACTOR');
+  num(MM.START_TIMEOUT_MS, 2000, 120000, 'MELODY.START_TIMEOUT_MS');
+  for (const k of ['MIN_NOTE_MS', 'GAP_MS', 'CHANGE_MS']) num(MM[k], 0, 1000, `MELODY.${k}`);
+  num(MM.SPLIT_CENTS, 20, 300, 'MELODY.SPLIT_CENTS');
+  num(MM.WEIGHT_PITCH, 0, 1, 'MELODY.WEIGHT_PITCH');
+  num(MM.PITCH_FULL_CENTS, 1, 200, 'MELODY.PITCH_FULL_CENTS');
+  num(MM.PITCH_PARTIAL_CENTS, 1, 300, 'MELODY.PITCH_PARTIAL_CENTS');
+  if (MM.PITCH_PARTIAL_CENTS < MM.PITCH_FULL_CENTS) errs.push('MELODY.PITCH_PARTIAL_CENTS, PITCH_FULL_CENTS değerinden küçük olamaz');
+  num(MM.RHYTHM_FULL, 0, 2, 'MELODY.RHYTHM_FULL');
+  num(MM.RHYTHM_PARTIAL, 0, 2, 'MELODY.RHYTHM_PARTIAL');
+  if (MM.RHYTHM_PARTIAL < MM.RHYTHM_FULL) errs.push('MELODY.RHYTHM_PARTIAL, RHYTHM_FULL değerinden küçük olamaz');
+  num(MM.TEMPO_INFO, 0, 2, 'MELODY.TEMPO_INFO');
+  num(MM.TREND, 0, 2, 'MELODY.TREND');
+  num(MM.FEEDBACK_MAX, 1, 10, 'MELODY.FEEDBACK_MAX');
   num(cfg.PITCH?.AUTO_GATE?.MEASURE_MS, 100, 3000, 'PITCH.AUTO_GATE.MEASURE_MS');
   num(cfg.PITCH?.AUTO_GATE?.MARGIN_DB, 0, 30, 'PITCH.AUTO_GATE.MARGIN_DB');
   num(cfg.PITCH?.AUTO_GATE?.MIN_DB, -90, -10, 'PITCH.AUTO_GATE.MIN_DB');

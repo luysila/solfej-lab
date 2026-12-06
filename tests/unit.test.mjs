@@ -1095,3 +1095,69 @@ test('Mobil algılama: otomatik eşik, mobil profil, tanılama penceresi', () =>
   assert.equal(w.count, 51, 'yalnız son 1 sn');
   assert.ok(Math.abs(w.validRatio - 0.745) < 0.03 && w.meanIntervalMs === 20);
 });
+
+// ── istek-4 B1: ezgi üreticisi ──
+test('Ezgi üreticisi: 1000 tohumda kurallar, ölçü doluluğu, register, yazım, tekrar üretilebilirlik', () => {
+  const D = C.DEFAULT_CONFIG;
+  const counts = { baslangic: 0, orta: 0, ileri: 0 }, meters = new Set(), modes = new Set();
+  let failed = 0, steps = 0, ivs = 0;
+  for (let seed = 1; seed <= 1000; seed++) {
+    const level = P.MELODY_LEVELS[seed % 3];
+    const m = P.generateMelody({ level, seed, cfg: D });
+    if (!m) { failed++; continue; }
+    counts[level]++; meters.add(m.meter); modes.add(m.mode);
+    const R = P.MELODY_RULES[level], ns = m.notes, ds = ns.map((n) => n.degree);
+    assert.ok(ns.length >= R.notes[0] && ns.length <= R.notes[1], `${seed}: nota sayısı ${ns.length}`);
+    assert.ok(R.meters.includes(m.meter) && R.modes.includes(m.mode), `${seed}: ölçü/ton seviyeye uygun`);
+    assert.ok([0, 4, -3].includes(ds[0]), `${seed}: tonik ya da dominantla başlar`);
+    assert.equal(((ds.at(-1) % 7) + 7) % 7, 0, `${seed}: tonikle biter`);
+    let st = 0;
+    for (let i = 1; i < ds.length; i++) {
+      const iv = ds[i] - ds[i - 1];
+      assert.ok(Math.abs(iv) <= R.maxLeap, `${seed}: sıçrama sınırı`);
+      if (Math.abs(iv) === 1) st++;
+      if (i >= 2 && Math.abs(ds[i - 1] - ds[i - 2]) >= 3) assert.ok(Math.abs(iv) === 1 && Math.sign(iv) === -Math.sign(ds[i - 1] - ds[i - 2]), `${seed}: sıçramadan sonra ters adım`);
+      if (i >= 2) assert.ok(!(ds[i] === ds[i - 1] && ds[i - 1] === ds[i - 2]), `${seed}: 3 kez aynı nota`);
+    }
+    assert.ok(st / (ds.length - 1) >= D.MELODY.MIN_STEP_RATIO, `${seed}: adım oranı`);
+    steps += st; ivs += ds.length - 1;
+    // Ölçüler tam dolu, son nota uzun
+    const { len } = P.METERS[m.meter];
+    for (let k = 0; k < m.measures; k++) {
+      const sum = ns.filter((n) => n.measure === k).reduce((s, n) => s + n.dur, 0);
+      assert.ok(Math.abs(sum - len) < 1e-9, `${seed}: ölçü ${k + 1} dolu (${sum}/${len})`);
+    }
+    assert.ok(Math.abs(m.totalQ - m.measures * len) < 1e-9);
+    assert.ok(ns.at(-1).dur >= 1.5 && ns.at(-1).dur >= Math.max(...ns.filter((n) => n.measure === m.measures - 1).map((n) => n.dur)), `${seed}: son nota uzun`);
+    if (level === 'baslangic') assert.ok(ns.every((n) => [1, 2].includes(n.dur)), `${seed}: başlangıçta dörtlük ve ikilik`);
+    // Register, yazım (çift değiştirici yok; harf adımı)
+    for (let i = 0; i < ns.length; i++) {
+      const n = ns[i];
+      assert.ok(n.midi >= D.REGISTER.minMidi && n.midi <= D.REGISTER.maxMidi, `${seed}: register`);
+      assert.ok(Math.abs(n.acc) <= 1, `${seed}: çift değiştirici yok (${n.name})`);
+      assert.equal(((n.letter - m.tonic.letter - n.degree) % 7 + 7) % 7, 0, `${seed}: harf adımı`);
+    }
+  }
+  assert.equal(failed, 0, 'her tohumda ezgi üretildi');
+  assert.ok(Object.values(counts).every((c) => c > 300));
+  assert.deepEqual([...meters].sort(), ['3/4', '4/4', '6/8']);
+  assert.deepEqual([...modes].sort(), ['harmonic', 'major', 'minor']);
+  // Tekrar üretilebilirlik
+  assert.deepEqual(P.generateMelody({ level: 'orta', seed: 77, cfg: D }), P.generateMelody({ level: 'orta', seed: 77, cfg: D }));
+  assert.notDeepEqual(P.generateMelody({ level: 'orta', seed: 77, cfg: D }).notes, P.generateMelody({ level: 'orta', seed: 78, cfg: D }).notes);
+  // Yazım örneği: E♭ majörde 4. derece A♭, armonik la minörde 7. derece G♯
+  assert.equal(P.scaleNote({ letter: 2, acc: -1 }, 4, 3, 'major').name, 'A♭');
+  assert.equal(P.scaleNote({ letter: 5, acc: 0 }, 3, 6, 'harmonic').name, 'G♯');
+  assert.equal(P.scaleNote({ letter: 3, acc: 1 }, 3, 6, 'harmonic').name, 'E♯');
+  // Çalım planı: akor + 3 çalım; 6/8'de vuruş noktalı dörtlük
+  const m = P.generateMelody({ level: 'baslangic', seed: 5, cfg: D });
+  const plan = P.melodyPlaybackPlan(m, D.MELODY);
+  assert.equal(plan.events.filter((e) => e.kind === 'chord').length, 1);
+  assert.equal(plan.events.filter((e) => e.kind === 'note').length, m.notes.length * 3);
+  assert.ok(Math.abs(plan.secPerQ - 60 / m.tempo) < 1e-9 && m.tempo >= 70 && m.tempo <= 90);
+  assert.ok(Math.abs(plan.total - (D.MELODY.CHORD_S + D.MELODY.CHORD_GAP_S + 3 * plan.melSec + 2 * D.MELODY.BETWEEN_S)) < 1e-9);
+  assert.equal(P.melodyPlaybackPlan({ ...m, meter: '6/8', beat: 1.5 }, D.MELODY).secPerQ, 60 / m.tempo / 1.5);
+  assert.equal(P.melodyPlaybackPlan(m, D.MELODY, { count: 1, chord: false }).events.length, m.notes.length);
+  assert.equal(P.tonicChord(m, D).length, 3);
+  console.log(`  ezgi: adım oranı ortalaması %${Math.round((steps / ivs) * 100)}`);
+});
