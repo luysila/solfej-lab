@@ -3,12 +3,14 @@
 // Akış: tonik akoru + melodi (PLAY_COUNT kez) → (yarı çift yönlüde mikrofon yeniden açılır) → dinleme (sessizlik / "Bitirdim" / süre)
 // → değerlendirme (segmentNotes → scoreMelody → melodyFeedback, js/pure.js) → sonuç: puan, portede hedef + söylenen, kısa açıklamalar.
 // Bağlamlar: 'practice' (#ezgi bölümü; tek ezgi ya da dizi) · 'exam' (standart / özel sınavın sonundaki "Ezgi tekrarı" bölümü).
-// Mikrofon sesi kaydedilmez: yalnızca kare ölçümleri (zaman, perde) bellekte tutulur.
+// Mikrofon sesi v1'de kaydedilmez: yalnızca kare ölçümleri (zaman, perde) bellekte tutulur. Ezgi v2'de serbest çalışmada
+// "Sesini dinle" için ses yalnız bellekte (MediaRecorder) ve yalnız o ezgi boyunca tutulur; hiçbir yere gönderilmez ve saklanmaz.
 
 import { CONFIG, IS_DEV } from './config.js';
 import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
-import { detector, halfDuplex, medianFilter, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
+import { detector, halfDuplex, medianFilter, micStream, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
+import { drawRhythmStaff } from './staff.js';
 import { el, setText } from './ui.js';
 import { T } from './settings.js';
 import { loadUiState, saveUiState } from './nav.js';
@@ -88,6 +90,7 @@ export async function startExamPart(sess, done) {
 /** "Testi Bitir" sırasında: ezgi bölümü yarıda kesilir (o ana kadarki sonuçlar kalır) */
 export function abortExamPart() {
   if (run?.ctx !== 'exam') return;
+  dropRecording();
   token++;
   clearTimeout(timer);
   stopAllSound();
@@ -97,6 +100,7 @@ export function abortExamPart() {
 }
 /** Bölümden ayrılınca serbest çalışma durur */
 export function leaveEzgi() {
+  dropRecording();                                  // kayıt bölümden çıkınca silinir
   if (run?.ctx === 'practice' && run.phase !== 'summary') { token++; clearTimeout(timer); stopAllSound(); run = null; keepAwake(false); render(); }
 }
 function nextMelody() {
@@ -113,6 +117,7 @@ function playPhase({ replay = false }) {
   const tok = ++token;
   clearTimeout(timer);
   stopAllSound();
+  dropRecording();                                  // yeni çalım: önceki denemenin kaydı silinir
   run.phase = 'playing';
   if (halfDuplex()) releaseMic();                   // telefonda çalarken mikrofon kapalı (istek-4 A4)
   const total = playMelody(run.mel, replay ? { count: 1, chord: false, cfg: M() } : { cfg: M() }, audioCtx.currentTime + 0.08);
@@ -131,6 +136,7 @@ async function afterPlay(tok) {
 function listen() {
   Object.assign(run, { phase: 'listening', frames: [], t0: performance.now(), started: false, lastVoice: 0, invalidMs: 0 });
   medianFilter.reset();
+  startRecording();
   render();
 }
 /** Bir ölçüm adımı (dinlerken): kare kaydı, bitiş denetimi. buf: zaman penceresi, rms: doğrusal seviye */
@@ -160,10 +166,13 @@ function finishMelody() {
   const segs = (v2 ? segmentNotesV2 : segmentNotes)(run.frames, MM);
   const score = v2 ? scoreMelodyV2(run.mel, segs, MM, settings.fold) : scoreMelody(run.mel, segs, MM, settings.fold);
   const fb = v2 ? melodyFeedbackV2(score, TX(), MM, run.mel) : melodyFeedback(score, TX(), MM);
-  const res = { title: run.mel.title, mel: run.mel, segs, score, fb };
+  // v2: perde eğrisi için yalnız sayılar (zaman, perde); sonraki ezgide sonuçla birlikte bırakılır
+  const curve = v2 ? run.frames.filter((f) => Number.isFinite(f.midi)).map((f) => ({ t: Math.round(f.t), midi: f.midi })) : null;
+  const res = { title: run.mel.title, mel: run.mel, segs, score, fb, curve };
   run.frames = [];                                  // ölçümler değerlendirmeden sonra bırakılır
   if (run.attempt) run.results[run.results.length - 1] = res; else run.results.push(res);
   run.last = res;
+  stopRecording(res);
   if (run.ctx === 'exam') {
     run.sess.melody.results = run.results.map(slimResult);
     run.phase = 'between';
@@ -179,6 +188,7 @@ const slimResult = (r) => ({ title: r.title, total: r.score.total, pitch: r.scor
 function finishRun() {
   token++;
   clearTimeout(timer);
+  dropRecording();
   if (run.ctx === 'exam') {
     const { sess, done } = run;
     sess.melody.results = run.results.map(slimResult);
@@ -207,7 +217,77 @@ function onStop() {
   token++;
   clearTimeout(timer);
   stopAllSound();
+  dropRecording();
   if (run.results.length) { run.phase = 'summary'; keepAwake(false); render(); } else { run = null; keepAwake(false); render(); }
+}
+
+// ── Kendi sesini dinleme (istek-5 Aşama 4): yalnız bellekte, yalnız o ezgi boyunca ──
+// Serbest çalışmada (v2) dinleme sırasında mikrofon akışından MediaRecorder ile kayıt; bitince çözülür (AudioBuffer) ve sonuç
+// ekranında "Sesini dinle" / "Ezgiyle art arda". Yeni çalımda, sonraki ezgide, bölümden çıkınca ve sayfa gizlenince silinir.
+// Sınavda kayıt yok (sınavda sonuç ekranı yok). MediaRecorder yoksa ya da MELODY.RECORD kapalıysa düğmeler görünmez.
+const rec = { mr: null, chunks: [], buf: null, url: null, src: null, audio: null, timer: 0, t0: 0, has: false };
+export const recordingState = () => ({ recording: !!rec.mr, has: rec.has });   // uçtan uca test ve tanılama için
+function startRecording() {
+  dropRecording();
+  if (typeof MediaRecorder === 'undefined' || !M().RECORD || run?.ctx !== 'practice' || run.mel?.engine !== 'v2' || !micStream) return;
+  try {
+    const mr = new MediaRecorder(micStream);
+    rec.mr = mr; rec.chunks = []; rec.t0 = performance.now() - run.t0;
+    mr.ondataavailable = (e) => { if (e.data?.size) rec.chunks.push(e.data); };
+    mr.start();
+  } catch (err) { console.warn('[kayıt]', err); rec.mr = null; }
+}
+function stopRecording(res) {
+  const mr = rec.mr;
+  rec.mr = null;
+  if (!mr) return;
+  mr.onstop = async () => {
+    const blob = rec.chunks.length ? new Blob(rec.chunks, { type: mr.mimeType || 'audio/webm' }) : null;
+    rec.chunks = [];
+    if (!blob || run?.last !== res) return;
+    try { rec.buf = await audioCtx.decodeAudioData(await blob.arrayBuffer()); }
+    catch { rec.url = URL.createObjectURL(blob); }                 // çözülemezse <audio> ile (başa sarmadan)
+    if (run?.last !== res) { dropRecording(); return; }
+    rec.has = true; res.hasRec = true;
+    render();
+  };
+  try { mr.stop(); } catch { /* zaten durmuş */ }
+}
+function stopRecPlayback() {
+  clearTimeout(rec.timer);
+  if (rec.src) { try { rec.src.stop(); } catch { /* */ } rec.src = null; }
+  if (rec.audio) { rec.audio.pause(); rec.audio = null; }
+}
+/** Kaydı tamamen siler (bellekten bırakır) */
+export function dropRecording() {
+  stopRecPlayback();
+  if (rec.mr) { rec.mr.onstop = null; try { rec.mr.stop(); } catch { /* */ } rec.mr = null; }
+  rec.chunks = []; rec.buf = null; rec.has = false;
+  if (rec.url) { URL.revokeObjectURL(rec.url); rec.url = null; }
+  if (run?.last) run.last.hasRec = false;
+}
+/** "Sesini dinle" (after = false) · "Ezgiyle art arda dinle" (önce hedef ezgi bir kez, sonra kayıt) */
+function playRecording(afterMelody) {
+  if (!rec.has || run?.phase !== 'result') return;
+  stopRecPlayback();
+  stopAllSound();
+  if (halfDuplex()) releaseMic();                   // kayıt çalınırken mikrofon kapalı (yarı çift yönlü)
+  const r = run.last;
+  const delay = afterMelody ? playMelody(r.mel, { count: 1, chord: false, cfg: M() }, audioCtx.currentTime + 0.08) * 1000 + 300 : 0;
+  const from = Math.max(0, ((r.segs[0]?.start ?? 0) - rec.t0) / 1000 - 0.25);   // sessiz baş atlanır
+  rec.timer = setTimeout(() => {
+    if (!rec.has || run?.last !== r) return;
+    if (rec.buf) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = rec.buf;
+      src.connect(audioCtx.destination);
+      src.start(audioCtx.currentTime + 0.03, Math.min(from, Math.max(0, rec.buf.duration - 0.5)));
+      rec.src = src;
+    } else if (rec.url) {
+      rec.audio = new Audio(rec.url);
+      rec.audio.play().catch(() => {});
+    }
+  }, delay);
 }
 
 // ── Kart: #sec-ezgi'de; sınav bölümünde sınavın çalışma alanının yerine ──
@@ -236,6 +316,10 @@ export function render() {
   show('ezgiMeterWrap', ph === 'listening');
   show('ezgiSetup', ctx === 'practice' && (ph === 'idle' || ph === 'summary'));
   show('ezgiResult', ph === 'result');
+  const v2res = ph === 'result' && run.last?.mel?.engine === 'v2';
+  card.dataset.engine = v2res ? 'v2' : 'v1';
+  show('ezgiView', v2res);
+  show('ezgiListen', v2res && !!run.last.hasRec);
   show('ezgiSummary', ph === 'summary');
   show('ezgiStart', ctx === 'practice' && (ph === 'idle' || ph === 'summary' || ph === 'starting'));
   $('ezgiStart').disabled = ph === 'starting';
@@ -255,7 +339,32 @@ function renderResult(r) {
   const tx = TX();
   $('ezgiScores').replaceChildren(scoreBox(tx.scoreTotal, r.score.total, true), scoreBox(tx.scorePitch, r.score.pitch), scoreBox(tx.scoreRhythm, r.score.rhythm));
   $('ezgiFeedback').replaceChildren(...r.fb.map((s) => el('li', null, s)));
-  requestAnimationFrame(() => drawMelodyStaff($('ezgiStaff'), r));
+  const v2 = r.mel.engine === 'v2';
+  if (v2) renderViewChips();
+  renderLegend(v2);
+  requestAnimationFrame(() => drawResultStaff(r));
+}
+/** Sonuç portesi: v2'de ritimli porte + söylenenler / perde eğrisi; v1'de eski görünüm */
+function drawResultStaff(r) {
+  if (!r) return;
+  if (r.mel.engine === 'v2') drawRhythmStaff($('ezgiStaff'), r.mel, { score: r.score, segs: r.segs, curve: r.curve, view: resultView(), fold: settings.fold });
+  else drawMelodyStaff($('ezgiStaff'), r);
+}
+const VIEWS = ['both', 'notes', 'curve'];
+const resultView = () => (VIEWS.includes(loadUiState().ezgiView) ? loadUiState().ezgiView : 'both');
+function renderViewChips() {
+  const tx = TX(), v = resultView();
+  const label = { both: tx.viewBoth, notes: tx.viewNotes, curve: tx.viewCurve };
+  $('ezgiView').replaceChildren(...VIEWS.map((k) => chip(label[k], v === k, () => { saveUiState({ ezgiView: k }); renderViewChips(); renderLegend(true); drawResultStaff(run?.last); })));
+}
+/** Açıklama satırı (yazılar TEXTS'ten, textContent) */
+function renderLegend(v2) {
+  const tx = TX(), box = $('ezgiLegend'), v = resultView();
+  if (!box) return;
+  const items = v2
+    ? [['lg-target', tx.lgTarget], ...(v !== 'curve' ? [['lg-ok', tx.lgOk], ['lg-mid', tx.lgMid], ['lg-off', tx.lgOff]] : []), ...(v !== 'notes' ? [['lg-curve', tx.lgCurve]] : []), ['lg-off', tx.lgMissed]]
+    : [['lg-target', '○ hedef'], ['lg-ok', '━ doğru'], ['lg-mid', '━ yakın'], ['lg-off', '━ uzak']];
+  box.replaceChildren(...items.map(([c, t]) => el('span', c, t)));
 }
 function renderRunSummary(results) {
   const box = $('ezgiSummary');
@@ -350,6 +459,12 @@ export function bindEzgi() {
   $('ezgiFinish').addEventListener('click', () => { if (run?.phase === 'result') finishRun(); });
   $('ezgiStop').addEventListener('click', onStop);
   $('ezgiEnd').addEventListener('click', () => $('endBtn').click());
-  window.addEventListener('resize', () => { if (run?.phase === 'result') drawMelodyStaff($('ezgiStaff'), run.last); });
+  window.addEventListener('resize', () => { if (run?.phase === 'result') drawResultStaff(run.last); });
+  // Renk modu değişince portenin renkleri yeniden okunur
+  new MutationObserver(() => { if (run?.phase === 'result') drawResultStaff(run.last); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-color'] });
+  $('ezgiListenSelf').addEventListener('click', () => playRecording(false));
+  $('ezgiListenBoth').addEventListener('click', () => playRecording(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden && rec.has) { dropRecording(); render(); } });
+  window.addEventListener('pagehide', () => dropRecording());
   render();
 }

@@ -1483,3 +1483,36 @@ test('istek-5 Aşama 3: Ezgi v2 değerlendirme', () => {
   assert.equal(s0.total, 0);
   assert.deepEqual(P.melodyFeedbackV2(s0, TX, M, plain), [TX.nothing]);
 });
+
+test('istek-5 Aşama 4: ezgi notalama (ritim değerleri, bağlar, değiştiriciler, kirişler)', async () => {
+  const D = P.deepMerge(C.DEFAULT_CONFIG, { MELODY: { ENGINE: 'v2' } });
+  assert.deepEqual(P.splitNoteValue(2.5), [2, 0.5]);
+  assert.deepEqual(P.splitNoteValue(1.75), [1.5, 0.25]);
+  assert.deepEqual(P.noteValueInfo(0.75), { base: 0.5, dots: 1 });
+  const { REPERTUVAR } = await import('../js/repertuvar.js');
+  const mels = [];
+  for (const level of P.MELODY_LEVELS) for (let s = 1; s <= 150; s++) mels.push(P.generateMelodyV2({ level, seed: s, modes: ['major', 'minor', 'harmonic'], cfg: D }));
+  for (const e of REPERTUVAR) mels.push(P.transposeRepertoire(e, { rng: P.mulberry32(5), cfg: D }));
+  let ties = 0, beams = 0, harmAcc = 0;
+  for (const mel of mels) {
+    const nt = P.melodyNotation(mel);
+    const per = Array(mel.measures).fill(0);
+    for (const e of nt.events) {
+      per[e.measure] += e.dur;
+      assert.ok(e.start - e.measure * mel.measureLen + e.dur <= mel.measureLen + 1e-6, `${mel.title}: olay ölçü çizgisini aşmamalı`);
+    }
+    assert.ok(per.every((x) => Math.abs(x - mel.measureLen) < 1e-6), `${mel.title}: ölçüler tam yazılır`);
+    assert.equal(nt.events.filter((e) => e.kind === 'note' && !e.cont).length, mel.notes.length, 'her nota bir kez başlar');
+    ties += nt.events.filter((e) => e.tie).length;
+    beams += nt.events.filter((e) => e.beam).length;
+    for (const e of nt.events.filter((x) => x.kind === 'note' && x.acc != null)) {
+      const n = mel.notes[e.ni];
+      assert.ok(mel.mode === 'harmonic', `${mel.title}: değiştirici yalnız armonik minörün yedenine (${n.name})`);
+      harmAcc++;
+    }
+  }
+  assert.ok(ties > 3 && beams > 100 && harmAcc > 5, `bağ ${ties}, kiriş ${beams}, armonik değiştirici ${harmAcc}`);
+  // Donanım: Re majör 2 diyez, Fa majör 1 bemol, Si minör 2 diyez
+  const key = (letter, acc, mode) => P.melodyNotation({ ...mels[0], tonic: { letter, acc }, mode, notes: [], rests: [] }).keySig;
+  assert.deepEqual([key(1, 0, 'major'), key(3, 0, 'major'), key(6, 0, 'minor'), key(0, 0, 'harmonic')], [2, -1, 2, -3]);
+});

@@ -410,3 +410,15 @@ Uçtan uca: senaryo O (Bölüm A).
   notaya göre aralık puanı). Bir notadan sonra perde topluca ≥ 70 sent kaydıysa (öncesi doğru, sonrası tutarlı) tek cümle: "3. notadan
   sonra ezgi yarım ses aşağıda devam etti; aralıklar doğruydu." ve kayan notalar tek tek "pes" sayılmaz. Yeni cümleler `TEXTS.MELODY`
   (v2Early/v2Late, restEarly/restLate, restFilled, shortLong, tieSplit, shift …). Birim testi kendi yapay şarkıcısıyla (`singV2`).
+- **Aşama 4 sonuç ekranı** (yalnız v2 ezgide; v1 sonucu eski görünümle): `melodyNotation` (js/pure.js: yazılabilir değerlere bölme,
+  noktalar, bağlar, donanım `keySig`, ölçü içi değiştirici, kirişler: sekizlik ve kısası aynı vuruş grubunda, 6/8'de noktalı dörtlük) →
+  `drawRhythmStaff` (js/staff.js; yazı tipine bağlı değil: suslar, natürel, kuyruk, kiriş çizgiyle; yalnız anahtar yazı tipinden, yoksa
+  çizim). Tek porte (ortalama perde ≥ Si3 ise sol, değilse fa anahtarı), satıra sığmayan ölçüler alt satıra, alt satırlar ilk satırdan
+  çok yayılmaz. Söylenenler öğrencinin temposuyla hedef ritme oturtulur (q = (t − offsetMs) / msPerQ): "Notalar + eğri" (varsayılan) ·
+  "Notalar" (yumuşak şerit: doğru yeşil, yakın sarı, uzak soluk) · "Perde eğrisi"; seçim `solfejlab.ui.v1` → `ezgiView`. Atlanan nota
+  boş baş, soluk. Perde eğrisi için kareler (yalnız zaman + perde) sonuçla birlikte tutulur, sonraki ezgide bırakılır.
+  **Kendi sesini dinleme** (`MELODY.RECORD`, varsayılan açık): yalnız serbest çalışmada (sınavda sonuç ekranı olmadığı için kayıt yok),
+  dinleme sırasında aynı mikrofon akışından MediaRecorder; bitince AudioBuffer'a çözülür (olmazsa nesne adresiyle `<audio>`).
+  "▶ Sesini dinle" ve "▶ Ezgiyle art arda" (önce hedef bir kez); sessiz baş atlanır; yarı çift yönlüde çalarken mikrofon kapalı.
+  Silinme: yeni çalımda (tekrar dene / tekrar çal dahil), sonraki ezgide, bitişte, bölümden çıkınca, sayfa gizlenince (`dropRecording`).
+  Hiçbir yere gönderilmez, saklanmaz. Tanılama: `__dbg.ezgiRec()`.

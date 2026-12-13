@@ -537,3 +537,14 @@ html[data-theme="yeni"] #sec-ezgi:not([hidden]) { width: 100%; box-sizing: borde
 html[data-theme="yeni"] .ezgi-setup .cx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 html[data-theme="yeni"] .ezgi-setup .cx-label { flex: 0 0 72px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 html[data-theme="yeni"] .ezgi-setup .cx-chip { width: auto; flex: 0 0 auto; padding-inline: 14px; }
+
+/* ── istek-5 Aşama 4: Ezgi v2 sonuç ekranı (görünüm seçici, kendi sesini dinleme, açıklama) ── */
+html[data-theme="yeni"] .ezgi-view { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+html[data-theme="yeni"] .ezgi-view[hidden], html[data-theme="yeni"] .ezgi-listen[hidden] { display: none; }
+html[data-theme="yeni"] .ezgi-view .cx-chip { width: auto; flex: 0 0 auto; padding-inline: 14px; }
+html[data-theme="yeni"] .ezgi-card[data-engine="v2"] .ezgi-staff { height: auto; min-height: 110px; }
+html[data-theme="yeni"] .ezgi-legend .lg-curve { color: var(--ink); font-weight: 700; }
+html[data-theme="yeni"] .ezgi-listen { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 12px 0 0; }
+html[data-theme="yeni"] .ezgi-listen .btn { width: auto; }
+html[data-theme="yeni"] .ezgi-rec-note { font-size: 12.5px; }
+

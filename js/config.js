@@ -319,6 +319,7 @@ export const CONFIG = {
       SEQUENCE_P: 0.5,            // orta: ikinci ölçüde motif aynen değil sekansla (bir derece aşağı/yukarı) gelme olasılığı
     },
     REPERTOIRE_RATIO: 0.3,        // v2: soruların yaklaşık bu kadarı kamu malı eserlerden (js/repertuvar.js; her yerde, sınav dahil); 0 = yalnız üretim
+    RECORD: true,                 // v2 serbest çalışma: "Sesini dinle" için ses yalnız bellekte, o ezgi boyunca kaydedilir (sınavda yok)
     INTERVAL_CREDIT: 0.6,         // v2: kayan öğrenci için nota puanı = en iyisi(mutlak perde, bu × aralık puanı); tek hata ezgiyi sıfırlamaz
     APPROVED_IDS: [],             // v2: öğretmenin onayladığı repertuvar kayıtları (Ezgi laboratuvarı → ayarlar.json); onaysızlar öğrenciye çıkmaz
   },
@@ -491,6 +492,19 @@ export const CONFIG = {
       semitone: 'yarım ses',
       wholeTone: 'bir ton',
       semis: '{k} yarım ses',
+      // Ezgi v2 sonuç ekranı (istek-5 Aşama 4)
+      viewBoth: 'Notalar + eğri',
+      viewNotes: 'Notalar',
+      viewCurve: 'Perde eğrisi',
+      lgTarget: '● hedef',
+      lgOk: '━ doğru',
+      lgMid: '━ yakın',
+      lgOff: '━ uzak',
+      lgCurve: '∿ senin perden',
+      lgMissed: '○ atlanan',
+      btnListenSelf: '▶ Sesini dinle',
+      btnListenBoth: '▶ Ezgiyle art arda',
+      recNote: 'Kayıt yalnız bu ezgi boyunca tutulur.',
     },
     // Yarı çift yönlü ses (istek-4 A4)
     micPreparing: 'Hazırlanıyor…',

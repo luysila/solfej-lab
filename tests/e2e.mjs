@@ -44,7 +44,7 @@ const BASE = `http://127.0.0.1:${server.address().port}/gelistirici/index.html`;
 
 const SINGER = `(() => {
   const S = window.__singer = { bias: 9, jitter: 3, reactMs: 120, level: 0.3, octave: {}, silent: new Set(), wrongFirst: {}, delay: {}, enabled: true, practiceOctave: 0,
-    melody: { jitter: 0.15, cents: 8, skip: -1, speed: 1, startMs: 400, octave: 0 } };
+    melody: { jitter: 0.15, cents: 8, skip: -1, speed: 1, startMs: 400, octave: 0, fillRest: false, shiftAt: -1, shiftCents: 0 } };
   navigator.mediaDevices.getUserMedia = async () => {
     const ctx = new AudioContext();
     try { await ctx.resume(); } catch {}
@@ -69,10 +69,14 @@ const SINGER = `(() => {
         let k = -1;
         for (let i = 0; i < mel.notes.length; i++) if (t >= on(i)) k = i;
         if (k < 0 || k === M.skip) return mute();
-        const end = k + 1 < mel.notes.length ? on(k + 1) - 90 : on(k) + mel.notes[k].dur * msPerQ * 0.9;   // "na" arası kısa boşluk
+        // "na" arası kısa boşluk; v2'de sus varsa nota kendi süresinde biter (fillRest: sus yerine uzatır)
+        const n = mel.notes[k], gap = Math.min(90, 0.3 * n.dur * msPerQ);
+        const restAfter = (mel.rests || []).some((r) => Math.abs(r.start - (n.start + n.dur)) < 1e-6);
+        const own = restAfter && !M.fillRest ? (n.start + n.dur) * msPerQ + S._mj[k] * beatMs : Infinity;
+        const end = k + 1 < mel.notes.length ? Math.min(on(k + 1), own) - gap : on(k) + n.dur * msPerQ * 0.9;
         if (t > end) return mute();
-        const n = mel.notes[k];
-        osc.frequency.setTargetAtTime(n.freq * Math.pow(2, M.octave + S._mc[k] / 1200), ctx.currentTime, 0.006);
+        const drift = M.shiftAt >= 0 && k >= M.shiftAt ? M.shiftCents : 0;   // v2: bir notadan sonra topluca kayma
+        osc.frequency.setTargetAtTime(n.freq * Math.pow(2, M.octave + (S._mc[k] + drift) / 1200), ctx.currentTime, 0.006);
         g.gain.setTargetAtTime(S.level, ctx.currentTime, 0.008);
         return;
       }
@@ -1784,6 +1788,41 @@ if (run('P')) {
     assert.ok(r.total >= 80, `telefonda yüksek puan (${r.total})`);
     assert.deepEqual([m.half, m.over], [true, 0]);
     await page.screenshot({ path: `${OUT}/p-4-telefon.png` });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+}
+
+// ═══ SENARYO Q: Ezgi v2 (istek-5): değerlendirme, sonuç ekranı (porte + eğri), kendi sesini dinleme, telefon ═══
+const V2FAST = { ENGINE: 'v2', REPERTOIRE_RATIO: 0, PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 100, TEMPO_MAX: 110, END_SILENCE_MS: 900 };
+const ezgiV2State = (page) => page.evaluate(() => {
+  const e = window.__dbg.ezgi, g = (id) => document.getElementById(id);
+  return { phase: e?.phase ?? null, engine: e?.last?.mel?.engine, total: e?.last?.score.total, pitch: e?.last?.score.pitch, rhythm: e?.last?.score.rhythm,
+    missed: e?.last?.score.missed, shift: e?.last?.score.shift, tempoRatio: e?.last?.score.tempoRatio && +e.last.score.tempoRatio.toFixed(2),
+    fb: [...g('ezgiFeedback').children].map((li) => li.textContent), view: !g('ezgiView').hidden, listen: !g('ezgiListen').hidden,
+    rec: window.__dbg.ezgiRec?.(), staffH: g('ezgiStaff').clientHeight };
+});
+if (run('Q')) {
+  log('Q) Ezgi v2');
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { ...V2FAST } }, { theme: 'yeni', hash: 'ezgi', width: 1280, height: 900, engine: 'v2' });
+    // 1) Genel %20 hızlı, ±%15 kaymalar → yüksek puan, tempo bilgisi yok; kayıt düğmesi
+    await page.evaluate(() => { Object.assign(window.__singer.melody, { jitter: 0.15, cents: 6, speed: 0.8 }); });
+    await page.click('#ezgiSetup .cx-row:nth-child(1) .cx-chip:nth-child(3)');   // Orta
+    await page.click('#ezgiStart');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'listening', null, 20000);
+    assert.equal((await ezgiV2State(page)).rec.recording, true, 'dinlerken kayıt sürüyor');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
+    await waitFor(page, () => !document.getElementById('ezgiListen').hidden, null, 5000);
+    const r1 = await ezgiV2State(page);
+    log('v2 (%20 hızlı, kaymalar):', JSON.stringify(r1));
+    assert.equal(r1.engine, 'v2');
+    assert.ok(r1.total >= 80 && r1.pitch >= 85 && r1.rhythm >= 75, `hızlı ve kaymalı söyleyiş yüksek puan (${r1.total})`);
+    assert.ok(r1.tempoRatio > 0.72 && r1.tempoRatio < 0.88, 'tempo oranı ~0,8');
+    assert.ok(r1.view && r1.listen && r1.rec.has, 'görünüm seçici ve "Sesini dinle"');
+    await page.screenshot({ path: `${OUT}/q-1-v2-sonuc.png` });
+    await page.click('#ezgiListenSelf');
+    await page.waitForTimeout(300);
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }

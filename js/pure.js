@@ -2074,6 +2074,81 @@ export function generateMelodyV2(opts = {}) {
   return generateMelody({ ...opts, rng });                 // geri dönüş: kurallar sağlanamadı (olmamalı; birim testi denetler)
 }
 
+// ── Ezgi v2 notalama (istek-5 Aşama 4): gerçek ritim değerleri, bağlar, noktalar, değiştiriciler, kirişler ──
+const NOTE_VALUES = [4, 3, 2, 1.5, 1, 0.75, 0.5, 0.25];          // dörtlük = 1 (noktalılar dahil)
+/** Süreyi yazılabilir değerlere böler (büyükten küçüğe; arası bağla): 2,5 → [2, 0,5] */
+export function splitNoteValue(d) {
+  const out = [];
+  let left = d;
+  while (left > 1e-6) {
+    const v = NOTE_VALUES.find((x) => x <= left + 1e-6);
+    if (!v) break;
+    out.push(v);
+    left -= v;
+  }
+  return out;
+}
+/** Değerin temeli ve noktası: 1,5 → { base: 1, dots: 1 } */
+export function noteValueInfo(v) {
+  for (const base of [4, 2, 1, 0.5, 0.25]) {
+    if (near(v, base)) return { base, dots: 0 };
+    if (near(v, base * 1.5)) return { base, dots: 1 };
+  }
+  return { base: 0.25, dots: 0 };
+}
+/**
+ * Ezginin porte yazımı: donanım (keyAcc: harf → değiştirici, keySig: + diyez / − bemol sayısı) ve olaylar
+ * [{ kind: 'note'|'rest', ni (nota sırası), start, dur, base, dots, measure, tie (sonrakine bağlı), cont (bağın devamı),
+ *    acc (gösterilecek değiştirici; 0 = natürel; null = yok), beam (kiriş grubu; tekse yok) }].
+ */
+export function melodyNotation(mel) {
+  const keyAcc = {};
+  const kmode = mel.mode === 'major' ? 'major' : 'minor';              // armonik minör: donanım doğal minörün
+  for (let d = 0; d < 7; d++) { const n = scaleNote(mel.tonic, 4, d, kmode); keyAcc[n.letter] = n.acc; }
+  const keySig = Object.values(keyAcc).reduce((s, a) => s + a, 0);
+  const items = [];
+  mel.notes.forEach((n, i) => {
+    const parts = n.parts || [{ start: n.start, dur: n.dur }];
+    parts.forEach((p, k) => items.push({ kind: 'note', ni: i, start: p.start, dur: p.dur, first: k === 0, last: k === parts.length - 1 }));
+  });
+  for (const r of mel.rests || []) items.push({ kind: 'rest', start: r.start, dur: r.dur });
+  items.sort((a, b) => a.start - b.start);
+  const L = mel.measureLen, events = [];
+  for (const it of items) {
+    let x = it.start;
+    const vals = splitNoteValue(it.dur);
+    vals.forEach((v, k) => {
+      const ev = { kind: it.kind, start: x, dur: v, ...noteValueInfo(v), measure: Math.floor(x / L + 1e-9) };
+      if (it.kind === 'note') Object.assign(ev, { ni: it.ni, tie: k < vals.length - 1 || !it.last, cont: k > 0 || !it.first });
+      events.push(ev);
+      x += v;
+    });
+  }
+  // Değiştiriciler: ölçü içinde aynı basamakta geçerli kalır; bağın devamında yazılmaz
+  let cur = {}, curM = -1;
+  for (const e of events) {
+    if (e.kind !== 'note') continue;
+    if (e.measure !== curM) { cur = {}; curM = e.measure; }
+    const n = mel.notes[e.ni], step = staffStep(n);
+    const now = step in cur ? cur[step] : keyAcc[n.letter];
+    e.acc = !e.cont && n.acc !== now ? n.acc : null;
+    cur[step] = n.acc;
+  }
+  // Kirişler: sekizlik ve daha kısa, art arda, aynı vuruş grubunda (6/8: noktalı dörtlük)
+  const grp = mel.meter === '6/8' ? 1.5 : 1;
+  let id = 0, prev = null;
+  for (const e of events) {
+    if (e.kind === 'note' && e.base <= 0.5) {
+      const g = Math.floor((e.start - e.measure * L) / grp + 1e-9);
+      e.beam = prev && prev.measure === e.measure && prev.g === g ? prev.beam : ++id;
+      prev = { measure: e.measure, g, beam: e.beam };
+    } else prev = null;
+  }
+  const size = {};
+  for (const e of events) if (e.beam) size[e.beam] = (size[e.beam] || 0) + 1;
+  for (const e of events) if (e.beam && size[e.beam] < 2) delete e.beam;
+  return { keyAcc, keySig, events };
+}
 // ── Ezgi v2: kamu malı repertuvar (istek-5 Aşama 2; veri js/repertuvar.js) ──
 /** Repertuvar ölçüsünü çözer: "d:s", sus "r:s", bağ "d:s_" → [{deg|null, dur, tie}]; bozuksa null */
 export function parseRepMeasure(str) {
@@ -2642,6 +2717,7 @@ export function validateConfig(cfg) {
   num(V2.SEQUENCE_P, 0, 1, 'MELODY.V2.SEQUENCE_P');
   num(MM.REPERTOIRE_RATIO, 0, 1, 'MELODY.REPERTOIRE_RATIO');
   num(MM.INTERVAL_CREDIT, 0, 1, 'MELODY.INTERVAL_CREDIT');
+  if (typeof MM.RECORD !== 'boolean') errs.push('MELODY.RECORD: açık/kapalı olmalı');
   if (!Array.isArray(MM.APPROVED_IDS) || MM.APPROVED_IDS.some((x) => typeof x !== 'string' || x.length > 80)) errs.push('MELODY.APPROVED_IDS: kayıt kimliklerinin listesi olmalı');
   num(cfg.PITCH?.AUTO_GATE?.MEASURE_MS, 100, 3000, 'PITCH.AUTO_GATE.MEASURE_MS');
   num(cfg.PITCH?.AUTO_GATE?.MARGIN_DB, 0, 30, 'PITCH.AUTO_GATE.MARGIN_DB');

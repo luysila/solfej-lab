@@ -3,7 +3,7 @@
 
 import { CONFIG } from './config.js';
 import { loadUiState, saveUiState } from './nav.js';
-import { LETTERS, MINUS, S, VIEW_MODES, clamp, isYeniTema, makeStaffMap, staffStep } from './pure.js';
+import { LETTERS, MINUS, S, VIEW_MODES, clamp, isYeniTema, makeStaffMap, melodyNotation, staffStep } from './pure.js';
 import { loadScriptGlobal } from './audio.js';
 import { exercise, fsm, isNoteRevealed, mode, noteState, practiceTitle, session, setText, ui } from './ui.js';
 
@@ -632,5 +632,282 @@ export function renderGrandStaff(VF, host, notes, states, hostW) {
   if (svg) {
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', `Porte: ${notes.map((n) => n.fullName).join(', ') || 'boş'}`);
+  }
+}
+
+// ── Ezgi v2: ritimli porte (istek-5 Aşama 4; sonuç ekranı ve Ezgi laboratuvarı) ──
+const KEY_STEPS = { sharp: [38, 35, 39, 36, 33, 37, 34], flat: [34, 37, 33, 36, 32, 35, 31] };   // sol anahtarı (fa: −14)
+/** Natürel işareti (çizgiyle); xr = sağ kenar */
+function drawNatural(g, xr, y, half, color) {
+  const s = 2 * half;
+  g.strokeStyle = color;
+  const seg = (x1, y1, x2, y2, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  const thin = Math.max(1, s * 0.09), thick = Math.max(1.6, s * 0.2);
+  seg(xr - 0.62 * s, y - 1.2 * s, xr - 0.62 * s, y + 0.5 * s, thin);
+  seg(xr - 0.18 * s, y - 0.5 * s, xr - 0.18 * s, y + 1.2 * s, thin);
+  for (const d of [-0.32, 0.32]) seg(xr - 0.62 * s, y + (d + 0.1) * s, xr - 0.18 * s, y + (d - 0.1) * s, thick);
+}
+/** Sus işaretleri (yazı tipine bağlı değil): base = 4 / 2 / 1 / 0,5 / 0,25; Y(p) porte basamağından y */
+function drawRest(g, base, x, Y, bottom, color, half) {
+  const s = 2 * half;
+  g.fillStyle = g.strokeStyle = color;
+  g.lineCap = 'round';
+  if (base === 4) { g.fillRect(x - 0.6 * s, Y(bottom + 6), 1.2 * s, 0.5 * s); return; }
+  if (base === 2) { g.fillRect(x - 0.6 * s, Y(bottom + 4) - 0.5 * s, 1.2 * s, 0.5 * s); return; }
+  if (base === 1) {
+    const cy = Y(bottom + 4);
+    g.lineWidth = Math.max(1.6, s * 0.22);
+    g.beginPath();
+    g.moveTo(x - 0.25 * s, cy - 1.5 * s); g.lineTo(x + 0.3 * s, cy - 0.75 * s); g.lineTo(x - 0.2 * s, cy - 0.05 * s);
+    g.lineTo(x + 0.3 * s, cy + 0.65 * s);
+    g.quadraticCurveTo(x - 0.45 * s, cy + 0.35 * s, x - 0.05 * s, cy + 1.3 * s);
+    g.stroke();
+    return;
+  }
+  const flags = base === 0.5 ? 1 : 2;
+  g.lineWidth = Math.max(1.2, s * 0.13);
+  const top = Y(bottom + 5.2);
+  g.beginPath(); g.moveTo(x + 0.35 * s, top); g.lineTo(x - 0.15 * s, top + (1.4 + flags * 0.55) * s); g.stroke();
+  for (let k = 0; k < flags; k++) {
+    const yk = top + k * 0.55 * s, xk = x + 0.35 * s - k * 0.2 * s;
+    g.beginPath(); g.arc(xk - 0.55 * s, yk + 0.05 * s, 0.17 * s, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.moveTo(xk - 0.55 * s, yk + 0.15 * s); g.quadraticCurveTo(xk - 0.2 * s, yk + 0.3 * s, xk, yk); g.stroke();
+  }
+}
+/**
+ * Ritimli tek porte: anahtar, donanım, ölçü rakamı, ölçü çizgileri, nota değerleri (sap, kuyruk, kiriş, nokta, bağ), suslar.
+ * opts.score + opts.segs: söylenenler yumuşak renkli şerit (tam: yeşil, kısmi: sarı, uzak/fazla: soluk; kırmızı yok); atlanan
+ * notalar boş baş, soluk. opts.curve: [{ t, midi }] perde eğrisi. opts.view: 'notes' | 'curve' | 'both'. opts.romans: gizli
+ * akorlar portenin altında. Söylenenler öğrencinin temposuyla hedef ritme oturtulur: q = (t − b) / a (scoreMelodyV2'nin
+ * msPerQ ve offsetMs değerleri). Satıra sığmayan ölçüler alt satıra geçer.
+ */
+export function drawRhythmStaff(cv, mel, opts = {}) {
+  if (!cv || !cv.clientWidth || !mel?.notes?.length) return;
+  const css = getComputedStyle(document.documentElement);
+  const col = (v, d) => css.getPropertyValue(v).trim() || d;
+  const ink = col('--ink', '#161616'), okC = col('--ok', '#2E8B57'), midC = col('--mustard', '#F4BE2C'), soft = col('--muted', '#888');
+  const { score = null, segs = [], curve = null, view = 'both', romans = false, fold = true } = opts;
+  const nt = melodyNotation(mel), ev = nt.events, L = mel.measureLen;
+  const map = makeStaffMap(mel.notes);
+  const steps = mel.notes.map(staffStep);
+  const treble = mel.notes.reduce((s, n) => s + n.midi, 0) / mel.notes.length >= 59;
+  const bottom = treble ? 30 : 18;
+  const W = cv.clientWidth, hs = W < 520 ? 4.5 : clamp(W / 130, 5, 6.5), sp = 2 * hs;
+  const missed = (ni) => !!score && !score.notes[ni]?.matched;
+  // Saplar: kiriş grubunun ortalamasına, tek notada orta çizgiye göre
+  const groupAvg = {};
+  for (const e of ev) if (e.beam) (groupAvg[e.beam] ||= []).push(steps[e.ni]);
+  for (const e of ev) {
+    if (e.kind !== 'note' || e.base >= 4) continue;
+    const ref = e.beam ? groupAvg[e.beam].reduce((s, v) => s + v, 0) / groupAvg[e.beam].length : steps[e.ni];
+    e.up = ref < bottom + 4;
+  }
+  // Yatay yerleşim: olay genişliği süreye göre (karekök), satırlara bölme, satırı yaymak (en çok 2,4 kat)
+  const left = 6, right = 8, avail = W - left - right;
+  const keyW = Math.abs(nt.keySig) * sp * 0.95 + (nt.keySig ? sp * 0.6 : 0);
+  const headW = (first) => sp * 3.6 + keyW + (first ? sp * 2.2 : 0);
+  const evW = (e) => sp * 1.25 + sp * 1.6 * Math.sqrt(e.dur) + (e.acc != null ? sp * 0.95 : 0) + (e.dots ? sp * 0.5 : 0);
+  const mW = Array.from({ length: mel.measures }, (_, m) => sp * 0.9 + ev.filter((e) => e.measure === m).reduce((s, e) => s + evW(e), 0));
+  const lines = [];
+  for (let m = 0; m < mel.measures; m++) {
+    const ln = lines.at(-1);
+    if (ln && headW(ln.first) + ln.w + mW[m] <= avail) { ln.ms.push(m); ln.w += mW[m]; }
+    else lines.push({ ms: [m], w: mW[m], first: !lines.length });
+  }
+  for (const ln of lines) {
+    ln.x0 = left + headW(ln.first);
+    // satırı doldur; alt satırlar ilk satırdan daha çok yayılmaz (son satır kısa kalabilir)
+    ln.f = Math.min(lines[0].f ?? 2.4, (avail - headW(ln.first)) / ln.w);
+    ln.anchors = [];
+    let x = ln.x0;
+    for (const m of ln.ms) {
+      ln.anchors.push({ q: m * L, x: x + sp * 0.3 });
+      x += sp * 0.9 * ln.f;
+      for (const e of ev.filter((z) => z.measure === m)) {
+        const w = evW(e) * ln.f;
+        e.line = ln; e.x = x + (e.acc != null ? sp * 0.95 : 0) + sp * 0.75;
+        ln.anchors.push({ q: e.start, x: e.x });
+        x += w;
+      }
+      ln.anchors.push({ q: (m + 1) * L, x: x - sp * 0.2 });
+      ln.bars = [...(ln.bars || []), x];
+    }
+    ln.q0 = ln.ms[0] * L; ln.q1 = (ln.ms.at(-1) + 1) * L; ln.xEnd = x;
+  }
+  /** q (dörtlük) → { ln, x }: satırdaki çapalar arasında doğrusal */
+  const at = (q) => {
+    const ln = lines.find((l) => q < l.q1) || lines.at(-1);
+    const A = ln.anchors;
+    let k = 0;
+    while (k < A.length - 2 && A[k + 1].q <= q) k++;
+    const a = A[k], b = A[k + 1];
+    const x = b.q > a.q ? a.x + ((q - a.q) / (b.q - a.q)) * (b.x - a.x) : a.x;
+    return { ln, x: clamp(x, ln.x0 - sp, ln.xEnd) };
+  };
+  // Söylenenler: zaman → q
+  const a = score?.msPerQ || 60000 / mel.tempo / mel.beat;
+  const b = score?.offsetMs ?? (segs[0]?.start ?? 0);
+  const toQ = (t) => (t - b) / a;
+  const segNote = new Map();
+  for (const p of score?.pairs || []) for (const si of p.sis || [p.si]) segNote.set(si, p.ti);
+  const noteAtQ = (q) => mel.notes.reduce((best, n) => (Math.abs(n.start + n.dur / 2 - q) < Math.abs(best.start + best.dur / 2 - q) ? n : best), mel.notes[0]);
+  const foldTo = (midi, ref) => (fold ? midi + 12 * Math.round((ref - midi) / 12) : midi);
+  const sungBars = (view !== 'curve' && score) ? segs.map((s, k) => {
+    const ti = segNote.get(k), x = ti != null ? score.notes[ti] : null;
+    const pos = x ? map(mel.notes[ti].midi + x.cents / 100) : map(foldTo(s.midi, noteAtQ(toQ(s.start)).midi));
+    return { q0: toQ(s.start), q1: toQ(s.end), pos, color: !x ? soft : x.pitch >= 1 ? okC : x.pitch > 0 ? midC : soft };
+  }) : [];
+  const curvePts = (view !== 'notes' && curve?.length) ? curve.map((f) => { const q = toQ(f.t); return { t: f.t, q, pos: map(foldTo(f.midi, noteAtQ(q).midi)) }; }) : [];
+  // Dikey: notalar, saplar, söylenenler (sınırlı), porte
+  let lo = bottom - 1, hi = bottom + 9;
+  ev.forEach((e) => {
+    if (e.kind !== 'note') return;
+    const p = steps[e.ni];
+    lo = Math.min(lo, p - 1, e.base < 4 && !e.up ? p - 7 : p);
+    hi = Math.max(hi, p + 1, e.base < 4 && e.up ? p + 7 : p);
+  });
+  const nLo = Math.min(...steps) - 5, nHi = Math.max(...steps) + 5;
+  for (const v of [...sungBars.map((x) => x.pos), ...curvePts.map((x) => x.pos)]) if (Number.isFinite(v)) { lo = Math.min(lo, Math.max(nLo, v - 1)); hi = Math.max(hi, Math.min(nHi, v + 1)); }
+  const padT = 10, padB = romans ? 26 : 10;
+  const lineH = Math.round((hi - lo) * hs + padT + padB);
+  const H = lineH * lines.length;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.style.height = `${H}px`;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const lineIdx = (ln) => lines.indexOf(ln);
+  const Yl = (ln, p) => lineIdx(ln) * lineH + padT + (hi - clamp(p, lo - 1, hi + 1)) * hs;
+  if (musicGlyphs === null) musicGlyphs = musicGlyphsAvailable();
+  // Porte, anahtar, donanım, ölçü rakamı, ölçü çizgileri
+  for (const ln of lines) {
+    const Y = (p) => Yl(ln, p);
+    g.strokeStyle = ink; g.globalAlpha = 0.6; g.lineWidth = 1;
+    for (let k = 0; k <= 8; k += 2) { const y = Math.round(Y(bottom + k)) + 0.5; g.beginPath(); g.moveTo(left, y); g.lineTo(ln.xEnd, y); g.stroke(); }
+    for (const [k, x] of ln.bars.entries()) {
+      const last = ln === lines.at(-1) && k === ln.bars.length - 1;
+      g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x - (last ? 4 : 0)) + 0.5, Y(bottom + 8)); g.lineTo(Math.round(x - (last ? 4 : 0)) + 0.5, Y(bottom)); g.stroke();
+      if (last) { g.globalAlpha = 0.85; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 1, Y(bottom + 8)); g.lineTo(x - 1, Y(bottom)); g.stroke(); g.globalAlpha = 0.6; }
+    }
+    g.globalAlpha = 0.9; g.fillStyle = g.strokeStyle = ink;
+    const cx = left + 2;
+    if (musicGlyphs) {
+      if (treble) fitGlyph(g, '\u{1D11E}', cx, Y(bottom + 11.2), Y(bottom - 2.7));
+      else fitGlyph(g, '\u{1D122}', cx, Y(bottom + 8.3), Y(bottom + 1.6));
+    } else if (treble) drawTrebleClef(g, cx, Y(bottom + 2), sp);
+    else drawBassClef(g, cx, Y(bottom + 6), sp);
+    const kx = left + sp * 3.4;
+    const ks = nt.keySig > 0 ? KEY_STEPS.sharp : KEY_STEPS.flat;
+    for (let k = 0; k < Math.abs(nt.keySig); k++) drawAccidental(g, Math.sign(nt.keySig), kx + (k + 1) * sp * 0.95, Y(ks[k] - (treble ? 0 : 14)), hs, ink);
+    if (ln.first) {
+      const [num, den] = mel.meter.split('/');
+      g.font = `800 ${sp * 2.1}px Georgia, "Times New Roman", serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      const tx = kx + keyW + sp * 1.1;
+      g.fillText(num, tx, Y(bottom + 6) + 1); g.fillText(den, tx, Y(bottom + 2) + 1);
+    }
+    g.globalAlpha = 1;
+  }
+  // Söylenen notalar (şerit; hedeflerin altında)
+  const span = (q0, q1, draw) => {
+    for (const ln of lines) {
+      const a0 = Math.max(q0, ln === lines[0] ? -Infinity : ln.q0), a1 = Math.min(q1, ln === lines.at(-1) ? Infinity : ln.q1);
+      if (a1 <= a0) continue;
+      const p0 = at(Math.max(a0, ln.q0 - 1)), p1 = at(Math.min(a1, ln.q1 - 1e-6));
+      draw(ln, ln === p0.ln ? p0.x : ln.x0, ln === p1.ln ? p1.x : ln.xEnd);
+    }
+  };
+  g.lineCap = 'round';
+  for (const s of sungBars) {
+    if (!Number.isFinite(s.pos)) continue;
+    g.strokeStyle = s.color; g.globalAlpha = 0.55; g.lineWidth = hs * 1.3;
+    span(s.q0, s.q1, (ln, x0, x1) => { const y = Yl(ln, s.pos); g.beginPath(); g.moveTo(x0, y); g.lineTo(Math.max(x0 + 2, x1), y); g.stroke(); });
+  }
+  g.globalAlpha = 1;
+  // Hedef notalar
+  const stemEnd = {};
+  for (const e of ev) {
+    if (e.kind === 'rest') { drawRest(g, e.base, e.x, (p) => Yl(e.line, p), bottom, ink, hs); if (e.dots) { g.beginPath(); g.arc(e.x + sp * 0.9, Yl(e.line, bottom + 5), 1.7, 0, Math.PI * 2); g.fill(); } continue; }
+    const p = steps[e.ni], y = Yl(e.line, p), c = missed(e.ni) ? soft : ink, x = e.x;
+    g.strokeStyle = g.fillStyle = c; g.lineWidth = 1;
+    for (let l = bottom - 2; l >= p; l -= 2) { const yy = Math.round(Yl(e.line, l)) + 0.5; g.beginPath(); g.moveTo(x - hs * 2, yy); g.lineTo(x + hs * 2, yy); g.stroke(); }
+    for (let l = bottom + 10; l <= p; l += 2) { const yy = Math.round(Yl(e.line, l)) + 0.5; g.beginPath(); g.moveTo(x - hs * 2, yy); g.lineTo(x + hs * 2, yy); g.stroke(); }
+    drawHead(g, x, y, hs, c, !missed(e.ni) && e.base <= 1, 1.6);
+    if (e.acc === 0) drawNatural(g, x - hs * 1.8, y, hs, c);
+    else if (e.acc != null) drawAccidental(g, e.acc, x - hs * 1.8, y, hs, c);
+    if (e.dots) { const dp = (p - bottom) % 2 === 0 ? p + 0.5 : p; g.fillStyle = c; g.beginPath(); g.arc(x + hs * 2.3, Yl(e.line, dp), 1.7, 0, Math.PI * 2); g.fill(); }
+    if (e.base >= 4) continue;
+    e.sx = e.up ? x + hs * 1.15 : x - hs * 1.15;
+    e.sy0 = y;
+    e.sy1 = Yl(e.line, e.up ? p + 7 : p - 7);
+    if (e.beam) {
+      const gr = ev.filter((z) => z.beam === e.beam);
+      const ext = e.up ? Math.max(...gr.map((z) => steps[z.ni])) + 7 : Math.min(...gr.map((z) => steps[z.ni])) - 7;
+      e.sy1 = Yl(e.line, ext);
+      stemEnd[e.beam] = e.sy1;
+    }
+    g.lineWidth = 1.3; g.strokeStyle = c;
+    g.beginPath(); g.moveTo(e.sx, e.sy0); g.lineTo(e.sx, e.sy1); g.stroke();
+    if (!e.beam && e.base <= 0.5) {
+      const n = e.base === 0.5 ? 1 : 2, dir = e.up ? 1 : -1;
+      g.lineWidth = 1.6;
+      for (let k = 0; k < n; k++) {
+        const y0 = e.sy1 + dir * k * sp * 0.7;
+        g.beginPath(); g.moveTo(e.sx, y0);
+        g.bezierCurveTo(e.sx + sp * 0.2, y0 + dir * sp * 0.7, e.sx + sp * 1.0, y0 + dir * sp * 0.9, e.sx + sp * 0.75, y0 + dir * sp * 1.9);
+        g.stroke();
+      }
+    }
+  }
+  // Kirişler (ana kiriş + onaltılıklar için ikinci kiriş ya da kısa parça)
+  const beamIds = [...new Set(ev.filter((e) => e.beam).map((e) => e.beam))];
+  for (const id of beamIds) {
+    const gr = ev.filter((e) => e.beam === id), up = gr[0].up, y = stemEnd[id], th = Math.max(2.5, hs * 0.75), dir = up ? 1 : -1;
+    const c = gr.every((e) => missed(e.ni)) ? soft : ink;
+    g.fillStyle = c;
+    g.fillRect(gr[0].sx - 0.6, up ? y : y - th, gr.at(-1).sx - gr[0].sx + 1.2, th);
+    const y2 = up ? y + th * 1.7 : y - th * 2.7;
+    gr.forEach((e, k) => {
+      if (e.base !== 0.25) return;
+      const nb = gr[k + 1]?.base === 0.25 ? gr[k + 1] : null;
+      if (nb) g.fillRect(e.sx - 0.6, y2, nb.sx - e.sx + 1.2, th);
+      else if (!(gr[k - 1]?.base === 0.25)) { const toL = k === gr.length - 1; g.fillRect(toL ? e.sx - sp * 0.9 : e.sx - 0.6, y2, sp * 0.9 + 0.6, th); }
+    });
+    void dir;
+  }
+  // Bağlar
+  ev.forEach((e, k) => {
+    if (e.kind !== 'note' || !e.tie) return;
+    const nx = ev.slice(k + 1).find((z) => z.kind === 'note' && z.ni === e.ni);
+    if (!nx) return;
+    const down = e.up !== false, p = steps[e.ni];
+    g.strokeStyle = missed(e.ni) ? soft : ink; g.lineWidth = 1.4;
+    const arc = (ln, x0, x1) => {
+      const y = Yl(ln, p) + (down ? hs * 1.4 : -hs * 1.4), bend = down ? hs * 1.2 : -hs * 1.2;
+      g.beginPath(); g.moveTo(x0, y); g.quadraticCurveTo((x0 + x1) / 2, y + bend * 1.6, x1, y); g.stroke();
+    };
+    if (nx.line === e.line) arc(e.line, e.x + hs * 1.3, nx.x - hs * 1.3);
+    else { arc(e.line, e.x + hs * 1.3, e.line.xEnd - 2); arc(nx.line, nx.line.x0 - sp * 0.5, nx.x - hs * 1.3); }
+  });
+  // Perde eğrisi (öğrencinin temposuyla hedef ritme hizalı)
+  if (curvePts.length) {
+    g.strokeStyle = ink; g.globalAlpha = 0.8; g.lineWidth = 1.6; g.lineJoin = 'round';
+    let prev = null;
+    g.beginPath();
+    for (const pt of curvePts) {
+      if (!Number.isFinite(pt.pos)) { prev = null; continue; }
+      const { ln, x } = at(pt.q), y = Yl(ln, pt.pos);
+      if (prev && prev.ln === ln && pt.t - prev.t < 90 && Math.abs(pt.pos - prev.pos) < 3) g.lineTo(x, y); else g.moveTo(x, y);
+      prev = { ln, t: pt.t, pos: pt.pos };
+    }
+    g.stroke();
+    g.globalAlpha = 1;
+  }
+  // Gizli akorlar (laboratuvar): portenin altında romen rakamlarıyla
+  if (romans && mel.chords?.length) {
+    g.fillStyle = soft; g.font = `600 ${Math.round(sp * 1.25)}px Georgia, "Times New Roman", serif`;
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    for (const c of mel.chords) { const { ln, x } = at(c.start); g.fillText(c.sym, x - hs, lineIdx(ln) * lineH + lineH - 6); }
   }
 }
