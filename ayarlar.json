@@ -1,1 +1,20 @@
-{}
+{
+  "TOLERANCE_CENTS": 25,
+  "REGISTER": {
+    "minMidi": 55
+  },
+  "CHORD_RULES": {
+    "AUGMENTED_INVERSIONS": true
+  },
+  "AUDIO": {
+    "MOBILE_FIX": true
+  },
+  "UI": {
+    "THEME": "yeni",
+    "COACH_FONT_PX": 23
+  },
+  "MELODY": {
+    "PLAY_COUNT": 1,
+    "EXAM_COUNT": 2
+  }
+}
