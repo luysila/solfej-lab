@@ -219,6 +219,10 @@ export function historyItem(e) {
   ].filter(Boolean);
   if (e.name) tags.unshift(`“${e.name}”`);       // özel sınavın adı (eski kayıtlarda yok)
   if (e.mode === 'drill') tags.unshift(T('tagDrill'));
+  if (e.mode === 'ezgi') {                          // serbest ezgi çalışması (Ezgi v2): yalnız ezgi özeti
+    tags.length = 0;
+    tags.push(T('tagMelody'), `${e.answered} ezgi`);
+  }
   if (e.melody) tags.push(`ezgi ${e.melody.total} (perde ${e.melody.pitch} · ritim ${e.melody.rhythm})`);   // eski kayıtlarda yok
   meta.append(...tags.map((t) => el('span', null, t)));
   const score = el('div', 'h-score');

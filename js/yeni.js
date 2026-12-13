@@ -80,7 +80,7 @@ export function renderHistoryPop() {
   }
   $('histPopEmpty').hidden = list.length > 0;
   $('histPopList').replaceChildren(...[...list].sort((a, b) => b.at - a.at).map((h) => {
-    const li = el('li', h.mode === 'drill' ? 'drill' : null);
+    const li = el('li', h.mode === 'drill' || h.mode === 'ezgi' ? 'drill' : null);
     setText(li, historyLine(h));
     return li;
   }));

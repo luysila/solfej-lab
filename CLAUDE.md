@@ -422,3 +422,9 @@ Uçtan uca: senaryo O (Bölüm A).
   "▶ Sesini dinle" ve "▶ Ezgiyle art arda" (önce hedef bir kez); sessiz baş atlanır; yarı çift yönlüde çalarken mikrofon kapalı.
   Silinme: yeni çalımda (tekrar dene / tekrar çal dahil), sonraki ezgide, bitişte, bölümden çıkınca, sayfa gizlenince (`dropRecording`).
   Hiçbir yere gönderilmez, saklanmaz. Tanılama: `__dbg.ezgiRec()`.
+- **Aşama 5 çalışma yardımları** (yalnız v2 ve serbest çalışmada; sınavda ve v1'de yok): "Hız" %100 / %75 / %50 (`MELODY.SPEEDS`;
+  kurulumda ve sonuç ekranında `#ezgiSpeed`, son seçim `solfejlab.ui.v1` → `ezgi.speed`) → `melodyPlaybackPlan(…, { speed })`;
+  dinleme süresi ve tempo bilgisi çalınan tempoya göre (puan göreli, değişmez). "↻ Aynı ezgiyi tekrar dene": sonuç ekranında o anki
+  deneme, sayılan o ezginin en iyisi; "2. deneme · en iyin 92" (`#ezgiTries`). Serbest v2 ezgi çalışması bitince / durdurulunca /
+  bölümden çıkınca bir kez geçmişe yazılır (`makeMelodyHistoryEntry`, `mode: 'ezgi'`, `melody.tries`; `PRACTICE.SAVE_HISTORY`);
+  "Önceki testlerim"de "Ezgi" etiketi, "En iyin"e girmez. v1 serbest ezgi bugünkü gibi kaydedilmez.

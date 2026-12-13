@@ -1516,3 +1516,19 @@ test('istek-5 Aşama 4: ezgi notalama (ritim değerleri, bağlar, değiştiricil
   const key = (letter, acc, mode) => P.melodyNotation({ ...mels[0], tonic: { letter, acc }, mode, notes: [], rests: [] }).keySig;
   assert.deepEqual([key(1, 0, 'major'), key(3, 0, 'major'), key(6, 0, 'minor'), key(0, 0, 'harmonic')], [2, -1, 2, -3]);
 });
+
+test('istek-5 Aşama 5: yavaşlatma ve serbest ezgi geçmiş kaydı', () => {
+  const D = P.deepMerge(C.DEFAULT_CONFIG, { MELODY: { ENGINE: 'v2' } }), M = D.MELODY;
+  const mel = P.generateMelodyV2({ level: 'orta', seed: 4, cfg: D });
+  const p1 = P.melodyPlaybackPlan(mel, M, { count: 1, chord: false }), p5 = P.melodyPlaybackPlan(mel, M, { count: 1, chord: false, speed: 0.5 });
+  assert.ok(Math.abs(p5.total - 2 * p1.total) < 1e-9, '%50 → iki kat süre');
+  assert.equal(P.melodyPlaybackPlan(mel, M, {}).total, P.melodyPlaybackPlan(mel, M, { speed: 1 }).total, 'varsayılan hız 1');
+  const h = P.makeMelodyHistoryEntry({ results: [{ total: 90, pitch: 95, rhythm: 85, issue: 'ritim', tries: 3 }, { total: 70, pitch: 80, rhythm: 60, issue: 'ritim' }], startedAt: 1000, finishedAt: 61000, level: 'orta', seed: 2 });
+  assert.equal(h.mode, 'ezgi');
+  assert.deepEqual([h.score, h.answered, h.melody.tries, h.melody.issue, h.durationMs], [80, 2, 4, 'ritim', 60000]);
+  assert.equal(P.normalizeHistory([h]).length, 1, 'geçmiş süzgecinden geçer');
+  assert.match(P.historyLine(h), /Ezgi · 2 ezgi · 80\/100$/);
+  assert.equal(P.bestExam([h]), null, '"En iyin" yalnız sınavlar');
+  assert.equal(P.validateConfig(P.deepMerge(D, { MELODY: { SPEEDS: [] } })).some((e) => /SPEEDS/.test(e)), true);
+  assert.deepEqual(P.validateConfig(D), []);
+});

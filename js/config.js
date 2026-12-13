@@ -319,6 +319,7 @@ export const CONFIG = {
       SEQUENCE_P: 0.5,            // orta: ikinci ölçüde motif aynen değil sekansla (bir derece aşağı/yukarı) gelme olasılığı
     },
     REPERTOIRE_RATIO: 0.3,        // v2: soruların yaklaşık bu kadarı kamu malı eserlerden (js/repertuvar.js; her yerde, sınav dahil); 0 = yalnız üretim
+    SPEEDS: [1, 0.75, 0.5],       // v2 serbest çalışma "Yavaşlat": çalım temposu katsayıları (puanlama göreli, etkilenmez)
     RECORD: true,                 // v2 serbest çalışma: "Sesini dinle" için ses yalnız bellekte, o ezgi boyunca kaydedilir (sınavda yok)
     INTERVAL_CREDIT: 0.6,         // v2: kayan öğrenci için nota puanı = en iyisi(mutlak perde, bu × aralık puanı); tek hata ezgiyi sıfırlamaz
     APPROVED_IDS: [],             // v2: öğretmenin onayladığı repertuvar kayıtları (Ezgi laboratuvarı → ayarlar.json); onaysızlar öğrenciye çıkmaz
@@ -505,6 +506,10 @@ export const CONFIG = {
       btnListenSelf: '▶ Sesini dinle',
       btnListenBoth: '▶ Ezgiyle art arda',
       recNote: 'Kayıt yalnız bu ezgi boyunca tutulur.',
+      // Çalışma yardımları (istek-5 Aşama 5)
+      speedLabel: 'Hız',
+      btnRetrySame: '↻ Aynı ezgiyi tekrar dene',
+      tries: '{n}. deneme · en iyin {best}',
     },
     // Yarı çift yönlü ses (istek-4 A4)
     micPreparing: 'Hazırlanıyor…',
@@ -635,6 +640,7 @@ export const CONFIG = {
     histExams: 'Sınav',
     histDrills: 'Alıştırma',
     tagDrill: 'Alıştırma',
+    tagMelody: 'Ezgi',
     resumeBackground: 'Uygulama arka plana geçtiği için durakladı; mikrofon ve ses durdu.',
     resumeAudio: 'Ses kapalı (askıda). Sesi açmak için dokun.',
     btnResumeGo: 'Devam et',

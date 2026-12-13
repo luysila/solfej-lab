@@ -222,6 +222,7 @@ export const SETTINGS_SCHEMA = [
     { path: 'MELODY.ENGINE', label: 'Ezgi sürümü', type: 'select', options: [['v1', 'v1 (istek-4)'], ['v2', 'v2 (müzikal üretim, repertuvar)']] },
     { path: 'MELODY.EXAM_COUNT', label: 'Standart sınavda ezgi sayısı (0 = yok)', type: 'number', min: 0, max: 20, step: 1 },
     { path: 'MELODY.V2.SEQUENCE_P', label: 'v2: orta seviyede sekans olasılığı', type: 'number', min: 0, max: 1, step: 0.05 },
+    { path: 'MELODY.SPEEDS', label: 'v2: Yavaşlat seçenekleri (serbest çalışma)', type: 'multi', numeric: true, options: [[1, '%100'], [0.9, '%90'], [0.75, '%75'], [0.6, '%60'], [0.5, '%50']] },
     { path: 'MELODY.RECORD', label: 'v2: "Sesini dinle" (kayıt yalnız bellekte)', type: 'bool' },
     { path: 'MELODY.INTERVAL_CREDIT', label: 'v2: kayan öğrenciye aralık puanı katsayısı', type: 'number', min: 0, max: 1, step: 0.05 },
     { path: 'MELODY.REPERTOIRE_RATIO', label: 'v2: gerçek eser oranı (0 = yalnız üretim)', type: 'number', min: 0, max: 1, step: 0.05 },
@@ -337,6 +338,7 @@ export function buildField(f) {
     const box = el('div', 'checks');
     box.dataset.path = f.path;
     box.dataset.kind = 'multi';
+    if (f.numeric) box.dataset.num = '1';             // sayı listesi (ör. MELODY.SPEEDS)
     for (const [value, text] of f.options) {
       const lab = el('label', 'check'), input = el('input');
       input.type = 'checkbox';
@@ -373,7 +375,7 @@ export function fillSettingsForm(cfg) {
     const v = getPath(cfg, node.dataset.path);
     switch (node.dataset.kind) {
       case 'bool':    node.checked = !!v; break;
-      case 'multi':   for (const cb of node.querySelectorAll('input')) cb.checked = Array.isArray(v) && v.includes(cb.value); break;
+      case 'multi':   for (const cb of node.querySelectorAll('input')) cb.checked = Array.isArray(v) && v.map(String).includes(cb.value); break;
       case 'percent': node.value = String(Math.round((v ?? 0) * 100)); break;
       default:        node.value = String(v ?? '');
     }
@@ -387,7 +389,7 @@ export function readSettingsForm(draft) {
     const path = node.dataset.path;
     switch (node.dataset.kind) {
       case 'bool':   setPath(draft, path, node.checked); break;
-      case 'multi':  setPath(draft, path, [...node.querySelectorAll('input:checked')].map((cb) => cb.value)); break;
+      case 'multi':  setPath(draft, path, [...node.querySelectorAll('input:checked')].map((cb) => (node.dataset.num ? Number(cb.value) : cb.value))); break;
       case 'select': setPath(draft, path, node.value); break;
       case 'midi':   setPath(draft, path, parseInt(node.value, 10)); break;
       case 'text':   setPath(draft, path, node.value.trim()); break;

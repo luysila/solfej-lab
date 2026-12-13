@@ -7,7 +7,7 @@
 // "Sesini dinle" için ses yalnız bellekte (MediaRecorder) ve yalnız o ezgi boyunca tutulur; hiçbir yere gönderilmez ve saklanmaz.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
+import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, makeMelodyHistoryEntry, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
 import { detector, halfDuplex, medianFilter, micStream, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
 import { drawRhythmStaff } from './staff.js';
@@ -15,6 +15,7 @@ import { el, setText } from './ui.js';
 import { T } from './settings.js';
 import { loadUiState, saveUiState } from './nav.js';
 import { keepAwake, prepareInput } from './app.js';
+import { addHistory } from './summary.js';
 
 const $ = (id) => document.getElementById(id);
 const M = () => run?.cfg?.MELODY ?? CONFIG.MELODY;
@@ -27,13 +28,18 @@ export const melodyListening = () => run?.phase === 'listening';
 export const melodyBusy = () => !!run && run.ctx === 'exam';
 
 // ── Kurulum (serbest çalışma) ──
-const DEFAULT_SETUP = () => ({ level: CONFIG.MELODY.LEVEL, modes: [...CONFIG.MELODY.MODES], count: 1 });
+const DEFAULT_SETUP = () => ({ level: CONFIG.MELODY.LEVEL, modes: [...CONFIG.MELODY.MODES], count: 1, speed: 1 });
+/** Ezgi v2 açık mı (çalışma yardımları yalnız v2'de; v1 aynen) */
+const isV2 = () => CONFIG.MELODY.ENGINE === 'v2';
+/** Serbest çalışmadaki çalım temposu katsayısı ("Yavaşlat"); sınavda ve v1'de 1 */
+const playSpeed = () => (run?.ctx === 'practice' && isV2() && CONFIG.MELODY.SPEEDS.includes(setup?.speed) ? setup.speed : 1);
 function loadSetup() {
   const s = { ...DEFAULT_SETUP(), ...(loadUiState().ezgi || {}) };
   if (!MELODY_LEVELS.includes(s.level)) s.level = CONFIG.MELODY.LEVEL;
   s.modes = (Array.isArray(s.modes) ? s.modes : []).filter((m) => MELODY_MODES.includes(m));
   if (!s.modes.length) s.modes = ['major'];
   if (![1, 5, 10, 0].includes(s.count)) s.count = 1;
+  if (!CONFIG.MELODY.SPEEDS.includes(s.speed)) s.speed = 1;
   return s;
 }
 let setup = null;
@@ -58,15 +64,21 @@ function renderSetup() {
       save();
     }))),
     row('Sayı', [[1, 'Tek ezgi'], [5, '5'], [10, '10'], [0, 'Ben durdurana kadar']].map(([n, lab]) => chip(lab, setup.count === n, () => { setup.count = n; save(); }))),
+    ...(isV2() ? [row(T('MELODY.speedLabel'), speedChips(save))] : []),
   );
   if (setup.level === 'baslangic' && setup.modes.every((m) => m === 'harmonic')) box.append(el('p', 'muted', 'Armonik minör orta ve ileri seviyede; başlangıçta majör çalınır.'));
+}
+
+/** "Yavaşlat" çipleri (%100 / %75 / %50): kurulumda ve sonuç ekranında aynı ayar */
+function speedChips(after) {
+  return CONFIG.MELODY.SPEEDS.map((v) => chip(`%${Math.round(v * 100)}`, setup.speed === v, () => { setup.speed = v; saveUiState({ ezgi: setup }); after(); }));
 }
 
 // ── Akış ──
 function newRun(ctx, cfg, opts) {
   token++;
   clearTimeout(timer);
-  run = { ctx, cfg, index: 0, results: [], phase: 'idle', mel: null, frames: [], replays: 0, ...opts };
+  run = { ctx, cfg, index: 0, results: [], phase: 'idle', mel: null, frames: [], replays: 0, startedAt: Date.now(), saved: false, ...opts };
 }
 /** Serbest çalışma: "▶ Ezgiyi çal" */
 export async function startPractice() {
@@ -101,7 +113,7 @@ export function abortExamPart() {
 /** Bölümden ayrılınca serbest çalışma durur */
 export function leaveEzgi() {
   dropRecording();                                  // kayıt bölümden çıkınca silinir
-  if (run?.ctx === 'practice' && run.phase !== 'summary') { token++; clearTimeout(timer); stopAllSound(); run = null; keepAwake(false); render(); }
+  if (run?.ctx === 'practice' && run.phase !== 'summary') { saveRunHistory(); token++; clearTimeout(timer); stopAllSound(); run = null; keepAwake(false); render(); }
 }
 function nextMelody() {
   if (run.count && run.index >= run.count) { finishRun(); return; }
@@ -111,6 +123,7 @@ function nextMelody() {
   run.index++;
   run.replays = 0;
   run.attempt = 0;
+  run.tries = 1;
   playPhase({});
 }
 function playPhase({ replay = false }) {
@@ -120,7 +133,9 @@ function playPhase({ replay = false }) {
   dropRecording();                                  // yeni çalım: önceki denemenin kaydı silinir
   run.phase = 'playing';
   if (halfDuplex()) releaseMic();                   // telefonda çalarken mikrofon kapalı (istek-4 A4)
-  const total = playMelody(run.mel, replay ? { count: 1, chord: false, cfg: M() } : { cfg: M() }, audioCtx.currentTime + 0.08);
+  const speed = playSpeed();
+  run.playedSpeed = speed;
+  const total = playMelody(run.mel, replay ? { count: 1, chord: false, cfg: M(), speed } : { cfg: M(), speed }, audioCtx.currentTime + 0.08);
   render();
   timer = setTimeout(() => { if (tok === token) afterPlay(tok); }, total * 1000 + 150);
 }
@@ -153,7 +168,7 @@ export function melodyFrame(buf, rms, dt, ts) {
   run.frames.push({ t, midi, db: rms > 0 ? 20 * Math.log10(rms) : -120 });
   const meter = $('ezgiMeter');
   if (meter) meter.style.transform = `scaleX(${rms > 0 ? clamp((20 * Math.log10(rms) + 60) / 48, 0, 1) : 0})`;
-  const msPerQ = 60000 / run.mel.tempo / run.mel.beat;
+  const msPerQ = 60000 / run.mel.tempo / run.mel.beat / (run.playedSpeed || 1);   // yavaşlatılmış çalımda öğrenci de yavaş söyler
   const maxMs = run.mel.totalQ * msPerQ * MM.MAX_SING_FACTOR + 4000;
   // Bitiş sessizliği en az ezginin en uzun notası + 0,6 sn (atlanan uzun bir nota "bitti" sayılmasın)
   const endSilence = Math.max(MM.END_SILENCE_MS, Math.max(...run.mel.notes.map((x) => x.dur)) * msPerQ + 600);
@@ -164,13 +179,22 @@ function finishMelody() {
   const MM = M();
   const v2 = run.mel.engine === 'v2';                // Ezgi v2: başlangıçlar arası ritim, aralık kredisi (istek-5)
   const segs = (v2 ? segmentNotesV2 : segmentNotes)(run.frames, MM);
-  const score = v2 ? scoreMelodyV2(run.mel, segs, MM, settings.fold) : scoreMelody(run.mel, segs, MM, settings.fold);
+  // Yavaşlatılmış çalımda tempo bilgisi çalınan tempoya göre (puan göreli, değişmez)
+  const heard = v2 && run.playedSpeed && run.playedSpeed !== 1 ? { ...run.mel, tempo: run.mel.tempo * run.playedSpeed } : run.mel;
+  const score = v2 ? scoreMelodyV2(heard, segs, MM, settings.fold) : scoreMelody(run.mel, segs, MM, settings.fold);
   const fb = v2 ? melodyFeedbackV2(score, TX(), MM, run.mel) : melodyFeedback(score, TX(), MM);
   // v2: perde eğrisi için yalnız sayılar (zaman, perde); sonraki ezgide sonuçla birlikte bırakılır
   const curve = v2 ? run.frames.filter((f) => Number.isFinite(f.midi)).map((f) => ({ t: Math.round(f.t), midi: f.midi })) : null;
   const res = { title: run.mel.title, mel: run.mel, segs, score, fb, curve };
   run.frames = [];                                  // ölçümler değerlendirmeden sonra bırakılır
-  if (run.attempt) run.results[run.results.length - 1] = res; else run.results.push(res);
+  if (v2) {                                         // Ezgi v2: aynı ezginin denemeleri; sayılan en iyisi (istek-5 Aşama 5)
+    res.tries = run.tries || 1;
+    const prev = run.attempt ? run.results.at(-1) : null;
+    const best = prev && prev.score.total > score.total ? prev : res;
+    best.tries = res.tries;
+    res.best = best.score.total;
+    if (prev) run.results[run.results.length - 1] = best; else run.results.push(res);
+  } else if (run.attempt) run.results[run.results.length - 1] = res; else run.results.push(res);
   run.last = res;
   stopRecording(res);
   if (run.ctx === 'exam') {
@@ -184,7 +208,14 @@ function finishMelody() {
   run.phase = 'result';
   render();
 }
-const slimResult = (r) => ({ title: r.title, total: r.score.total, pitch: r.score.pitch, rhythm: r.score.rhythm, fb: r.fb, issue: melodyMainIssue([r.score]) });
+const slimResult = (r) => ({ title: r.title, total: r.score.total, pitch: r.score.pitch, rhythm: r.score.rhythm, fb: r.fb, issue: melodyMainIssue([r.score]), ...(r.tries ? { tries: r.tries } : {}) });
+/** Serbest v2 ezgi çalışması geçmişe (bir kez; her ezginin en iyi denemesi). v1 serbest çalışma bugünkü gibi kaydedilmez */
+function saveRunHistory() {
+  if (!run || run.ctx !== 'practice' || run.saved || !run.results.length || run.results[0].mel?.engine !== 'v2') return;
+  if (!CONFIG.HISTORY.ENABLED || !CONFIG.PRACTICE.SAVE_HISTORY) return;
+  run.saved = true;
+  addHistory(makeMelodyHistoryEntry({ results: run.results.map(slimResult), startedAt: run.startedAt, finishedAt: Date.now(), level: run.level, seed: run.index }));
+}
 function finishRun() {
   token++;
   clearTimeout(timer);
@@ -198,6 +229,7 @@ function finishRun() {
     done();
     return;
   }
+  saveRunHistory();
   run.phase = 'summary';
   keepAwake(false);
   render();
@@ -207,10 +239,10 @@ function onReplay() {
   if (!run || !['listening', 'result'].includes(run.phase)) return;
   if (run.ctx === 'exam' && run.replays >= M().EXAM_REPLAYS) return;
   run.replays++;
-  if (run.phase === 'result') run.attempt = 1;
+  if (run.phase === 'result') { run.attempt = 1; run.tries = (run.tries || 1) + 1; }
   playPhase({ replay: true });
 }
-function onRetry() { if (run?.phase === 'result') { run.attempt = 1; playPhase({}); } }
+function onRetry() { if (run?.phase === 'result') { run.attempt = 1; run.tries = (run.tries || 1) + 1; playPhase({}); } }
 function onNext() { if (run?.phase === 'result') nextMelody(); }
 function onStop() {
   if (!run || run.ctx !== 'practice') return;
@@ -218,6 +250,7 @@ function onStop() {
   clearTimeout(timer);
   stopAllSound();
   dropRecording();
+  saveRunHistory();
   if (run.results.length) { run.phase = 'summary'; keepAwake(false); render(); } else { run = null; keepAwake(false); render(); }
 }
 
@@ -319,6 +352,14 @@ export function render() {
   const v2res = ph === 'result' && run.last?.mel?.engine === 'v2';
   card.dataset.engine = v2res ? 'v2' : 'v1';
   show('ezgiView', v2res);
+  const helps = v2res && ctx === 'practice';         // çalışma yardımları: yalnız serbest çalışmada (sınavda kapalı)
+  show('ezgiSpeed', helps);
+  show('ezgiTries', helps && (run.last.tries || 1) > 1);
+  if (helps) {
+    $('ezgiSpeed').replaceChildren(el('span', 'cx-label', T('MELODY.speedLabel')), ...speedChips(render));
+    setText($('ezgiTries'), tx.tries.replace('{n}', String(run.last.tries)).replace('{best}', String(run.last.best)));
+  }
+  setText($('ezgiRetry'), v2res ? tx.btnRetrySame : tx.btnRetry);
   show('ezgiListen', v2res && !!run.last.hasRec);
   show('ezgiSummary', ph === 'summary');
   show('ezgiStart', ctx === 'practice' && (ph === 'idle' || ph === 'summary' || ph === 'starting'));

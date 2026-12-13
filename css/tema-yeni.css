@@ -547,4 +547,9 @@ html[data-theme="yeni"] .ezgi-legend .lg-curve { color: var(--ink); font-weight:
 html[data-theme="yeni"] .ezgi-listen { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 12px 0 0; }
 html[data-theme="yeni"] .ezgi-listen .btn { width: auto; }
 html[data-theme="yeni"] .ezgi-rec-note { font-size: 12.5px; }
+/* istek-5 Aşama 5: çalışma yardımları (hız, deneme sayısı) */
+html[data-theme="yeni"] .ezgi-speed { margin-top: 12px; align-items: center; }
+html[data-theme="yeni"] .ezgi-speed[hidden], html[data-theme="yeni"] .ezgi-tries[hidden] { display: none; }
+html[data-theme="yeni"] .ezgi-speed .cx-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-right: 4px; }
+html[data-theme="yeni"] .ezgi-tries { margin: -4px 0 8px; font-size: 14px; }
 

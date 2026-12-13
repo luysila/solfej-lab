@@ -1541,14 +1541,14 @@ const DATE_SHORT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'lo
 const fmtScore = (s) => (Number.isFinite(s) ? String(Math.round(s * 10) / 10).replace('.', ',') : '—');
 /** "6 Aralık 2026 · Sınav · 78/100" (özel sınavda adı, alıştırmada "Alıştırma · 7 soru") */
 export function historyLine(h) {
-  const what = h.mode === 'drill' ? `Alıştırma · ${h.answered ?? 0} soru` : h.name ? h.name : 'Sınav';
+  const what = h.mode === 'drill' ? `Alıştırma · ${h.answered ?? 0} soru` : h.mode === 'ezgi' ? `Ezgi · ${h.answered ?? 0} ezgi` : h.name ? h.name : 'Sınav';
   return `${DATE_LONG.format(new Date(h.at))} · ${what} · ${fmtScore(h.score)}/100`;
 }
 /** En iyi sınav sonucu (alıştırmalar sayılmaz; eşitlikte en yenisi): { score, at, text: "En iyin: 92 · 3 Aralık" } ya da null */
 export function bestExam(list, label = 'En iyin') {
   let best = null;
   for (const h of list || []) {
-    if (h.mode === 'drill' || !Number.isFinite(h.score)) continue;
+    if (h.mode === 'drill' || h.mode === 'ezgi' || !Number.isFinite(h.score)) continue;
     if (!best || h.score > best.score || (h.score === best.score && h.at > best.at)) best = h;
   }
   return best && { score: best.score, at: best.at, text: `${label}: ${fmtScore(best.score)} · ${DATE_SHORT.format(new Date(best.at))}` };
@@ -1766,8 +1766,8 @@ export function melodyDegrees(n, maxLeap, minStepRatio, rng) {
 }
 
 /** Çalım planı (sn): tonik akoru → sessizlik → melodi × PLAY_COUNT (aralarında BETWEEN_S). count verilirse o kadar (Tekrar çal: 1, akorsuz) */
-export function melodyPlaybackPlan(mel, M, { count = M.PLAY_COUNT, chord = true } = {}) {
-  const secPerQ = 60 / mel.tempo / mel.beat;                       // tempo vuruş başına; 6/8'de vuruş noktalı dörtlük
+export function melodyPlaybackPlan(mel, M, { count = M.PLAY_COUNT, chord = true, speed = 1 } = {}) {
+  const secPerQ = 60 / mel.tempo / mel.beat / (speed > 0 ? speed : 1);   // tempo vuruş başına; 6/8'de vuruş noktalı dörtlük; speed: "Yavaşlat" (v2)
   const events = [];
   let t = 0;
   if (chord) { events.push({ kind: 'chord', start: 0, dur: M.CHORD_S }); t = M.CHORD_S + M.CHORD_GAP_S; }
@@ -2586,6 +2586,18 @@ export function melodySummary(results) {
   const top = issues.sort((a, b) => issues.filter((x) => x === b).length - issues.filter((x) => x === a).length)[0] ?? null;
   return { n, total: avg('total'), pitch: avg('pitch'), rhythm: avg('rhythm'), issue: top };
 }
+/**
+ * Serbest ezgi çalışmasının geçmiş kaydı (Ezgi v2, istek-5 Aşama 5): her ezginin EN İYİ denemesi sayılır.
+ * results: [{ total, pitch, rhythm, issue, tries }] · mode 'ezgi' ("Önceki testlerim"de "Ezgi" etiketi; "En iyin"e girmez)
+ */
+export function makeMelodyHistoryEntry({ results, startedAt, finishedAt = startedAt, level = null, seed = 0 }) {
+  const sum = melodySummary(results);
+  return {
+    v: 1, id: `${startedAt}-ezgi-${seed}`, at: startedAt, durationMs: Math.max(0, finishedAt - startedAt), seed, name: null, mode: 'ezgi',
+    score: sum.total, complete: true, answered: sum.n, total: sum.n, tendency: null, biasCents: null, hardest: null, byType: {}, byInversion: {},
+    melody: { ...sum, level, tries: results.reduce((s, r) => s + (r.tries || 1), 0) },
+  };
+}
 export const MELODY_ISSUE_LABEL = { perde: 'perde', ritim: 'ritim', atlama: 'atlanan nota' };
 /** En sık hata türü (teşhis ve geçmiş için): 'perde' | 'ritim' | 'atlama' | null */
 export function melodyMainIssue(scores) {
@@ -2718,6 +2730,7 @@ export function validateConfig(cfg) {
   num(MM.REPERTOIRE_RATIO, 0, 1, 'MELODY.REPERTOIRE_RATIO');
   num(MM.INTERVAL_CREDIT, 0, 1, 'MELODY.INTERVAL_CREDIT');
   if (typeof MM.RECORD !== 'boolean') errs.push('MELODY.RECORD: açık/kapalı olmalı');
+  if (!Array.isArray(MM.SPEEDS) || !MM.SPEEDS.length || MM.SPEEDS.length > 5 || MM.SPEEDS.some((x) => !(x >= 0.25 && x <= 1.5))) errs.push('MELODY.SPEEDS: 1–5 katsayı, her biri 0,25–1,5');
   if (!Array.isArray(MM.APPROVED_IDS) || MM.APPROVED_IDS.some((x) => typeof x !== 'string' || x.length > 80)) errs.push('MELODY.APPROVED_IDS: kayıt kimliklerinin listesi olmalı');
   num(cfg.PITCH?.AUTO_GATE?.MEASURE_MS, 100, 3000, 'PITCH.AUTO_GATE.MEASURE_MS');
   num(cfg.PITCH?.AUTO_GATE?.MARGIN_DB, 0, 30, 'PITCH.AUTO_GATE.MARGIN_DB');

@@ -6,32 +6,32 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi</title>
 
-<link rel="stylesheet" href="./css/style.css?v=202612131800">
+<link rel="stylesheet" href="./css/style.css?v=202612131810">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="./css/tema-yeni.css?v=202612131800">
+<link rel="stylesheet" href="./css/tema-yeni.css?v=202612131810">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "./js/app.js": "./js/app.js?v=202612131800",
-    "./js/audio.js": "./js/audio.js?v=202612131800",
-    "./js/config.js": "./js/config.js?v=202612131800",
-    "./js/custom.js": "./js/custom.js?v=202612131800",
-    "./js/drill.js": "./js/drill.js?v=202612131800",
-    "./js/duzen.js": "./js/duzen.js?v=202612131800",
-    "./js/ezgi.js": "./js/ezgi.js?v=202612131800",
-    "./js/keys.js": "./js/keys.js?v=202612131800",
-    "./js/mic.js": "./js/mic.js?v=202612131800",
-    "./js/nav.js": "./js/nav.js?v=202612131800",
-    "./js/pure.js": "./js/pure.js?v=202612131800",
-    "./js/repertuvar.js": "./js/repertuvar.js?v=202612131800",
-    "./js/settings.js": "./js/settings.js?v=202612131800",
-    "./js/staff.js": "./js/staff.js?v=202612131800",
-    "./js/summary.js": "./js/summary.js?v=202612131800",
-    "./js/tanilama.js": "./js/tanilama.js?v=202612131800",
-    "./js/ui.js": "./js/ui.js?v=202612131800",
-    "./js/yeni.js": "./js/yeni.js?v=202612131800"
+    "./js/app.js": "./js/app.js?v=202612131810",
+    "./js/audio.js": "./js/audio.js?v=202612131810",
+    "./js/config.js": "./js/config.js?v=202612131810",
+    "./js/custom.js": "./js/custom.js?v=202612131810",
+    "./js/drill.js": "./js/drill.js?v=202612131810",
+    "./js/duzen.js": "./js/duzen.js?v=202612131810",
+    "./js/ezgi.js": "./js/ezgi.js?v=202612131810",
+    "./js/keys.js": "./js/keys.js?v=202612131810",
+    "./js/mic.js": "./js/mic.js?v=202612131810",
+    "./js/nav.js": "./js/nav.js?v=202612131810",
+    "./js/pure.js": "./js/pure.js?v=202612131810",
+    "./js/repertuvar.js": "./js/repertuvar.js?v=202612131810",
+    "./js/settings.js": "./js/settings.js?v=202612131810",
+    "./js/staff.js": "./js/staff.js?v=202612131810",
+    "./js/summary.js": "./js/summary.js?v=202612131810",
+    "./js/tanilama.js": "./js/tanilama.js?v=202612131810",
+    "./js/ui.js": "./js/ui.js?v=202612131810",
+    "./js/yeni.js": "./js/yeni.js?v=202612131810"
   }
 }
 </script>
@@ -461,6 +461,7 @@
       <div class="ezgi-result" id="ezgiResult" hidden>
         <div class="ezgi-scores" id="ezgiScores"></div>
         <canvas class="ezgi-staff" id="ezgiStaff" aria-label="Hedef ezgi ve söylenen notalar"></canvas>
+        <p class="ezgi-tries muted" id="ezgiTries" hidden></p>
         <div class="ezgi-view" id="ezgiView" hidden></div>
         <p class="ezgi-legend muted" id="ezgiLegend"><span class="lg-target">○ hedef</span> <span class="lg-ok">━ doğru</span> <span class="lg-mid">━ yakın</span> <span class="lg-off">━ uzak</span></p>
         <div class="ezgi-listen" id="ezgiListen" hidden>
@@ -468,6 +469,7 @@
           <button class="btn" id="ezgiListenBoth" type="button" data-text="MELODY.btnListenBoth">▶ Ezgiyle art arda</button>
           <span class="muted ezgi-rec-note" data-text="MELODY.recNote">Kayıt yalnız bu ezgi boyunca tutulur.</span>
         </div>
+        <div class="ezgi-view ezgi-speed" id="ezgiSpeed" hidden></div>
         <ul class="ezgi-feedback" id="ezgiFeedback"></ul>
       </div>
       <div class="ezgi-summary" id="ezgiSummary" hidden></div>
@@ -548,6 +550,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="./js/app.js?v=202612131800"></script>
+<script type="module" src="./js/app.js?v=202612131810"></script>
 </body>
 </html>

@@ -1823,6 +1823,37 @@ if (run('Q')) {
     await page.screenshot({ path: `${OUT}/q-1-v2-sonuc.png` });
     await page.click('#ezgiListenSelf');
     await page.waitForTimeout(300);
+    // 2) Aynı ezgiyi tekrar dene: kötü deneme (bir nota atlandı) → en iyi deneme sayılır, deneme sayısı görünür; önceki kayıt silinir
+    await page.evaluate(() => Object.assign(window.__singer.melody, { skip: 2, speed: 1, jitter: 0.05 }));
+    assert.equal(await page.textContent('#ezgiRetry'), '↻ Aynı ezgiyi tekrar dene');
+    await page.click('#ezgiRetry');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'playing', null, 5000);
+    assert.equal((await ezgiV2State(page)).rec.has, false, 'yeni denemede önceki kayıt silindi');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
+    const r2 = await ezgiV2State(page);
+    const t2 = await page.evaluate(() => ({ tries: document.getElementById('ezgiTries').textContent, counted: window.__dbg.ezgi.results.map((r) => r.score.total) }));
+    log('v2 tekrar (3. nota atlandı):', JSON.stringify({ total: r2.total, missed: r2.missed, fb: r2.fb, ...t2 }));
+    assert.deepEqual(r2.missed, [2]);
+    assert.equal(r2.fb[0], '3. notayı atladın.');
+    assert.equal(t2.tries, `2. deneme · en iyin ${r1.total}`, 'deneme sayısı ve en iyi');
+    assert.deepEqual(t2.counted, [r1.total], 'sayılan en iyi deneme');
+    // 3) Yavaşlat %50: çalım yarı hızda; öğrenci de yavaş söyler → tempo uyarısı yok
+    await page.click('#ezgiSpeed .cx-chip:nth-child(4)');                       // 1. çocuk etiket: %100 %75 %50
+    await page.evaluate(() => Object.assign(window.__singer.melody, { skip: -1, speed: 2 }));
+    await page.click('#ezgiRetry');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'playing', null, 5000);
+    assert.equal(await page.evaluate(() => window.__dbg.ezgi.playedSpeed), 0.5);
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 40000);
+    const r3 = await ezgiV2State(page);
+    log('v2 %50 yavaş:', JSON.stringify({ total: r3.total, tempoRatio: r3.tempoRatio, fb: r3.fb }));
+    assert.ok(r3.total >= 85 && !r3.fb.some((t) => /epey (yavaş|hızlı)/.test(t)), 'yavaşlatılmış çalıma göre');
+    // 4) Bitti → geçmişe "Ezgi" kaydı (en iyi deneme, deneme sayısı)
+    await page.click('#ezgiFinish');
+    const hist = await page.evaluate(() => JSON.parse(localStorage.getItem(window.__key('history.v1')) || '[]').at(-1));
+    log('ezgi geçmiş kaydı:', JSON.stringify({ mode: hist?.mode, score: hist?.score, melody: hist?.melody }));
+    assert.equal(hist.mode, 'ezgi');
+    assert.equal(hist.melody.tries, 3);
+    assert.equal(hist.score, Math.max(r1.total, r3.total));
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
