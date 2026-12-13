@@ -222,6 +222,7 @@ export const SETTINGS_SCHEMA = [
     { path: 'MELODY.ENGINE', label: 'Ezgi sürümü', type: 'select', options: [['v1', 'v1 (istek-4)'], ['v2', 'v2 (müzikal üretim, repertuvar)']] },
     { path: 'MELODY.EXAM_COUNT', label: 'Standart sınavda ezgi sayısı (0 = yok)', type: 'number', min: 0, max: 20, step: 1 },
     { path: 'MELODY.V2.SEQUENCE_P', label: 'v2: orta seviyede sekans olasılığı', type: 'number', min: 0, max: 1, step: 0.05 },
+    { path: 'MELODY.REPERTOIRE_RATIO', label: 'v2: gerçek eser oranı (0 = yalnız üretim)', type: 'number', min: 0, max: 1, step: 0.05 },
     { path: 'MELODY.EXAM_LEVEL', label: 'Sınav ezgi seviyesi', type: 'select', options: [['baslangic', 'Başlangıç (4–5 nota)'], ['orta', 'Orta (6–7 nota)'], ['ileri', 'İleri (8–10 nota)']] },
     { path: 'MELODY.PLAY_COUNT', label: 'Ezgi kaç kez çalınır', type: 'number', min: 1, max: 5, step: 1 },
     { path: 'MELODY.EXAM_REPLAYS', label: 'Sınavda ek dinleme hakkı', type: 'number', min: 0, max: 5, step: 1 },

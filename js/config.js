@@ -318,6 +318,8 @@ export const CONFIG = {
       },
       SEQUENCE_P: 0.5,            // orta: ikinci ölçüde motif aynen değil sekansla (bir derece aşağı/yukarı) gelme olasılığı
     },
+    REPERTOIRE_RATIO: 0.3,        // v2: soruların yaklaşık bu kadarı kamu malı eserlerden (js/repertuvar.js; her yerde, sınav dahil); 0 = yalnız üretim
+    APPROVED_IDS: [],             // v2: öğretmenin onayladığı repertuvar kayıtları (Ezgi laboratuvarı → ayarlar.json); onaysızlar öğrenciye çıkmaz
   },
 
   // ══ 8. KAYIT — "Önceki Testlerim" ═══════════════════════════════════

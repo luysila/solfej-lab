@@ -5,7 +5,7 @@
 // Bağlamlar: 'practice' (#ezgi bölümü; tek ezgi ya da dizi) · 'exam' (standart / özel sınavın sonundaki "Ezgi tekrarı" bölümü).
 // Mikrofon sesi kaydedilmez: yalnızca kare ölçümleri (zaman, perde) bellekte tutulur.
 
-import { CONFIG } from './config.js';
+import { CONFIG, IS_DEV } from './config.js';
 import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
 import { detector, halfDuplex, medianFilter, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
@@ -218,6 +218,8 @@ function placeCard(where) {
 }
 
 // ── Görünüm ──
+/** Gerçek eserin adı yalnız geliştirici sitesinde (öğrenciye gösterilmez; istek-5) */
+const devSource = (mel) => (IS_DEV && mel?.source ? ` · ${mel.source.composer}: ${mel.source.work}` : '');
 const show = (id, on) => { const n = $(id); if (n) n.hidden = !on; };
 export function render() {
   const card = $('ezgiCard');
@@ -226,7 +228,7 @@ export function render() {
   const n = run?.count || 0;
   const prog = !run || ph === 'summary' ? '' : `${ctx === 'exam' ? `${tx.title} · ` : ''}Ezgi ${run.index}${n ? ` / ${n}` : ''}`;
   setText($('ezgiProgress'), prog);
-  setText($('ezgiTitle'), ph === 'result' && run.last ? run.last.title : ph === 'summary' ? tx.title : run?.mel ? `${MELODY_LEVEL_LABEL[run.level]} · ${run.mel.meter}` : tx.title);
+  setText($('ezgiTitle'), ph === 'result' && run.last ? run.last.title + devSource(run.last.mel) : ph === 'summary' ? tx.title : run?.mel ? `${MELODY_LEVEL_LABEL[run.level]} · ${run.mel.meter}${devSource(run.mel)}` : tx.title);
   const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: tx.playing, preparing: T('micPreparing'), listening: tx.listening, between: 'Kaydedildi ✓', result: '', summary: '' }[ph] ?? '';
   setText($('ezgiStatus'), status);
   card.dataset.phase = ph;

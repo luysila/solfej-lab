@@ -1325,3 +1325,54 @@ test('istek-5 Aşama 1: Ezgi v2 üreticisi (1000 tohum × 3 seviye × ton türle
   const errs = P.validateConfig(bad).join(' | ');
   assert.match(errs, /ENGINE/); assert.match(errs, /RHYTHMS/);
 });
+
+test('istek-5 Aşama 2: kamu malı repertuvar (kayıtlar, aktarım, onay)', async () => {
+  const { REPERTUVAR } = await import('../js/repertuvar.js');
+  const cfg = C.DEFAULT_CONFIG, V = cfg.MELODY.V2;
+  assert.equal(REPERTUVAR.length, 30);
+  const groups = {};
+  for (const e of REPERTUVAR) groups[e.group] = (groups[e.group] || 0) + 1;
+  assert.deepEqual(groups, { halk: 12, koral: 10, klasik: 8 });
+  assert.equal(new Set(REPERTUVAR.map((e) => e.id)).size, 30, 'kimlikler tek');
+  for (const e of REPERTUVAR) {
+    const at = e.id;
+    assert.equal(e.onaylandi, false, `${at}: dosyada onaysız`);
+    assert.ok(e.source?.composer && e.source?.work && e.source?.measures, `${at}: kaynak`);
+    assert.ok(P.MELODY_LEVELS.includes(e.level) && P.MELODY_MODES.includes(e.mode) && P.METERS[e.meter], `${at}: seviye / ton / ölçü`);
+    assert.ok(e.measures.length >= 1 && e.measures.length <= 4, `${at}: 1–4 ölçü`);
+    const ev = P.repertoireEvents(e);
+    assert.ok(ev, `${at}: ölçüler tam ve biçim doğru`);
+    const L = V.LEVELS[e.level];
+    assert.ok(ev.notes.length >= L.NOTES[0] && ev.notes.length <= L.NOTES[1], `${at}: nota sayısı ${ev.notes.length} seviyeye uygun`);
+    const deg = ev.notes.map((n) => n.deg);
+    for (let i = 1; i < deg.length; i++) assert.ok(P.v2IntervalOk(deg[i - 1], deg[i], e.mode, 2), `${at}: aralık ${deg[i - 1]}→${deg[i]} (7'li, oktav, artmış/eksilmiş yok)`);
+    assert.ok(Math.max(...deg) - Math.min(...deg) <= 7, `${at}: çevre en fazla oktav`);
+    // Aktarım: her tohumda register içinde, adı başlıkta yok
+    for (let s = 1; s <= 20; s++) {
+      const m = P.transposeRepertoire(e, { rng: P.mulberry32(s), cfg });
+      assert.ok(m, `${at}: aktarılabilir`);
+      assert.ok(m.notes.every((n) => n.midi >= cfg.REGISTER.minMidi && n.midi <= cfg.REGISTER.maxMidi), `${at}: register`);
+      assert.ok(!m.title.includes(e.source.work) && m.repertoire === e.id);
+    }
+  }
+  // Onaysızlar seçilmez; onay listesindekiler seçilir; oran 0 → yalnız üretim
+  const all = P.deepMerge(cfg, { MELODY: { ENGINE: 'v2', REPERTOIRE_RATIO: 1 } });
+  for (let s = 1; s <= 200; s++) assert.equal(P.generateEzgi({ level: 'orta', seed: s, cfg: all }).repertoire, undefined, 'onaysız kayıt çıkmamalı');
+  const ok = P.deepMerge(all, { MELODY: { APPROVED_IDS: ['halk-frere-jacques', 'klasik-haydn-surprise'] } });
+  const got = new Set();
+  for (let s = 1; s <= 200; s++) {
+    const m = P.generateEzgi({ level: 'orta', seed: s, cfg: ok });
+    assert.equal(m.repertoire, 'halk-frere-jacques', 'orta seviyede yalnız onaylı orta kayıt');
+    got.add(m.tonic.name);
+  }
+  assert.ok(got.size >= 3, 'farklı tonlara aktarılır');
+  const mix = P.deepMerge(ok, { MELODY: { REPERTOIRE_RATIO: 0.3 } });
+  let rep = 0;
+  for (let s = 1; s <= 1000; s++) if (P.generateEzgi({ level: 'ileri', seed: s, cfg: mix }).repertoire) rep++;
+  assert.ok(rep > 230 && rep < 370, `oran ~%30 (${rep}/1000)`);
+  const none = P.deepMerge(ok, { MELODY: { REPERTOIRE_RATIO: 0 } });
+  for (let s = 1; s <= 100; s++) assert.equal(P.generateEzgi({ level: 'ileri', seed: s, cfg: none }).repertoire, undefined);
+  assert.deepEqual(P.generateEzgi({ level: 'ileri', seed: 9, cfg: mix }), P.generateEzgi({ level: 'ileri', seed: 9, cfg: mix }), 'tekrar üretilebilir');
+  assert.equal(P.generateEzgi({ level: 'orta', seed: 3, cfg }).engine, undefined, "varsayılan ENGINE 'v1'");
+  assert.match(P.validateConfig(P.deepMerge(cfg, { MELODY: { REPERTOIRE_RATIO: 2, APPROVED_IDS: 'x' } })).join(), /REPERTOIRE_RATIO.*APPROVED_IDS|APPROVED_IDS.*REPERTOIRE_RATIO/s);
+});

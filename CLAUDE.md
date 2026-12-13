@@ -73,6 +73,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/duzen.js` | Yeni tema düzeni (istek-4 A1): panel ve porte tutamakları (`bindPanelResizer`, `bindStaffResizer`), `applyLayout` (CSS değişkenleri, kart sırası), Ayarlar → Görünüm → Düzen (`buildLayoutIntro`), geliştirici düzenleme modu (`setEditMode`, `bindReorder`); kişisel düzen `solfejlab.layout.v1` |
 | `js/tanilama.js` | Geliştirici sitesi "Algılama tanılama" paneli (istek-4 A5): `bindDiag`, `diagRecord` (measureStep çağırır), `DiagWindow` özeti, "Tanılama kaydını indir" (yalnız sayılar, JSON) |
 | `js/ezgi.js` | Ezgi tekrarı (istek-4 B4; yalnız yeni tema): #ezgi bölümü (kurulum çipleri, `startPractice`), sınavın sonundaki ezgi bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `afterPlay`, `listen`, `melodyFrame` ← measureStep, `finishMelody`), sonuç ve porte (`renderResult`, `drawMelodyStaff`) |
+| `js/repertuvar.js` | Ezgi v2 kamu malı repertuvarı (istek-5 Aşama 2; yalnız veri, `REPERTUVAR`): halk/çocuk şarkıları, Bach koralleri, Klasik temalar; derece:süre yazısı |
 | `js/worklet/olcum.js` | AudioWorklet işlemcisi (import map dışında; `attachWorklet` yükler): her `PITCH.WORKLET_HOP` örnekte bir parçayı ana iş parçacığına yollar |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
@@ -390,3 +391,12 @@ Uçtan uca: senaryo O (Bölüm A).
   en fazla bir sus); son ölçüye yalnız son notası güçlü vuruşta uzun olanlar. Ölçü sonu bağı son ölçüye ve ileride sorudan cevaba
   geçmez. Ezgi nesnesi v1 biçiminde + `engine`, `seed`, `rests`, `chords`, `half`; bağlı nota tek nota, `parts` bağın parçaları.
   Ezgi register'ın ortasına en yakın oktava yerleşir. Kurallar sağlanamazsa v1 ezgisi (birim testi bunun olmadığını denetler).
+- **Aşama 2 repertuvar** (js/repertuvar.js; js/pure.js `parseRepMeasure`, `repertoireEvents`, `eligibleRepertoire`, `transposeRepertoire`,
+  `generateEzgi`): 30 bölüm (12 halk/çocuk, 10 Bach korali sopranosu, 8 Klasik tema), bellekten yazıldı → hepsi `onaylandi: false`
+  ve öğrenciye çıkmaz. Öğrenciye çıkan: dosyada onaylı ya da `MELODY.APPROVED_IDS`'te (yayındaki onay listesi; dosyadaki alan
+  elle değiştirilmez), seviyesi ve ton türü uyan. Yazı: ölçü başına "d:s" (derece:süre, 0 = tonik, 7 = oktav üstü, eksi aşağı),
+  sus "r:s", bağ "d:s_"; öncü vuruşlu cümleler ölçü başından yazıldı. Kurallar (birim testi): ölçüler tam, nota sayısı kendi
+  seviyesinin aralığında, 7'li/oktav/artmış/eksilmiş aralık ve kromatik yok, çevre ≤ oktav. Seçilen kayıt rastgele bir tona,
+  register'ın ortasına en yakın oktava aktarılır. Karışım `MELODY.REPERTOIRE_RATIO` (0,3) her yerde (sınav dahil); karar
+  tohumdan ayrı bir sayı dizisiyle verilir (üretilen ezgi aynı kalır). Eserin adı (`mel.source`) yalnız geliştirici sitesinde
+  ezgi başlığında.
