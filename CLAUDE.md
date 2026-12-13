@@ -437,3 +437,11 @@ Uçtan uca: senaryo O (Bölüm A).
   gerekli" + not (yerel). "⤓ Yayın ayarlarını indir" onay listesini ayarlar.json'a yazar (mesajda onaylı sayısı). Ayarlar:
   `REPERTOIRE_RATIO`, `INTERVAL_CREDIT`, `V2.SEQUENCE_P` ve `MELODY.V2` JSON'u ("Uygula" `validateConfig`'ten geçer). Yazılar `TEXTS.LAB`.
   Notlar ve son seçimler `solfejlab.lab.v1` (geliştiricide `solfejlab.dev.lab.v1`). e2e Q: üret, not, onay → indirilen ayarlar.json.
+- **Aşama 7 uçtan uca** (senaryo Q): v2 ezgi %20 hızlı ve ±%15 kaymalı (yüksek puan, tempo oranı ~0,8), "Aynı ezgiyi tekrar dene"
+  (en iyi sayılır), %50 yavaş, geçmiş kaydı, 3. notadan sonra yarım ses kayma (kayma cümlesi, aralık kredisi), sus doğru / sus yerine
+  uzatma, 5 ezgide kaydın sonraki ezgide ve bölümden çıkınca silinmesi, telefon (yarı çift yönlü), kullanıcı sitesinde ezgi v1 aynen,
+  Ezgi laboratuvarı (üret, not, onay → indirilen ayarlar.json; kullanıcı sitesinde yok). Sanal şarkıcı: `__singer.melody.fillRest`
+  (sus yerine uzatır; varsayılan susa uyar), `shiftAt` / `shiftCents` (bir notadan sonra topluca kayma). v2 serbest ezgide adresteki
+  `?seed=` ilk çalışmada kullanılır (`nextSeed`); test uygun tohumu sayfa içinde arar (`openPage(…, { seed })`).
+  `ONLY=U npm run e2e` → `docs/tasarim/sonuc-3/` (sonuç ekranı açık/koyu × masaüstü/telefon, laboratuvar).
+  Geliştirici sitesinde menüde "Laboratuvar" var; ≥ 1100 px'te üst çubuk sığsın diye menü bağlantıları biraz sıkı (yalnız geliştirici).

@@ -14,7 +14,7 @@ import { drawRhythmStaff } from './staff.js';
 import { el, setText } from './ui.js';
 import { T } from './settings.js';
 import { loadUiState, saveUiState } from './nav.js';
-import { keepAwake, prepareInput } from './app.js';
+import { keepAwake, nextSeed, prepareInput } from './app.js';
 import { addHistory } from './summary.js';
 
 const $ = (id) => document.getElementById(id);
@@ -83,7 +83,8 @@ function newRun(ctx, cfg, opts) {
 /** Serbest çalışma: "▶ Ezgiyi çal" */
 export async function startPractice() {
   if (run && run.phase !== 'idle' && run.phase !== 'summary' && run.phase !== 'result') return;
-  newRun('practice', CONFIG, { count: setup.count, level: setup.level, modes: setup.modes, rng: mulberry32((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) });
+  // v2: adresteki ?seed= ilk çalışmada kullanılır (aynı ezgiler; hata ayıklama ve uçtan uca test); v1 bugünkü gibi rastgele
+  newRun('practice', CONFIG, { count: setup.count, level: setup.level, modes: setup.modes, rng: mulberry32(isV2() ? nextSeed() : (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) });
   run.phase = 'starting';
   render();
   preparePiano();

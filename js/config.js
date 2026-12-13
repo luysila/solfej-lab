@@ -643,7 +643,7 @@ export const CONFIG = {
     tagMelody: 'Ezgi',
     // Ezgi laboratuvarı (geliştirici sitesi, istek-5 Aşama 6)
     LAB: {
-      nav: 'Ezgi laboratuvarı',
+      nav: 'Laboratuvar',
       title: 'Ezgi laboratuvarı',
       genTitle: 'Üretilen ezgiler',
       genNote: 'Seviye, ton türü, ölçü ve tohum seç; gizli akorlar portenin altında. Beğenmediğin ezgiyi nedeniyle not al.',

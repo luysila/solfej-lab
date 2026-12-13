@@ -141,7 +141,7 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1' } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1', seed = 4242 } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
   if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
@@ -172,7 +172,7 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
   const consoleMsgs = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) consoleMsgs.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => consoleMsgs.push(`PAGEERROR: ${e.message}`));
-  await page.goto(`${site === 'dev' ? BASE : USER_BASE}?debug&seed=4242${hash ? '#' + hash : ''}`);   // varsayılan: doğrudan Sınav bölümü
+  await page.goto(`${site === 'dev' ? BASE : USER_BASE}?debug&seed=${seed}${hash ? '#' + hash : ''}`);   // varsayılan: doğrudan Sınav bölümü
   await page.waitForFunction((dev) => window.__dbg && (!dev || window.solfejLab), site === 'dev');
   return { context, page, consoleMsgs, requests };
 }
@@ -1857,6 +1857,105 @@ if (run('Q')) {
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
+  /** Adres tohumu: ilk ezgisi koşulu sağlayan (?seed=; ezgi.js → nextSeed). Sayfa içinde aynı üreticiyle aranır */
+  const findSeed = async (page, level, cond) => page.evaluate(async ({ level, cond }) => {
+    const P = await import('/js/pure.js'), cfg = window.__dbg.CONFIG, test = new Function('m', `return (${cond})(m)`);
+    for (let u = 1; u < 20000; u++) { const r = P.mulberry32(u); const m = P.generateEzgi({ level, modes: [...cfg.MELODY.MODES], seed: Math.floor(r() * 2 ** 32), cfg }); if (test(m)) return u; }
+    return null;
+  }, { level, cond });
+  const levelChip = { baslangic: 2, orta: 3, ileri: 4 };
+  /** v2 ezgiyi tek başına söyletir; sonuç durumunu döndürür */
+  const singV2Once = async (opts, singer, level = 'orta', cond = null) => {
+    let { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { ...V2FAST } }, { theme: 'yeni', hash: 'ezgi', engine: 'v2', ...opts });
+    if (cond) {
+      const seed = await findSeed(page, level, cond);
+      assert.ok(seed, 'uygun tohum bulundu');
+      await context.close();
+      ({ context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { ...V2FAST } }, { theme: 'yeni', hash: 'ezgi', engine: 'v2', seed, ...opts }));
+    }
+    await page.evaluate((s) => Object.assign(window.__singer.melody, s), singer);
+    await page.click(`#ezgiSetup .cx-row:nth-child(1) .cx-chip:nth-child(${levelChip[level]})`);
+    await page.click('#ezgiStart');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 40000);
+    return { context, page, consoleMsgs, r: await ezgiV2State(page), mel: await page.evaluate(() => { const m = window.__dbg.ezgi.last.mel; return { n: m.notes.length, rests: m.rests, notes: m.notes.map((x) => ({ start: x.start, dur: x.dur, measure: x.measure })) }; }) };
+  };
+  // 5) 3. notadan sonra yarım ses aşağı kayma → kayma cümlesi, aralıklar kısmi puan
+  {
+    const { context, page, consoleMsgs, r, mel } = await singV2Once({ width: 1280, height: 900 }, { jitter: 0.05, cents: 4, speed: 1, shiftAt: 3, shiftCents: -100 }, 'ileri',
+      '(m) => m.notes.length >= 10');
+    const expect = Math.round(((3 + 0.6 * (mel.n - 3)) / mel.n) * 100);
+    log('v2 kayma (3. notadan sonra −100 sent):', JSON.stringify({ pitch: r.pitch, expect, shift: r.shift, fb: r.fb }));
+    assert.deepEqual(r.shift, { at: 3, semis: -1 });
+    assert.equal(r.fb[0], '3. notadan sonra ezgi yarım ses aşağıda devam etti; aralıklar doğruydu.');
+    assert.ok(r.pitch >= expect - 6 && r.pitch <= expect + 4, `aralık kredisi (${r.pitch} ~ ${expect})`);
+    assert.ok(r.rhythm >= 85, 'ritim etkilenmez');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 6) Sus yerine uzatma → hafif ritim kesintisi ve açıklama
+  {
+    const cond = '(m) => m.rests.some((z) => m.notes.some((x, i) => i < m.notes.length - 1 && Math.abs(x.start + x.dur - z.start) < 1e-6)) && !m.notes.some((x) => x.parts)';
+    const ok = await singV2Once({ width: 1280, height: 900 }, { jitter: 0.04, cents: 4, speed: 1 }, 'ileri', cond);
+    log('v2 suslu (doğru):', JSON.stringify({ total: ok.r.total, rhythm: ok.r.rhythm, fb: ok.r.fb }));
+    assert.ok(ok.r.rhythm >= 90, 'sus doğru: yüksek ritim');
+    await ok.context.close();
+    const { context, page, consoleMsgs, r, mel } = await singV2Once({ width: 1280, height: 900 }, { jitter: 0.04, cents: 4, speed: 1, fillRest: true }, 'ileri', cond);
+    const ri = mel.notes.findIndex((x) => mel.rests.some((z) => Math.abs(x.start + x.dur - z.start) < 1e-6));
+    log('v2 sus yerine uzatma:', JSON.stringify({ total: r.total, rhythm: r.rhythm, pitch: r.pitch, fb: r.fb }));
+    assert.ok(r.pitch >= 90 && r.rhythm < ok.r.rhythm && r.rhythm >= 75, 'sus yerine uzatma: hafif kesinti');
+    assert.ok(r.fb.includes(`${mel.notes[ri].measure + 1}. ölçüdeki susta sesi uzattın.`), r.fb.join(' | '));
+    await page.screenshot({ path: `${OUT}/q-2-sus.png` });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 7) 5 ezgilik dizi: kayıt düğmesi görünür, sonraki ezgide kayıt silinir
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { ...V2FAST } }, { theme: 'yeni', hash: 'ezgi', engine: 'v2', width: 1280, height: 900 });
+    await page.evaluate(() => Object.assign(window.__singer.melody, { jitter: 0.08, cents: 5 }));
+    await page.click('#ezgiSetup .cx-row:nth-child(1) .cx-chip:nth-child(2)');   // Başlangıç
+    await page.click('#ezgiSetup .cx-row:nth-child(3) .cx-chip:nth-child(3)');   // 5 ezgi
+    await page.click('#ezgiStart');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
+    await waitFor(page, () => !document.getElementById('ezgiListen').hidden, null, 5000);
+    assert.equal((await ezgiV2State(page)).rec.has, true);
+    await page.click('#ezgiNext');
+    const after = await ezgiV2State(page);
+    assert.deepEqual([after.rec.has, after.listen], [false, false], 'sonraki ezgide kayıt silindi');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result' && window.__dbg.ezgi.index === 2, null, 30000);
+    // Bölümden çıkınca da silinir
+    await waitFor(page, () => !document.getElementById('ezgiListen').hidden, null, 5000);
+    await page.evaluate(() => { location.hash = 'ayarlar'; });
+    await page.waitForTimeout(200);
+    assert.equal((await page.evaluate(() => window.__dbg.ezgiRec())).has, false, 'bölümden çıkınca kayıt silindi');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 8) Telefon (yarı çift yönlü): v2 akışı, sonuç ekranı taşmaz
+  {
+    const { context, page, consoleMsgs, r } = await singV2Once({ mobileFix: true, device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } }, { jitter: 0.1, cents: 6, speed: 0.9 });
+    const m = await page.evaluate(() => ({ half: window.__dbg.halfDuplex, over: document.documentElement.scrollWidth - innerWidth, staffW: document.getElementById('ezgiStaff').clientWidth }));
+    log('v2 telefon:', JSON.stringify({ total: r.total, view: r.view, ...m }));
+    assert.ok(r.total >= 80 && r.view, `telefonda v2 (${r.total})`);
+    assert.deepEqual([m.half, m.over], [true, 0]);
+    await page.screenshot({ path: `${OUT}/q-3-telefon.png`, fullPage: true });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 9) Kullanıcı sitesi (ENGINE v1, yeni tema yayında): ezgi bugünkü gibi — v2 öğeleri yok
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', null, { site: 'user', hash: 'ezgi', width: 1280, height: 900,
+      published: { UI: { THEME: 'yeni' }, MELODY: { PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } } });
+    const setupRows = await page.evaluate(() => [...document.querySelectorAll('#ezgiSetup .cx-label')].map((x) => x.textContent));
+    assert.deepEqual(setupRows, ['Seviye', 'Ton', 'Sayı'], 'kullanıcıda hız seçeneği yok');
+    await page.click('#ezgiStart');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
+    const u = await page.evaluate(() => ({ engine: window.__dbg.ezgi.last.mel.engine ?? 'v1', view: !document.getElementById('ezgiView').hidden, listen: !document.getElementById('ezgiListen').hidden,
+      speed: !document.getElementById('ezgiSpeed').hidden, retry: document.getElementById('ezgiRetry').textContent, cfg: window.__dbg.CONFIG.MELODY.ENGINE }));
+    log('kullanıcı sitesi ezgi:', JSON.stringify(u));
+    assert.deepEqual(u, { engine: 'v1', view: false, listen: false, speed: false, retry: '↻ Tekrar dene', cfg: 'v1' });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
   // Ezgi laboratuvarı (geliştirici): üret, tohum, not al; repertuvar onayı → APPROVED_IDS → yayın ayarları; kullanıcı sitesinde yok
   {
     const { context, page, consoleMsgs } = await openPage('offline', { ...FAST }, { theme: 'yeni', hash: 'ezgi-lab', width: 1280, height: 900, engine: 'v2' });
@@ -1890,6 +1989,56 @@ if (run('Q')) {
     const u = await page.evaluate(() => ({ hash: location.hash, shown: !document.getElementById('sec-lab').hidden, link: getComputedStyle(document.querySelector('a[data-sec="ezgi-lab"]')).display }));
     assert.deepEqual([u.shown, u.link], [false, 'none'], 'kullanıcı sitesinde laboratuvar yok');
     await context.close();
+  }
+}
+
+// ═══ SENARYO U: istek-5 Ezgi v2 ekran görüntüleri → docs/tasarim/sonuc-3/ (yalnız ONLY=U ile; yazı tipleri ağdan) ═══
+// Sonuç ekranı (porte + eğri): açık / koyu × masaüstü / telefon; ayrıca Ezgi laboratuvarı.
+if (process.env.ONLY && ONLY.includes('U')) {
+  log('U) istek-5 ekran görüntüleri → docs/tasarim/sonuc-3/');
+  const DOC = path.join(ROOT, 'docs', 'tasarim', 'sonuc-3');
+  fs.mkdirSync(DOC, { recursive: true });
+  const cfg = { ...FAST, MELODY: { ...V2FAST, EXAM_COUNT: 0 }, AUDIO: { ...FAST.AUDIO, MOBILE_FIX: false } };
+  const sizes = [
+    ['masaustu', { viewport: { width: 1440, height: 900 } }],
+    ['telefon', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+  ];
+  for (const [mode, scheme] of [['acik', 'light'], ['koyu', 'dark']]) {
+    for (const [size, dev] of sizes) {
+      const context = await browser.newContext({ ...dev, colorScheme: scheme, permissions: ['microphone'] });
+      await context.addInitScript(SINGER);
+      await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear();
+        localStorage.setItem('solfejlab.dev.config.v1', ${JSON.stringify(JSON.stringify(cfg))}); } } catch (e) {} })();`);
+      await context.route(/cdn.jsdelivr.net|unpkg.com|esm.sh|tonejs.github.io/, (r) => r.abort());
+      await context.route(/\/ayarlar\.json(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+      const page = await context.newPage();
+      await page.goto(`${BASE}?debug&seed=4242#ezgi`);
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'yeni');
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => Object.assign(window.__singer.melody, { jitter: 0.05, cents: 12, speed: 0.9, shiftAt: 6, shiftCents: -35 }));
+      await page.click('#ezgiSetup .cx-row:nth-child(1) .cx-chip:nth-child(4)', { force: true });   // İleri
+      await page.click('#ezgiStart', { force: true });
+      await page.waitForFunction(() => window.__dbg.ezgi?.phase === 'result', null, { timeout: 40000 });
+      await page.waitForFunction(() => !document.getElementById('ezgiListen').hidden, null, { timeout: 5000 }).catch(() => {});
+      await page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('alert').hidden = true; });
+      await page.waitForTimeout(400);
+      if (!dev.hasTouch) await page.mouse.move(dev.viewport.width / 2, dev.viewport.height - 4);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: path.join(DOC, `${size}-${mode}-sonuc.png`) });
+      log('  ', `${size}-${mode}-sonuc`);
+      if (size === 'telefon') {                                   // telefonda ekranın devamı (sabit alt çubuk tam sayfa görüntüsünü bozar)
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: path.join(DOC, `${size}-${mode}-sonuc-2.png`) });
+      }
+      if (size === 'masaustu') {
+        await page.goto(`${BASE}?debug&seed=4242#ezgi-lab`);
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: path.join(DOC, `laboratuvar-${mode}.png`), fullPage: true });
+        log('  ', `laboratuvar-${mode}`);
+      }
+      await context.close();
+    }
   }
 }
 

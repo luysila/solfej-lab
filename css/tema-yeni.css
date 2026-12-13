@@ -553,3 +553,7 @@ html[data-theme="yeni"] .ezgi-speed[hidden], html[data-theme="yeni"] .ezgi-tries
 html[data-theme="yeni"] .ezgi-speed .cx-label { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-right: 4px; }
 html[data-theme="yeni"] .ezgi-tries { margin: -4px 0 8px; font-size: 14px; }
 
+/* istek-5 Aşama 6: geliştirici sitesinde menüde bir bağlantı daha ("Laboratuvar"); üst çubuk tek satırda kalsın */
+@media (min-width: 1100px) {
+  html[data-theme="yeni"][data-app-mode="gelistirici"] .top > #menuList a { padding-inline: 9px; font-size: 13.5px; }
+}
