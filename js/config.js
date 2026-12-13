@@ -271,6 +271,53 @@ export const CONFIG = {
     TEMPO_INFO: 0.3,              // genel tempo çalınandan %30'dan fazla farklıysa yalnız bilgi olarak söylenir (ceza yok)
     TREND: 0.15,                  // ikinci yarı ilkinden %15'ten fazla hızlı/yavaşsa "Ritim genel olarak hızlandı/yavaşladı"
     FEEDBACK_MAX: 3,              // en fazla bu kadar açıklama
+    // ── Ezgi v2 (istek-5; docs/istek-5.md) ──
+    ENGINE: 'v1',                 // 'v1' (istek-4 ezgisi, bugünkü davranış) | 'v2' (müzikal üretim + repertuvar + yeni değerlendirme).
+                                  // Geliştirici sitesinde varsayılan 'v2'; kullanıcı sitesine ayarlar.json'da 'v2' olunca geçer
+    V2: {
+      // Seviyeler: ölçü sayısı [en az, en çok], nota sayısı [en az, en çok] (bağlı notalar tek, suslar sayılmaz), ölçüler, tonlar,
+      // en büyük sıçrama ve ezginin çevresi (dizi adımı: 3'lü = 2, 5'li = 4, 6'lı = 5, oktav = 7), arpej olasılığı
+      LEVELS: {
+        baslangic: { MEASURES: [2, 2], NOTES: [5, 7], METERS: ['4/4', '3/4'], MODES: ['major', 'minor'], MAX_LEAP: 2, AMBITUS: 4, ARPEGGIO: 0 },
+        orta:      { MEASURES: [3, 4], NOTES: [8, 10], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 4, AMBITUS: 5, ARPEGGIO: 0.5 },
+        ileri:     { MEASURES: [4, 4], NOTES: [10, 16], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 5, AMBITUS: 7, ARPEGGIO: 0.5 },
+      },
+      // Gizli akor yürüyüşleri (çalınmaz; ezginin güçlü vuruşları bu akorların seslerinden). LV: en az bu seviyede (0 başlangıç, 1 orta, 2 ileri)
+      PROGRESSIONS: {
+        major: [
+          { LV: 0, CHORDS: ['I', 'V', 'I'] }, { LV: 0, CHORDS: ['I', 'IV', 'V', 'I'] },
+          { LV: 1, CHORDS: ['I', 'vi', 'IV', 'V', 'I'] }, { LV: 2, CHORDS: ['I', 'ii', 'V', 'I'] },
+        ],
+        minor: [
+          { LV: 0, CHORDS: ['i', 'V', 'i'] }, { LV: 0, CHORDS: ['i', 'iv', 'V', 'i'] }, { LV: 2, CHORDS: ['i', 'VI', 'iv', 'V', 'i'] },
+        ],
+      },
+      // Ölçü ritim kalıpları (dörtlük = 1; "r1" dörtlük sus, "1_" sonraki notaya bağlı). Toplamı ölçüyü tam doldurmalı.
+      // Son ölçüye yalnız son notası güçlü vuruşta başlayan uzun nota olan kalıplar gelir (kendiliğinden seçilir).
+      RHYTHMS: {
+        '4/4': [
+          { LV: 0, R: '1 1 1 1' }, { LV: 0, R: '2 1 1' }, { LV: 0, R: '1 1 2' }, { LV: 0, R: '1 2 1' }, { LV: 0, R: '2 2' }, { LV: 0, R: '4' },
+          { LV: 1, R: '.5 .5 1 1 1' }, { LV: 1, R: '1 .5 .5 1 1' }, { LV: 1, R: '1 1 .5 .5 1' }, { LV: 1, R: '1.5 .5 1 1' },
+          { LV: 1, R: '1 1 1.5 .5' }, { LV: 1, R: '1.5 .5 2' }, { LV: 1, R: '.5 .5 1 2' }, { LV: 1, R: '1 .5 .5 2' },
+          { LV: 1, R: '1 r1 1 1' }, { LV: 1, R: '1 1 r1 1' }, { LV: 1, R: '2 1 r1' },
+          { LV: 2, R: '.75 .25 1 1 1' }, { LV: 2, R: '1 .75 .25 1 1' }, { LV: 2, R: '.75 .25 1 2' }, { LV: 2, R: '.5 1 .5 1 1' },
+          { LV: 2, R: '.5 1 .5 2' }, { LV: 2, R: '1 .5 1 .5 1' }, { LV: 2, R: '1 1 1 1_' }, { LV: 2, R: '2 1 1_' },
+          { LV: 2, R: '.5 r.5 .5 .5 1 1' }, { LV: 2, R: '1 .5 .5_ .5 .5 1' },
+        ],
+        '3/4': [
+          { LV: 0, R: '1 1 1' }, { LV: 0, R: '2 1' }, { LV: 0, R: '1 2' }, { LV: 0, R: '3' },
+          { LV: 1, R: '.5 .5 1 1' }, { LV: 1, R: '1 .5 .5 1' }, { LV: 1, R: '1.5 .5 1' }, { LV: 1, R: '1 r1 1' }, { LV: 1, R: '.5 .5 2' },
+          { LV: 2, R: '.75 .25 1 1' }, { LV: 2, R: '1 .75 .25 1' }, { LV: 2, R: '.5 1 .5 1' }, { LV: 2, R: '1 1 1_' },
+          { LV: 2, R: '.5 r.5 1 1' }, { LV: 2, R: '.75 .25 2' },
+        ],
+        '6/8': [
+          { LV: 1, R: '1.5 1.5' }, { LV: 1, R: '1 .5 1.5' }, { LV: 1, R: '1 .5 1 .5' }, { LV: 1, R: '.5 .5 .5 1.5' },
+          { LV: 1, R: '.5 .5 .5 1 .5' }, { LV: 1, R: '1.5 1 .5' }, { LV: 1, R: '1 .5 .5 .5 .5' }, { LV: 1, R: '3' }, { LV: 1, R: '1 r.5 1 .5' },
+          { LV: 2, R: '.75 .25 .5 1 .5' }, { LV: 2, R: '1.5 1.5_' }, { LV: 2, R: '.5 1 1.5' }, { LV: 2, R: '.75 .25 .5 1.5' },
+        ],
+      },
+      SEQUENCE_P: 0.5,            // orta: ikinci ölçüde motif aynen değil sekansla (bir derece aşağı/yukarı) gelme olasılığı
+    },
   },
 
   // ══ 8. KAYIT — "Önceki Testlerim" ═══════════════════════════════════

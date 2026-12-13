@@ -219,7 +219,9 @@ export const SETTINGS_SCHEMA = [
   ] },
   // Ezgi tekrarı (istek-4 B; yalnız yeni temada görünür ve uygulanır)
   { title: 'Ezgi tekrarı', tab: 'std', cls: 'only-yeni', fields: [
+    { path: 'MELODY.ENGINE', label: 'Ezgi sürümü', type: 'select', options: [['v1', 'v1 (istek-4)'], ['v2', 'v2 (müzikal üretim, repertuvar)']] },
     { path: 'MELODY.EXAM_COUNT', label: 'Standart sınavda ezgi sayısı (0 = yok)', type: 'number', min: 0, max: 20, step: 1 },
+    { path: 'MELODY.V2.SEQUENCE_P', label: 'v2: orta seviyede sekans olasılığı', type: 'number', min: 0, max: 1, step: 0.05 },
     { path: 'MELODY.EXAM_LEVEL', label: 'Sınav ezgi seviyesi', type: 'select', options: [['baslangic', 'Başlangıç (4–5 nota)'], ['orta', 'Orta (6–7 nota)'], ['ileri', 'İleri (8–10 nota)']] },
     { path: 'MELODY.PLAY_COUNT', label: 'Ezgi kaç kez çalınır', type: 'number', min: 1, max: 5, step: 1 },
     { path: 'MELODY.EXAM_REPLAYS', label: 'Sınavda ek dinleme hakkı', type: 'number', min: 0, max: 5, step: 1 },
@@ -515,6 +517,7 @@ function setPublished(clean) {
   const base = deepMerge(DEFAULT_CONFIG, clean);
   if (IS_DEV && clean.UI?.THEME === undefined) base.UI.THEME = 'yeni';   // geliştirici sitesinde varsayılan yeni tema
   if (IS_DEV && clean.AUDIO?.MOBILE_FIX === undefined) base.AUDIO.MOBILE_FIX = true;   // geliştiricide mobil ses düzeltmeleri açık (istek-4 A4)
+  if (IS_DEV && clean.MELODY?.ENGINE === undefined) base.MELODY.ENGINE = 'v2';   // geliştiricide Ezgi v2 (istek-5)
   baseCfg = deepFreeze(base);
 }
 /** ayarlar.json'u okur ve denetler; yoksa ya da bozuksa {} (konsola uyarı). Açılışta ve "Yayındaki ayarları yükle"de. */
@@ -551,7 +554,8 @@ export function onPublishDownload() {
   downloadJson(out, PUBLISHED_CONFIG_FILE);
   const n = textLeaves(out).length;
   const theme = (out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '')
-    + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '');
+    + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '')
+    + (out.MELODY?.ENGINE === 'v2' ? ' Dikkat: Ezgi v2 (ENGINE) kullanıcı sitesinde de açılır.' : '');
   showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
 }
 /** Geliştirici: yayındaki ayarlar.json'u panele yükler (bu tarayıcıdaki geliştirici değişiklikleri silinir) */

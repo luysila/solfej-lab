@@ -1245,3 +1245,83 @@ test('istek-4 B4: özel sınavda ezgi ayarları (eski kayıt, dönüşüm, doğr
   const s = P.melodySummary([{ total: 90, pitch: 100, rhythm: 80, issue: 'ritim' }, { total: 70, pitch: 60, rhythm: 80, issue: 'ritim' }, { total: 80, pitch: 80, rhythm: 80, issue: 'perde' }]);
   assert.deepEqual(s, { n: 3, total: 80, pitch: 80, rhythm: 80, issue: 'ritim' });
 });
+
+test('istek-5 Aşama 1: Ezgi v2 üreticisi (1000 tohum × 3 seviye × ton türleri)', () => {
+  const cfg = C.DEFAULT_CONFIG, V = cfg.MELODY.V2;
+  let strongCt = 0, strongAll = 0;
+  const seen = { meters: new Set(), rest: 0, tie: 0, arp: 0 };
+  for (const level of P.MELODY_LEVELS) {
+    const L = V.LEVELS[level], li = P.MELODY_LEVELS.indexOf(level);
+    for (const mode of ['major', 'minor', 'harmonic']) {
+      for (let seed = 1; seed <= 1000; seed++) {
+        const m = P.generateMelodyV2({ level, mode, seed, cfg });
+        const at = `${level}/${mode}/${seed}`;
+        assert.equal(m.engine, 'v2', `${at}: v2 üretildi (geri dönüş yok)`);
+        assert.ok(L.MODES.includes(m.mode), at);
+        seen.meters.add(m.meter);
+        const len = P.METERS[m.meter].len;
+        // Ölçü ve nota sayısı
+        assert.ok(m.measures >= L.MEASURES[0] && m.measures <= L.MEASURES[1], `${at}: ölçü sayısı ${m.measures}`);
+        assert.ok(m.notes.length >= L.NOTES[0] && m.notes.length <= L.NOTES[1], `${at}: nota sayısı ${m.notes.length}`);
+        // Ölçüler tam dolu: notalar ve suslar boşluksuz art arda
+        const evs = [...m.notes.map((n) => ({ s: n.start, d: n.dur })), ...m.rests.map((r) => ({ s: r.start, d: r.dur }))].sort((a, b) => a.s - b.s);
+        let x = 0;
+        for (const e of evs) { assert.ok(Math.abs(e.s - x) < 1e-6, `${at}: boşluk/çakışma ${x}`); x += e.d; }
+        assert.ok(Math.abs(x - m.measures * len) < 1e-6 && m.totalQ === m.measures * len, `${at}: ölçüler tam`);
+        assert.equal(m.notes[0].start, 0, `${at}: anakruz yok`);
+        if (m.rests.length) seen.rest++;
+        if (m.notes.some((n) => n.parts)) seen.tie++;
+        // Register, ilk nota tonik akorundan
+        assert.ok(m.notes.every((n) => n.midi >= cfg.REGISTER.minMidi && n.midi <= cfg.REGISTER.maxMidi), `${at}: register`);
+        const deg = m.notes.map((n) => n.degree), d7 = (d) => ((d % 7) + 7) % 7;
+        assert.ok([0, 2, 4].includes(d7(deg[0])), `${at}: tonik akoruyla başlar`);
+        const chordOf = (q) => m.chords.find((c) => q >= c.start - 1e-6 && q < c.end - 1e-6);
+        const isCt = (i) => P.v2ChordTones(chordOf(m.notes[i].start).sym, m.mode).includes(d7(deg[i]));
+        for (let i = 0; i < deg.length; i++) {
+          const n = m.notes[i];
+          if (n.strong) { strongAll++; if (isCt(i)) strongCt++; }
+          if (i > 0) {
+            const iv = deg[i] - deg[i - 1];
+            assert.ok(Math.abs(iv) <= L.MAX_LEAP, `${at}: sıçrama ${iv}`);
+            assert.ok(P.v2IntervalOk(deg[i - 1], deg[i], m.mode, li), `${at}: aralık ${deg[i - 1]}→${deg[i]}`);
+            if (i >= 2 && Math.abs(deg[i - 1] - deg[i - 2]) >= 3) assert.ok(Math.abs(iv) === 1 && Math.sign(iv) === -Math.sign(deg[i - 1] - deg[i - 2]), `${at}: sıçramadan sonra ters adım`);
+            if (i >= 2) assert.ok(!(deg[i] === deg[i - 1] && deg[i - 1] === deg[i - 2]), `${at}: aynı ses 3 kez`);
+          }
+          if (!isCt(i)) {                                    // nota dışı ses: adımla girer, adımla akor sesine çözülür
+            assert.ok(i > 0 && i < deg.length - 1 && !n.strong, `${at}: nota dışı ses ${i} yerinde değil`);
+            assert.equal(Math.abs(deg[i] - deg[i - 1]), 1, `${at}: nota dışı ses ${i} adımla girmeli`);
+            assert.equal(Math.abs(deg[i + 1] - deg[i]), 1, `${at}: nota dışı ses ${i} adımla çözülmeli`);
+            assert.ok(isCt(i + 1), `${at}: çözülme akor sesine`);
+          }
+        }
+        assert.ok(Math.max(...deg) - Math.min(...deg) <= L.AMBITUS, `${at}: çevre`);
+        // Kadans: tonikte, güçlü vuruşta, uzun değerle; sondan önceki 2 ya da 7
+        const last = m.notes.at(-1), pen = deg.at(-2);
+        assert.equal(d7(deg.at(-1)), 0, `${at}: tonikle biter`);
+        assert.equal(Math.abs(deg.at(-1) - pen), 1, `${at}: 2→1 ya da 7→1`);
+        assert.ok(last.strong && last.dur >= (m.meter === '6/8' ? 1.5 : 2), `${at}: son nota güçlü vuruşta ve uzun`);
+        assert.equal(m.chords.at(-1).sym.toLowerCase(), 'i', `${at}: son akor tonik`);
+        assert.equal(m.chords.at(-2).sym, 'V', `${at}: tam kadans V–I`);
+        if (level === 'ileri') {
+          const q = m.chords.filter((c) => c.measure === 1).at(-1);
+          assert.equal(q.sym, 'V', `${at}: soru V'te biter`);
+          assert.ok(m.half >= 0 && m.notes[m.half].measure === 1 && isCt(m.half) && chordOf(m.notes[m.half].start).sym === 'V', `${at}: soru cümlesinin son notası V akor sesi`);
+        }
+      }
+    }
+  }
+  assert.ok(strongCt / strongAll >= 0.8, `güçlü vuruşların ${(100 * strongCt / strongAll).toFixed(1)}%'i akor sesi`);
+  assert.deepEqual([...seen.meters].sort(), ['3/4', '4/4', '6/8']);
+  assert.ok(seen.rest > 100 && seen.tie > 20, `sus ve bağ da üretiliyor (${seen.rest}, ${seen.tie})`);
+  // Tekrar üretilebilirlik
+  for (const level of P.MELODY_LEVELS) assert.deepEqual(P.generateMelodyV2({ level, seed: 77 }), P.generateMelodyV2({ level, seed: 77 }));
+  assert.notDeepEqual(P.generateMelodyV2({ level: 'orta', seed: 1 }).notes, P.generateMelodyV2({ level: 'orta', seed: 2 }).notes);
+  // Ritim kalıbı çözümleyici ve ayar denetimi
+  assert.deepEqual(P.parseRhythm('1 r.5 .5_ 2', 4), [{ dur: 1, rest: false, tie: false }, { dur: 0.5, rest: true, tie: false }, { dur: 0.5, rest: false, tie: true }, { dur: 2, rest: false, tie: false }]);
+  assert.equal(P.parseRhythm('1 1 1', 4), null);
+  assert.equal(P.parseRhythm('r1 1 2', 4), null);
+  assert.deepEqual(P.validateConfig(cfg), []);
+  const bad = P.deepMerge(cfg, { MELODY: { ENGINE: 'v3', V2: { RHYTHMS: { '4/4': [{ LV: 0, R: '1 1' }] } } } });
+  const errs = P.validateConfig(bad).join(' | ');
+  assert.match(errs, /ENGINE/); assert.match(errs, /RHYTHMS/);
+});

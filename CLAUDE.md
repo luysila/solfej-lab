@@ -32,6 +32,8 @@ perdeyi ölçer, sesi tolerans içinde yeterince tutunca bir sonrakinin kilidini
   Klasik görünümü bilerek değiştirirsen: `KLASIK_IZI=yaz npm run e2e` (ayrıntı `tests/.screenshots/klasik-izi/`).
   `ONLY=S npm run e2e` yeni temanın ekran görüntülerini `docs/tasarim/sonuc/`'a yazar (yazı tipleri ağdan).
   `ONLY=T npm run e2e` istek-4 ekran görüntüleri (açık/koyu × masaüstü/tablet/telefon; tek ses, sınav, ezgi) → `docs/tasarim/sonuc-2/`.
+- e2e depodaki `ayarlar.json`'u okumaz: her sayfa boş `{}` yayın ayarıyla açılır (senaryo `published` ile kendi dosyasını verir).
+  Yayın ayarları değişince uçtan uca beklentiler bozulmaz; depodaki dosyayı birim testi denetler.
 - Uçtan uca test `?seed=4242` ile sabit bir soru seti kullanır; soru üreticisini bilerek değiştirirsen
   beklenen değerleri (puan, soru tipleri) de güncelle.
 
@@ -284,6 +286,7 @@ Dikkat: geliştiricide yeni tema açıkken başka bir ayar yayınlamak için ind
 
 ## İlgili belgeler
 - `docs/ilk-istek.md`: kullanıcının özellik isteğinin tam metni (gereksinimler).
+- `docs/istek-5.md`: Ezgi v2 (istek-5-ezgi.md'nin kopyası).
 - `docs/istek-2.md`: bölüm bölüm sayfa ve Aşama 1–7. `docs/istek-3.md`: iki site (kullanıcı / geliştirici) ve yayın ayarları.
 - 10 haftalık yol haritası, kullanıcının Claude hesabındaki "İşitme Eğitimi Platformu Yol Haritası" belgesinde
   (Claude Code oradan okuyamaz; gerekirse kullanıcıdan ilgili bölümü iste).
@@ -367,3 +370,23 @@ Uçtan uca: senaryo O (Bölüm A).
 - Klasik temada hiçbiri görünmez ve sınavda ezgi bölümü çalışmaz (`isYeniTema()`). e2e: yeni temalı geliştirici senaryoları
   `MELODY.EXAM_COUNT: 0` ile açılır (`melody: true` ile açık). Sanal şarkıcı ezgiyi kendi temposunda, notalara ±%15 vuruş kayması
   ve hafif perde sapmasıyla söyler (`__singer.melody`: jitter, cents, skip, speed).
+
+## Ezgi v2 (docs/istek-5.md)
+- **Ayar kapısı**: `CONFIG.MELODY.ENGINE` 'v1' (varsayılan; istek-4 ezgisi aynen) | 'v2'. Geliştirici sitesinde 'v2' (`setPublished`);
+  kullanıcı sitesine ayarlar.json'da `MELODY.ENGINE: 'v2'` olunca geçer ("Yayın ayarlarını indir" uyarı yazar). v1 fonksiyonları
+  (`generateMelody`, `scoreMelody` …) korunur; v2 ayrı fonksiyonlar. Ezgi bölümü yalnız `generateEzgi` çağırır (sürüme göre seçer).
+  e2e: geliştirici senaryoları v1'le açılır (`engine: 'v2'` ile v2).
+- **Aşama 1 üretici** (js/pure.js `generateMelodyV2`, `harmonyPlan`, `pickRhythmV2`, `parseRhythm`, `v2ChordTones`, `v2IntervalOk`;
+  ayarlar `MELODY.V2`): önce iskelet (ölçü sayısı + ritim kalıpları, toplam nota sayısı seviye aralığında; bağlı notalar tek, suslar
+  sayılmaz), sonra gizli akor yürüyüşü (ölçü başına 1–2 akor; son ölçü I, öncesi V ile biter; ileride 1–2. ölçü soru V'te, 3–4 cevap
+  V–I), sonra perdeler: güçlü vuruşlarda (4/4: 1 ve 3; 3/4: 1; 6/8: 1 ve 4) akor sesi; nota dışı ses yalnız zayıf vuruşta, en fazla
+  bir dörtlük, adımla girip adımla akor sesine çözülür; yeden toniğe çıkar (aynı V akorunda başka akor sesine gidebilir); V7'nin
+  7'lisi aşağı akor sesine; doğal minörde V'in 3'lüsü kullanılmaz (ezgi doğal kalır, kadans 2→1). Aralıklar: 2'li, 3'lü, tam 4'lü,
+  tam 5'li, 6'lı; artmış/eksilmiş yok (armonik minörün artık 2'lisi yalnız ileride). 4'lü ve üstü sıçramadan sonra ters adım;
+  aynı ses en fazla 2 kez. Seviyeler (`V2.LEVELS`): başlangıç 2 ölçü / 5–7 nota / sıçrama ≤ 3'lü / çevre ≤ 5'li; orta 3–4 ölçü /
+  8–10 / ≤ 5'li / ≤ 6'lı (2. ölçü motifi aynen ya da sekansla, `SEQUENCE_P`); ileri 4 ölçü / 10–16 / ≤ 6'lı / ≤ oktav (3. ölçü
+  1. ölçünün ritmiyle başlar). Arpej (orta: tonik, ileri: tonik ya da dominant; 3'lülerle tek yönde, `ARPEGGIO` olasılığı).
+  Ritim kalıpları düzenlenebilir yazı: "1 .5 .5 2", sus "r1", bağ "1_" (`V2.RHYTHMS`; ölçüyü tam doldurmalı, susla başlamaz,
+  en fazla bir sus); son ölçüye yalnız son notası güçlü vuruşta uzun olanlar. Ölçü sonu bağı son ölçüye ve ileride sorudan cevaba
+  geçmez. Ezgi nesnesi v1 biçiminde + `engine`, `seed`, `rests`, `chords`, `half`; bağlı nota tek nota, `parts` bağın parçaları.
+  Ezgi register'ın ortasına en yakın oktava yerleşir. Kurallar sağlanamazsa v1 ezgisi (birim testi bunun olmadığını denetler).

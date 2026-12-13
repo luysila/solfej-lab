@@ -1785,6 +1785,299 @@ export function tonicChord(mel, cfg = CONFIG) {
   return notes;
 }
 
+// ───────────────────────────────────────────────────────────────────────
+// EZGİ v2 — müzikal üretici (istek-5 Aşama 1). Önce iskelet (ölçü + ritim + gizli akor yürüyüşü), sonra perdeler:
+// güçlü vuruşlarda akor sesi, zayıf vuruşlarda geçiş/işleme sesi (adımla girip adımla çözülür), motif tekrarı/sekansı, kadans.
+// Ayarlar CONFIG.MELODY.V2 (seviyeler, akor yürüyüşleri, ritim kalıpları). Ezgi nesnesi v1'le aynı biçimde (+ rests, chords, engine).
+// ───────────────────────────────────────────────────────────────────────
+/** Güçlü vuruşlar (ölçü içi konum, dörtlük): ölçü başı; 4/4'te 3. vuruş; 6/8'de 2. noktalı dörtlük */
+export const V2_STRONG = { '4/4': [0, 2], '3/4': [0], '6/8': [0, 1.5] };
+/** Ölçü içinde ikinci akorun başladığı yer (ölçü başına iki akor olduğunda) */
+export const V2_SPLIT = { '4/4': 2, '3/4': 2, '6/8': 1.5 };
+const ROMAN_ROOT = { I: 0, i: 0, ii: 1, iii: 2, III: 2, IV: 3, iv: 3, V: 4, v: 4, VI: 5, vi: 5, vii: 6, VII: 6 };
+const mod7 = (d) => ((d % 7) + 7) % 7;
+const near = (a, b) => Math.abs(a - b) < 1e-6;
+/** Derecenin toniğe göre yarım ses uzaklığı (oktav dahil) */
+export const degreeSemis = (d, mode) => 12 * Math.floor(d / 7) + SCALE_PATTERNS[mode][mod7(d)];
+/** Akorun dizi dereceleri (0 = tonik). Doğal minörde V'in 3'lüsü (yeden) kullanılmaz: ezgi doğal kalır */
+export function v2ChordTones(sym, mode) {
+  const r = ROMAN_ROOT[sym] ?? 0;
+  const t = [r, mod7(r + 2), mod7(r + 4)];
+  return mode === 'minor' && r === 4 ? t.filter((x) => x !== 6) : t;
+}
+/** Yeden sesi var mı (majör ve armonik minörde 7. derece) */
+const hasLeading = (mode) => mode !== 'minor';
+/** Aralık izinli mi: 2'li küçük/büyük, 3'lü, tam 4'lü, tam 5'li, 6'lı; artmış/eksilmiş yok (armonik minörün artık 2'lisi yalnız ileri seviyede) */
+const OK_SEMIS = { 0: [0], 1: [1, 2], 2: [3, 4], 3: [5], 4: [7], 5: [8, 9] };
+export function v2IntervalOk(a, b, mode, levelIdx) {
+  const steps = Math.abs(b - a), semis = Math.abs(degreeSemis(b, mode) - degreeSemis(a, mode));
+  if (steps === 1 && semis === 3) return levelIdx >= 2 && mode === 'harmonic';
+  return (OK_SEMIS[steps] || []).includes(semis);
+}
+/** Ritim kalıbı yazısını çözer: "1 .5 r.5 1_" → [{dur, rest, tie}]; ölçüyü tam doldurmuyorsa ya da biçim bozuksa null */
+export function parseRhythm(str, meterLen) {
+  if (typeof str !== 'string' || !str.trim()) return null;
+  const toks = str.trim().split(/\s+/).map((t) => {
+    const m = /^(r)?(\d*\.?\d+)(_)?$/.exec(t);
+    return m ? { dur: +m[2], rest: !!m[1], tie: !!m[3] } : null;
+  });
+  if (toks.some((t) => !t || !(t.dur > 0) || (t.rest && t.tie))) return null;
+  if (toks[0].rest || toks.filter((t) => t.rest).length > 1) return null;   // ölçü susla başlamaz; en fazla bir sus
+  for (let i = 0; i < toks.length - 1; i++) if (toks[i].tie && toks[i + 1].rest) return null;
+  const sum = toks.reduce((s, t) => s + t.dur, 0);
+  if (meterLen != null && !near(sum, meterLen)) return null;
+  return toks;
+}
+/** Kalıbın nota sayısı (bağlı notalar tek, suslar sayılmaz; ölçü sonundaki bağ bir sonraki ölçüde düşülür) */
+const rhythmCount = (toks) => toks.filter((t) => !t.rest).length - toks.slice(0, -1).filter((t) => t.tie).length;
+/** Son ölçüye uygun mu: son nota güçlü vuruşta başlar, uzundur (6/8'de ≥ noktalı dörtlük, diğerlerinde ≥ ikilik), bağsız */
+function rhythmEnds(toks, meter) {
+  const last = toks.at(-1);
+  if (last.rest || last.tie) return false;
+  const onset = toks.slice(0, -1).reduce((s, t) => s + t.dur, 0);
+  return V2_STRONG[meter].some((p) => near(p, onset)) && last.dur >= (meter === '6/8' ? 1.5 : 2);
+}
+/**
+ * Ritim iskeleti: ölçü başına kalıp; toplam nota sayısı [lo, hi] aralığında. copy[k] = j → k. ölçü j. ölçünün ritmini alır (motif).
+ * Ölçü sonu bağı yalnız sonraki ölçü son ölçü değilse ve noBarTie'de yoksa. Aralığa uyan bulunamazsa en yakını (sonsuz döngü yok).
+ */
+export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy = [], noBarTie = [], rng, cfg = CONFIG }) {
+  const len = METERS[meter].len;
+  const all = (cfg.MELODY.V2.RHYTHMS[meter] || []).filter((p) => (p.LV ?? 0) <= levelIdx).map((p) => parseRhythm(p.R, len)).filter(Boolean);
+  if (!all.length) return null;
+  const ends = all.filter((t) => rhythmEnds(t, meter));
+  let best = null;
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const ms = [];
+    for (let k = 0; k < measures; k++) {
+      const last = k === measures - 1;
+      if (!last && copy[k] != null && ms[copy[k]]) { ms.push(ms[copy[k]]); continue; }
+      const barTieOk = !last && k + 1 < measures - 1 && !noBarTie.includes(k);
+      const pool = (last ? ends : all).filter((t) => barTieOk || !t.at(-1).tie);
+      if (!pool.length) break;
+      ms.push(pool[Math.floor(rng() * pool.length)]);
+    }
+    if (ms.length !== measures) continue;
+    // Kopyalanan ölçünün sonundaki bağ, ardından son ölçü geliyorsa geçersiz
+    if (ms.some((t, k) => t.at(-1).tie && !(k + 1 < measures - 1 && !noBarTie.includes(k)))) continue;
+    const count = ms.reduce((s, t) => s + t.filter((x) => !x.rest).length, 0) - ms.reduce((s, t) => s + t.filter((x, i) => x.tie).length, 0);
+    const dist = count < lo ? lo - count : count > hi ? count - hi : 0;
+    if (!best || dist < best.dist) best = { ms, dist, count };
+    if (!dist) break;
+  }
+  return best;
+}
+/** Akorları ölçülere yayar: ilk akor gerekirse uzatılır, fazlası ölçü ikiye bölünerek sığdırılır. Son akor son ölçünün son yarısında */
+function realizeChords(seq, k, rng) {
+  if (seq.length > 2 * k || k < 1) return null;
+  const p = [...seq];
+  while (p.length < k) p.unshift(p[0]);
+  const splits = new Set(shuffle([...Array(k).keys()], rng).slice(0, p.length - k));
+  const out = [];
+  let j = 0;
+  for (let m = 0; m < k; m++) {
+    if (splits.has(m)) { out.push(p[j] === p[j + 1] ? [p[j]] : [p[j], p[j + 1]]); j += 2; } else { out.push([p[j]]); j++; }
+  }
+  return out;
+}
+/**
+ * Gizli akor yürüyüşü (ölçü başına bir ya da iki akor). Son ölçü tonik, bir önceki ölçü dominantla biter (tam kadans).
+ * İleri (4 ölçü): soru (1–2. ölçü) V'te biter (yarım kadans), cevap (3–4) V–I ile.
+ * @returns {{ sym, root, measure, start, end }[]} start/end dörtlük cinsinden
+ */
+export function harmonyPlan({ level, mode, measures, meter, rng, cfg = CONFIG }) {
+  const li = MELODY_LEVELS.indexOf(level), minor = mode !== 'major';
+  const progs = (cfg.MELODY.V2.PROGRESSIONS[minor ? 'minor' : 'major'] || []).filter((p) => (p.LV ?? 0) <= li && p.CHORDS.length >= 2);
+  const tonic = minor ? 'i' : 'I';
+  const pick = (list) => list[Math.floor(rng() * list.length)];
+  let perMeasure = null;
+  for (let attempt = 0; attempt < 20 && !perMeasure; attempt++) {
+    const prog = pick(progs)?.CHORDS ?? [tonic, 'V', tonic];
+    const prefix = prog.slice(0, -1);                      // son tonik hariç; V ile biter
+    if (prefix.at(-1) !== 'V') continue;
+    if (li >= 2 && measures === 4) {
+      const q = realizeChords(prefix, 2, rng);
+      const pre = minor ? [[tonic, 'V'], ['iv', 'V']] : [['I', 'V'], ['IV', 'V'], ['ii', 'V']];
+      if (q) perMeasure = [...q, pick(pre), [tonic]];
+    } else {
+      const head = realizeChords(prefix, measures - 1, rng);
+      if (head) perMeasure = [...head, [tonic]];
+    }
+  }
+  if (!perMeasure) perMeasure = [...Array(Math.max(0, measures - 1))].map((_, k) => (k === measures - 2 ? ['V'] : [tonic])).concat([[tonic]]);
+  const { len } = METERS[meter], split = V2_SPLIT[meter];
+  const out = [];
+  perMeasure.forEach((syms, m) => {
+    const s = m * len;
+    if (syms.length === 1) out.push({ sym: syms[0], root: ROMAN_ROOT[syms[0]], measure: m, start: s, end: s + len });
+    else out.push({ sym: syms[0], root: ROMAN_ROOT[syms[0]], measure: m, start: s, end: s + split }, { sym: syms[1], root: ROMAN_ROOT[syms[1]], measure: m, start: s + split, end: s + len });
+  });
+  return out;
+}
+/** Ritim iskeletinden nota ve sus olayları (bağlı notalar birleşir; parts bağın parçaları) */
+function rhythmEvents(ms, meter) {
+  const len = METERS[meter].len, notes = [], rests = [];
+  let tiePending = false;
+  ms.forEach((toks, m) => {
+    let x = m * len;
+    for (const t of toks) {
+      if (t.rest) rests.push({ start: x, dur: t.dur, measure: m });
+      else if (tiePending) { const n = notes.at(-1); n.dur += t.dur; n.parts.push({ start: x, dur: t.dur }); }
+      else notes.push({ start: x, dur: t.dur, measure: m, parts: [{ start: x, dur: t.dur }] });
+      tiePending = !t.rest && t.tie;
+      x += t.dur;
+    }
+  });
+  for (const n of notes) {
+    const local = n.start - n.measure * len;
+    n.strong = V2_STRONG[meter].some((p) => near(p, local));
+    n.local = local;
+    if (n.parts.length < 2) delete n.parts;
+  }
+  return { notes, rests };
+}
+const chordAt = (chords, q) => chords.find((c) => q >= c.start - 1e-6 && q < c.end - 1e-6) ?? chords.at(-1);
+/**
+ * Perdeler (dizi derecesi; 0 = tonik). Sırayla, kurallara uyan adaylardan ağırlıklı seçim; çıkmaza girerse yeniden dener.
+ * targets[i]: motif tekrarı/sekansı için hedef derece (varsa güçlü öncelik). arp: { from, to, dir } arpej yapılacak notalar.
+ */
+function pickDegreesV2(ev, chords, { mode, levelIdx, L, targets, arp, halfIdx, beatQ = 1, rng }) {
+  const n = ev.length;
+  const W = { 0: 0.5, 1: 4, 2: 1.6, 3: 0.6, 4: 0.35, 5: 0.2 };
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const ds = [], kind = [];                              // kind: 'ct' akor sesi | 'nct' nota dışı | 'sev' V7'nin 7'lisi
+    let lo = Infinity, hi = -Infinity, ok = true;
+    for (let i = 0; i < n && ok; i++) {
+      const e = ev[i], ch = chordAt(chords, e.start), tones = v2ChordTones(ch.sym, mode);
+      const prev = ds[i - 1], before = i >= 2 ? prev - ds[i - 2] : 0;
+      const inArp = arp && i > arp.from && i <= arp.to;
+      const cands = [];
+      for (let d = -5; d <= 10; d++) {
+        const dm = mod7(d), ct = tones.includes(dm);
+        if (Math.max(hi, d) - Math.min(lo, d) > L.AMBITUS) continue;
+        if (i === 0) { if (![0, 2, 4].includes(dm) || d < -3 || d > 7) continue; cands.push([d, dm === 0 ? 2 : 1]); continue; }
+        const iv = d - prev, ab = Math.abs(iv);
+        if (ab > L.MAX_LEAP || !v2IntervalOk(prev, d, mode, levelIdx)) continue;
+        if (iv === 0 && i >= 2 && ds[i - 2] === prev) continue;                     // aynı ses en fazla 2 kez
+        if (Math.abs(before) >= 3 && !(ab === 1 && Math.sign(iv) === -Math.sign(before))) continue;   // sıçramadan sonra ters adım
+        if (kind[i - 1] === 'nct' && !(ab === 1 && ct)) continue;                  // nota dışı ses adımla akor sesine çözülür
+        if (kind[i - 1] === 'sev' && !(iv === -1 && ct)) continue;                  // V7'nin 7'lisi aşağı, akor sesine çözülür
+        const pm = mod7(prev);
+        if (hasLeading(mode) && pm === 6 && kind[i - 1] !== 'nct') {                 // yeden: toniğe çıkar ya da aynı V akorunda kalır
+          const sameV = chordAt(chords, ev[i - 1].start) === ch && ch.sym === 'V';
+          if (!(iv === 1 || (sameV && ct))) continue;
+        }
+        if (inArp && !(ct && ab === 2 && Math.sign(iv) === arp.dir)) continue;       // arpej: akor sesleri, 3'lü adımlarla tek yönde
+        let k = ct ? 'ct' : null;
+        if (!ct) {
+          if (e.strong || ab !== 1 || i === n - 1 || e.dur > beatQ + 1e-6) continue;   // nota dışı ses: zayıf vuruşta, kısa, adımla girer
+          k = ch.sym === 'V' && dm === 3 ? 'sev' : 'nct';
+        }
+        if (i === n - 1 && !(dm === 0 && ab === 1)) continue;                         // son nota tonik, adımla
+        if (i === n - 2 && ![1, 6].includes(dm)) continue;                            // sondan bir önceki: 2 ya da 7 (2→1, 7→1)
+        if (i === halfIdx && !(ch.sym === 'V' && ct)) continue;                       // ileri: soru V'te biter
+        let w = (W[ab] ?? 0.1) * (ct ? 1.3 : 1);
+        if (targets?.[i] != null) w *= d === targets[i] ? 14 : Math.abs(d - targets[i]) === 1 ? 2 : 0.5;
+        cands.push([d, w, k]);
+      }
+      if (!cands.length) { ok = false; break; }
+      const [d, , k] = weightedPick(cands, (c) => c[1], rng);
+      ds.push(d);
+      kind.push(i === 0 ? 'ct' : k);
+      lo = Math.min(lo, d); hi = Math.max(hi, d);
+    }
+    if (ok) return { degrees: ds, kind };
+  }
+  return null;
+}
+/**
+ * Ezgi v2 üreticisi. opts: { level, mode, modes, tonic {letter, acc}, register, seed | rng, cfg }. Aynı tohum = aynı ezgi.
+ * @returns ezgi nesnesi (v1 biçimi + engine 'v2', rests, chords, seed, half) — kurallar hiç sağlanamazsa v1 ezgisi (geri dönüş)
+ */
+export function generateMelodyV2(opts = {}) {
+  const cfg = opts.cfg || CONFIG, M = cfg.MELODY, V = M.V2;
+  const seed = (opts.seed ?? 1) >>> 0;
+  const rng = typeof opts.rng === 'function' ? opts.rng : mulberry32(seed);
+  const level = MELODY_LEVELS.includes(opts.level) ? opts.level : M.LEVEL;
+  const li = MELODY_LEVELS.indexOf(level), L = V.LEVELS[level];
+  const allowed = (opts.modes || M.MODES).filter((m) => L.MODES.includes(m));
+  const modes = allowed.length ? allowed : ['major'];
+  const register = opts.register || cfg.REGISTER;
+  const pick = (list) => list[Math.floor(rng() * list.length)];
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const mode = opts.mode && L.MODES.includes(opts.mode) ? opts.mode : pick(modes);
+    const meter = pick(L.METERS.filter((m) => METERS[m] && (cfg.MELODY.V2.RHYTHMS[m] || []).some((p) => (p.LV ?? 0) <= li)));
+    if (!meter) break;
+    const measures = L.MEASURES[0] + Math.floor(rng() * (L.MEASURES[1] - L.MEASURES[0] + 1));
+    // Cümle: orta → 2. ölçü motifi tekrar eder/sekanslar; ileri → 3. ölçü (cevap) 1. ölçü gibi başlar
+    const copy = [], noBarTie = [];
+    if (li === 1 && measures >= 3) copy[1] = 0;
+    if (li >= 2 && measures === 4) { copy[2] = 0; noBarTie.push(1); }
+    const rh = pickRhythmV2({ meter, levelIdx: li, measures, notes: L.NOTES, copy, noBarTie, rng, cfg });
+    if (!rh || rh.dist) continue;
+    const { notes: ev, rests } = rhythmEvents(rh.ms, meter);
+    const chords = harmonyPlan({ level, mode, measures, meter, rng, cfg });
+    const len = METERS[meter].len;
+    // Motif hedefleri (dereceler sonra doldurulur; burada yalnız eşleme ve kaydırma)
+    const mapFrom = new Map();
+    const shiftOf = {};
+    for (const [k, j] of copy.entries()) if (j != null) {
+      shiftOf[k] = li === 1 && rng() < V.SEQUENCE_P ? (rng() < 0.5 ? -1 : 1) : 0;
+      ev.forEach((e, i) => { if (e.measure === k) { const src = ev.findIndex((x) => x.measure === j && near(x.local, e.local)); if (src >= 0) mapFrom.set(i, src); } });
+    }
+    // Arpej: tonik (ileride dominant da) akorunun ≥ 3 notalık bölümünde, son ölçü dışında
+    let arp = null;
+    if (rng() < (L.ARPEGGIO || 0)) {
+      const okSyms = li >= 2 ? ['I', 'i', 'V'] : ['I', 'i'];
+      const slots = chords.filter((c) => c.measure < measures - 1 && okSyms.includes(c.sym)).map((c) => ev.map((e, i) => (e.start >= c.start - 1e-6 && e.start < c.end - 1e-6 && !mapFrom.has(i) ? i : -1)).filter((i) => i >= 0)).filter((ix) => ix.length >= 3);
+      if (slots.length) { const ix = pick(slots); arp = { from: ix[0], to: ix[2], dir: rng() < 0.5 ? 1 : -1 }; }
+    }
+    const halfIdx = li >= 2 && measures === 4 ? ev.reduce((a, e, i) => (e.measure === 1 ? i : a), -1) : -1;
+    // Dereceler: motif hedefi, ilk geçişte belirlenen kaynak dereceden hesaplanır (iki aşamalı: önce serbest, sonra hedefli)
+    const beatQ = Math.min(1, METERS[meter].beat);         // nota dışı ses en fazla bir dörtlük
+    let res = pickDegreesV2(ev, chords, { mode, levelIdx: li, L, targets: null, arp, halfIdx, beatQ, rng });
+    if (res && mapFrom.size) {
+      const targets = [];
+      for (const [i, src] of mapFrom) targets[i] = res.degrees[src] + (shiftOf[ev[i].measure] || 0);
+      // Kaynak ölçüyü sabit tutmak için onun derecelerini de hedef yap
+      for (const src of mapFrom.values()) targets[src] = res.degrees[src];
+      res = pickDegreesV2(ev, chords, { mode, levelIdx: li, L, targets, arp, halfIdx, beatQ, rng }) || res;
+    }
+    if (!res) continue;
+    // Ton ve oktav: register içinde, ezginin ortası register'ın ortasına en yakın
+    const keys = opts.tonic ? [[opts.tonic.letter, opts.tonic.acc]] : shuffle([...MELODY_KEYS[mode]], rng);
+    const mid = (register.minMidi + register.maxMidi) / 2;
+    let placed = null;
+    for (const [letter, acc] of keys) {
+      const tonic = { letter, acc };
+      let bestO = null;
+      for (let o = 1; o <= 6; o++) {
+        const ns = res.degrees.map((d) => scaleNote(tonic, o, d, mode, cfg.A4_HZ));
+        if (!ns.every((x) => x.midi >= register.minMidi && x.midi <= register.maxMidi && Math.abs(x.acc) <= 1)) continue;
+        const c = (Math.min(...ns.map((x) => x.midi)) + Math.max(...ns.map((x) => x.midi))) / 2;
+        if (!bestO || Math.abs(c - mid) < bestO.dist) bestO = { o, ns, dist: Math.abs(c - mid) };
+      }
+      if (bestO) { placed = { tonic, tonicOctave: bestO.o, ns: bestO.ns }; break; }
+    }
+    if (!placed) continue;
+    const notes = ev.map((e, i) => ({ ...placed.ns[i], index: i, measure: e.measure, start: e.start, dur: e.dur, strong: e.strong, kind: res.kind[i], ...(e.parts ? { parts: e.parts } : {}) }));
+    const tempo = Math.round(M.TEMPO_MIN + rng() * (M.TEMPO_MAX - M.TEMPO_MIN));
+    const tonicName = spell(placed.tonic.letter, placed.tonic.acc);
+    return {
+      engine: 'v2', seed, level, mode, meter, beat: METERS[meter].beat, measureLen: len, tempo,
+      tonic: { ...placed.tonic, name: tonicName }, tonicOctave: placed.tonicOctave, notes, rests, chords,
+      measures, totalQ: measures * len, half: halfIdx,
+      title: `${tonicName} ${MELODY_MODE_LABEL[mode]} · ${meter} · ${notes.length} nota`,
+    };
+  }
+  return generateMelody({ ...opts, rng });                 // geri dönüş: kurallar sağlanamadı (olmamalı; birim testi denetler)
+}
+
+/** Ayardaki sürüme göre bir ezgi (MELODY.ENGINE: 'v1' | 'v2'). Ezgi bölümü yalnız bunu çağırır */
+export function generateEzgi(opts = {}) {
+  const cfg = opts.cfg || CONFIG;
+  return cfg.MELODY.ENGINE === 'v2' ? generateMelodyV2(opts) : generateMelody(opts);
+}
 // ── Ezgi değerlendirme (istek-4 B3): ölçüm kareleri → notalar → hedefle eşleme → perde + ritim puanı → kısa açıklamalar ──
 // Kare: { t (ms), midi (medyan süzgeçten geçmiş; geçersizse NaN), db (seviye, isteğe bağlı) }. Ses kaydı tutulmaz; yalnızca bu sayılar.
 const medianOf = (arr) => { const s = [...arr].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -2040,6 +2333,34 @@ export function validateConfig(cfg) {
   num(MM.TEMPO_INFO, 0, 2, 'MELODY.TEMPO_INFO');
   num(MM.TREND, 0, 2, 'MELODY.TREND');
   num(MM.FEEDBACK_MAX, 1, 10, 'MELODY.FEEDBACK_MAX');
+  // Ezgi v2 (istek-5)
+  if (!['v1', 'v2'].includes(MM.ENGINE)) errs.push("MELODY.ENGINE: 'v1' ya da 'v2' olmalı");
+  const V2 = MM.V2 || {};
+  for (const lv of MELODY_LEVELS) {
+    const L = V2.LEVELS?.[lv], p = `MELODY.V2.LEVELS.${lv}`;
+    if (!isPlainObject(L)) { errs.push(`${p}: eksik`); continue; }
+    const pair = (v, lo, hi, name) => { if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => Number.isInteger(x) && x >= lo && x <= hi) || v[0] > v[1]) errs.push(`${p}.${name}: [en az, en çok] (${lo}–${hi}) olmalı`); };
+    pair(L.MEASURES, 1, 8, 'MEASURES');
+    pair(L.NOTES, 2, 32, 'NOTES');
+    if (!Array.isArray(L.METERS) || !L.METERS.length || L.METERS.some((m) => !METERS[m])) errs.push(`${p}.METERS: ${Object.keys(METERS).join(' | ')} listesi olmalı`);
+    if (!Array.isArray(L.MODES) || !L.MODES.length || L.MODES.some((m) => !MELODY_MODES.includes(m))) errs.push(`${p}.MODES: ${MELODY_MODES.join(' | ')} listesi olmalı`);
+    num(L.MAX_LEAP, 1, 5, `${p}.MAX_LEAP`);
+    num(L.AMBITUS, 2, 9, `${p}.AMBITUS`);
+    num(L.ARPEGGIO, 0, 1, `${p}.ARPEGGIO`);
+  }
+  for (const key of ['major', 'minor']) {
+    const list = V2.PROGRESSIONS?.[key];
+    if (!Array.isArray(list) || !list.length) { errs.push(`MELODY.V2.PROGRESSIONS.${key}: en az bir yürüyüş olmalı`); continue; }
+    list.forEach((pr, i) => {
+      if (!Array.isArray(pr?.CHORDS) || pr.CHORDS.length < 3 || pr.CHORDS.some((c) => !(c in ROMAN_ROOT)) || pr.CHORDS.at(-2) !== 'V' || ROMAN_ROOT[pr.CHORDS.at(-1)] !== 0 || ROMAN_ROOT[pr.CHORDS[0]] !== 0)
+        errs.push(`MELODY.V2.PROGRESSIONS.${key}[${i}]: tonikle başlayıp V–I ile biten romen rakamları olmalı`);
+    });
+  }
+  for (const [meter, list] of Object.entries(V2.RHYTHMS || {})) {
+    if (!METERS[meter] || !Array.isArray(list)) { errs.push(`MELODY.V2.RHYTHMS.${meter}: bilinmeyen ölçü`); continue; }
+    list.forEach((r, i) => { if (!parseRhythm(r?.R, METERS[meter].len)) errs.push(`MELODY.V2.RHYTHMS.${meter}[${i}]: "${r?.R}" ölçüyü tam doldurmuyor ya da biçimi bozuk`); });
+  }
+  num(V2.SEQUENCE_P, 0, 1, 'MELODY.V2.SEQUENCE_P');
   num(cfg.PITCH?.AUTO_GATE?.MEASURE_MS, 100, 3000, 'PITCH.AUTO_GATE.MEASURE_MS');
   num(cfg.PITCH?.AUTO_GATE?.MARGIN_DB, 0, 30, 'PITCH.AUTO_GATE.MARGIN_DB');
   num(cfg.PITCH?.AUTO_GATE?.MIN_DB, -90, -10, 'PITCH.AUTO_GATE.MIN_DB');

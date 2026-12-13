@@ -137,13 +137,15 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1' } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
   if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
   // Geliştiricide mobil ses düzeltmeleri varsayılan açık; eski senaryolar kapalı açar (mobileFix: true ile açık)
   // Yeni temalı geliştirici senaryolarında sınavın ezgi bölümü varsayılan kapalı (melody: true ile açık; P senaryosu)
   if (site === 'dev' && theme === 'yeni' && !melody) overrides = { ...overrides, MELODY: { EXAM_COUNT: 0, ...(overrides?.MELODY || {}) } };
+  // Geliştiricide Ezgi v2 varsayılan; eski senaryolar v1 açar (engine: 'v2' ile v2)
+  if (site === 'dev' && !overrides?.MELODY?.ENGINE) overrides = { ...overrides, MELODY: { ...(overrides?.MELODY || {}), ENGINE: engine } };
   if (site === 'dev' && !mobileFix) overrides = { ...overrides, AUDIO: { ...(overrides?.AUDIO || {}), MOBILE_FIX: false } };
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);
@@ -158,8 +160,10 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
     if (scenario === 'stub' && /vexflow@/.test(url)) return route.fulfill({ status: 200, contentType: 'application/javascript', body: VEX_STUB });
     return route.abort();
   });
-  // ayarlar.json: published verilirse sahte içerik (metin ya da nesne) döner, verilmezse depodaki dosya
-  if (published != null) await context.route(/\/ayarlar\.json(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: typeof published === 'string' ? published : JSON.stringify(published) }));
+  // ayarlar.json: published verilirse o içerik (metin ya da nesne), verilmezse boş {} — testler depodaki yayın ayarlarından bağımsız
+  // (depodaki dosyayı birim testi denetler; yayındaki ayarlar değişince uçtan uca beklentiler bozulmasın)
+  if (published == null) published = {};
+  await context.route(/\/ayarlar\.json(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: typeof published === 'string' ? published : JSON.stringify(published) }));
   const page = await context.newPage();
   const consoleMsgs = [];
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) consoleMsgs.push(`${m.type()}: ${m.text()}`); });
@@ -1708,7 +1712,7 @@ if (run('P')) {
   });
   // 1) Serbest çalışma, masaüstü: tek ezgi; küçük zaman kaymaları (±%15 vuruş) ve hafif perde sapmaları → yüksek puan
   {
-    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } },
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { ENGINE: 'v1', PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } },
       { theme: 'yeni', hash: 'ezgi', width: 1280, height: 900 });
     await page.evaluate(() => { window.__singer.melody.jitter = 0.15; window.__singer.melody.cents = 8; });
     const setupVisible = await page.evaluate(() => !document.getElementById('ezgiSetup').hidden && document.getElementById('sec-ezgi').hidden === false);
@@ -1745,7 +1749,7 @@ if (run('P')) {
   // 3) Standart sınavın sonunda "Ezgi tekrarı" bölümü → teşhis ekranında ezgi sonuçları, geçmiş kaydında ezgi
   {
     const { context, page, consoleMsgs } = await openPage('offline',
-      { ...FAST, QUESTION_COUNTS: { single: 1, double: 0, triple: 0 }, MELODY: { EXAM_COUNT: 2, EXAM_LEVEL: 'baslangic', PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } },
+      { ...FAST, QUESTION_COUNTS: { single: 1, double: 0, triple: 0 }, MELODY: { ENGINE: 'v1', EXAM_COUNT: 2, EXAM_LEVEL: 'baslangic', PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } },
       { theme: 'yeni', hash: 'sinav', width: 1280, height: 900, melody: true });
     await page.click('#startBtn');
     try { await waitFor(page, () => window.__dbg.ezgi?.ctx === 'exam', null, 30000); }
@@ -1767,7 +1771,7 @@ if (run('P')) {
   }
   // 4) Telefon görünümü (yarı çift yönlü): ezgi
   {
-    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } }, {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, MELODY: { ENGINE: 'v1', PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 110, TEMPO_MAX: 120, END_SILENCE_MS: 900 } }, {
       theme: 'yeni', hash: 'ezgi', mobileFix: true,
       device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
     });

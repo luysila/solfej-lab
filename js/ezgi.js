@@ -6,7 +6,7 @@
 // Mikrofon sesi kaydedilmez: yalnızca kare ölçümleri (zaman, perde) bellekte tutulur.
 
 import { CONFIG } from './config.js';
-import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateMelody, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep } from './pure.js';
+import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
 import { detector, halfDuplex, medianFilter, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
 import { el, setText } from './ui.js';
@@ -101,7 +101,7 @@ export function leaveEzgi() {
 }
 function nextMelody() {
   if (run.count && run.index >= run.count) { finishRun(); return; }
-  const mel = generateMelody({ level: run.level, modes: run.modes, seed: Math.floor(run.rng() * 2 ** 32), cfg: run.cfg });
+  const mel = generateEzgi({ level: run.level, modes: run.modes, seed: Math.floor(run.rng() * 2 ** 32), cfg: run.cfg });   // v1 ya da v2 (MELODY.ENGINE)
   if (!mel) { finishRun(); return; }
   run.mel = mel;
   run.index++;
