@@ -560,7 +560,8 @@ export function onPublishDownload() {
   const n = textLeaves(out).length;
   const theme = (out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '')
     + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '')
-    + (out.MELODY?.ENGINE === 'v2' ? ' Dikkat: Ezgi v2 (ENGINE) kullanıcı sitesinde de açılır.' : '');
+    + (out.MELODY?.ENGINE === 'v2' ? ' Dikkat: Ezgi v2 (ENGINE) kullanıcı sitesinde de açılır.' : '')
+    + (out.MELODY?.APPROVED_IDS?.length ? ` Onaylı repertuvar: ${out.MELODY.APPROVED_IDS.length} kayıt.` : '');
   showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
 }
 /** Geliştirici: yayındaki ayarlar.json'u panele yükler (bu tarayıcıdaki geliştirici değişiklikleri silinir) */

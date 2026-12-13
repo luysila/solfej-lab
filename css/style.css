@@ -649,3 +649,41 @@ html { --gutter: 12px; }
 .diag-list dt { color: var(--muted); }
 .diag-list dd { margin: 0; overflow-wrap: anywhere; }
 .diag-warn { color: var(--red); margin: 4px 0 8px; }
+
+/* ── Ezgi laboratuvarı (geliştirici sitesi; istek-5 Aşama 6; iki temada da) ── */
+html[data-app-mode="kullanici"] .only-dev { display: none !important; }
+#sec-lab:not([hidden]) { display: grid; gap: 16px; max-width: 980px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+.lab-panel h2 { margin: 0 0 4px; }
+.lab-panel h3 { margin: 16px 0 6px; font-size: 15px; }
+.lab-panel .cx-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.lab-panel .cx-label { flex: 0 0 72px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; opacity: .75; }
+.lab-panel .cx-chip { width: auto; flex: 0 0 auto; padding-inline: 12px; }
+.lab-panel .btn { width: auto; }
+.lab-seed { width: 110px; }
+.lab-info { margin: 10px 0 6px; }
+.lab-chords { font-family: Georgia, "Times New Roman", serif; font-weight: 600; }
+.lab-staff { display: block; width: 100%; min-height: 90px; margin: 6px 0; border-radius: 10px; background: var(--surface, #fff); }
+.lab-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.lab-note-row { display: flex; gap: 8px; }
+.lab-note-in { flex: 1 1 auto; width: 100%; min-width: 0; box-sizing: border-box; }
+.lab-notes { padding-left: 20px; }
+.lab-notes li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lab-x { min-width: 32px; padding: 2px 8px; }
+.lab-warn { color: var(--tomato, #b44); font-weight: 600; }
+.lab-rep-list { display: grid; gap: 12px; margin-top: 10px; }
+.lab-rep { border: 1.5px solid rgba(var(--ink-rgb, 0, 0, 0), .18); border-radius: 14px; padding: 10px 12px; }
+.lab-rep.lab-approved { border-color: var(--ok, #2E8B57); }
+.lab-rep.lab-fix { border-style: dashed; }
+.lab-rep-head { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; }
+.lab-src { font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; margin: 4px 0; overflow-wrap: anywhere; }
+.lab-badge { margin-left: auto; font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; }
+.lab-badge-approved { color: var(--ok, #2E8B57); }
+.lab-badge-fix { color: var(--tomato, #b44); }
+.lab-count { font-weight: 700; margin: 8px 0 4px; }
+.lab-fields { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; }
+.lab-fields .field { display: grid; gap: 4px; }
+.lab-fields input { width: 120px; }
+.lab-json { width: 100%; box-sizing: border-box; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; margin-top: 4px; }
+
+#sec-lab .lab-seed { width: 120px !important; flex: 0 0 120px; }
+#sec-lab .lab-note-row .btn { flex: 0 0 auto; white-space: nowrap; }

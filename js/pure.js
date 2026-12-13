@@ -2007,7 +2007,9 @@ export function generateMelodyV2(opts = {}) {
   const pick = (list) => list[Math.floor(rng() * list.length)];
   for (let attempt = 0; attempt < 40; attempt++) {
     const mode = opts.mode && L.MODES.includes(opts.mode) ? opts.mode : pick(modes);
-    const meter = pick(L.METERS.filter((m) => METERS[m] && (cfg.MELODY.V2.RHYTHMS[m] || []).some((p) => (p.LV ?? 0) <= li)));
+    // opts.meter (Ezgi laboratuvarı): seviyede olmasa da istenen ölçü (kalıbı varsa); yoksa seviyenin ölçülerinden rastgele
+    const okMeter = (m) => METERS[m] && (cfg.MELODY.V2.RHYTHMS[m] || []).some((p) => (p.LV ?? 0) <= li);
+    const meter = opts.meter && okMeter(opts.meter) ? opts.meter : pick(L.METERS.filter(okMeter));
     if (!meter) break;
     const measures = L.MEASURES[0] + Math.floor(rng() * (L.MEASURES[1] - L.MEASURES[0] + 1));
     // Cümle: orta → 2. ölçü motifi tekrar eder/sekanslar; ileri → 3. ölçü (cevap) 1. ölçü gibi başlar

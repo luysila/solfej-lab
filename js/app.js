@@ -39,6 +39,7 @@ import { bindYeni, loadWeak, recordWeak } from './yeni.js';
 import { applyColorMode, bindLayout } from './duzen.js';
 import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, listenDelayAfterReopen, melodySummary } from './pure.js';
 import { abortExamPart, bindEzgi, melodyFrame, melodyListening, recordingState, run as ezgiRun, startExamPart } from './ezgi.js';
+import { bindLab } from './ezgi-lab.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { limiter } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
@@ -584,6 +585,7 @@ export let historyClearArmed = 0;
 export function bindEvents() {
   bindDiag();                                       // geliştirici: algılama tanılama paneli (istek-4 A5)
   bindEzgi();                                       // yeni tema: ezgi tekrarı (istek-4 B4)
+  bindLab();                                        // geliştirici: Ezgi laboratuvarı (istek-5 Aşama 6)
   bindLayout();                                     // yeni tema: düzen (tutamaklar, kart sırası; kişisel düzen okunur)
   bindYeni();                                       // yeni tema: ana ekran "▶ Çal", "Önceki testlerim" paneli
   ui.startBtn.addEventListener('click', () => onStartExam({ repeat: examTab === 'custom' }));   // özel sekmedeki teşhis ekranında aynı özel sınav

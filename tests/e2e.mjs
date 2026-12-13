@@ -1857,6 +1857,40 @@ if (run('Q')) {
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
+  // Ezgi laboratuvarı (geliştirici): üret, tohum, not al; repertuvar onayı → APPROVED_IDS → yayın ayarları; kullanıcı sitesinde yok
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST }, { theme: 'yeni', hash: 'ezgi-lab', width: 1280, height: 900, engine: 'v2' });
+    await waitFor(page, () => document.querySelectorAll('#labRep .lab-rep').length === 30, null, 5000);
+    const g0 = await page.evaluate(() => document.querySelector('#labGen .lab-info').textContent);
+    await page.fill('#labGen .lab-seed', '4242');
+    await page.dispatchEvent('#labGen .lab-seed', 'change');
+    const g1 = await page.evaluate(() => document.querySelector('#labGen .lab-info').textContent);
+    assert.ok(/Tohum 4242/.test(g1) && g1 !== g0, 'tohumla üretim');
+    await page.fill('#labGen .lab-note-in', 'deneme notu');
+    await page.click('#labGen .lab-note-row .btn');
+    assert.equal(await page.locator('#labGen .lab-notes li').count(), 1, 'not listesi');
+    // Onayla → APPROVED_IDS
+    const id = 'halk-frere-jacques';
+    await page.click(`#labRep .lab-rep[data-id="${id}"] .btn.primary`);
+    const ap = await page.evaluate(() => window.__dbg.CONFIG.MELODY.APPROVED_IDS);
+    assert.deepEqual(ap, [id], 'onay listesine girdi');
+    assert.match(await page.textContent('#labRep .lab-count'), /Onaylı: 1 \/ 30/);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#labRep > .btn')]);
+    const pub = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+    assert.deepEqual(pub.MELODY.APPROVED_IDS, [id], 'yayın ayarlarında onay listesi');
+    // Onaylı kayıt v2'de seçilir (oran 1)
+    const pick = await page.evaluate(async () => { const P = await import('/js/pure.js'); const cfg = P.deepMerge(window.__dbg.CONFIG, { MELODY: { REPERTOIRE_RATIO: 1, ENGINE: 'v2' } }); return P.generateEzgi({ level: 'orta', seed: 5, modes: ['major'], cfg }).repertoire; });
+    assert.equal(pick, id);
+    await page.screenshot({ path: `${OUT}/q-lab.png` });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  {
+    const { context, page } = await openPage('offline', { ...FAST }, { site: 'user', hash: 'ezgi-lab', width: 1280, height: 900 });
+    const u = await page.evaluate(() => ({ hash: location.hash, shown: !document.getElementById('sec-lab').hidden, link: getComputedStyle(document.querySelector('a[data-sec="ezgi-lab"]')).display }));
+    assert.deepEqual([u.shown, u.link], [false, 'none'], 'kullanıcı sitesinde laboratuvar yok');
+    await context.close();
+  }
 }
 
 // ═══ SENARYO S: yeni temanın sonuç ekran görüntüleri → docs/tasarim/sonuc/ (yalnız ONLY=S ile; yazı tipleri ağdan yüklenir) ═══

@@ -74,6 +74,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/tanilama.js` | Geliştirici sitesi "Algılama tanılama" paneli (istek-4 A5): `bindDiag`, `diagRecord` (measureStep çağırır), `DiagWindow` özeti, "Tanılama kaydını indir" (yalnız sayılar, JSON) |
 | `js/ezgi.js` | Ezgi tekrarı (istek-4 B4; yalnız yeni tema): #ezgi bölümü (kurulum çipleri, `startPractice`), sınavın sonundaki ezgi bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `afterPlay`, `listen`, `melodyFrame` ← measureStep, `finishMelody`), sonuç ve porte (`renderResult`, `drawMelodyStaff`) |
 | `js/repertuvar.js` | Ezgi v2 kamu malı repertuvarı (istek-5 Aşama 2; yalnız veri, `REPERTUVAR`): halk/çocuk şarkıları, Bach koralleri, Klasik temalar; derece:süre yazısı |
+| `js/ezgi-lab.js` | Geliştirici sitesi "Ezgi laboratuvarı" (istek-5 Aşama 6, #ezgi-lab): üretilen ezgiler (seviye, ton, ölçü, tohum; romen rakamları; çal, yavaşlat, "Not al" + JSON), repertuvar onayı (`APPROVED_IDS`), karışım oranı ve `MELODY.V2` (JSON); notlar `solfejlab.lab.v1` |
 | `js/worklet/olcum.js` | AudioWorklet işlemcisi (import map dışında; `attachWorklet` yükler): her `PITCH.WORKLET_HOP` örnekte bir parçayı ana iş parçacığına yollar |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
@@ -428,3 +429,11 @@ Uçtan uca: senaryo O (Bölüm A).
   deneme, sayılan o ezginin en iyisi; "2. deneme · en iyin 92" (`#ezgiTries`). Serbest v2 ezgi çalışması bitince / durdurulunca /
   bölümden çıkınca bir kez geçmişe yazılır (`makeMelodyHistoryEntry`, `mode: 'ezgi'`, `melody.tries`; `PRACTICE.SAVE_HISTORY`);
   "Önceki testlerim"de "Ezgi" etiketi, "En iyin"e girmez. v1 serbest ezgi bugünkü gibi kaydedilmez.
+- **Aşama 6 Ezgi laboratuvarı** (js/ezgi-lab.js; menüde yalnız geliştirici sitesinde, `.only-dev` kullanıcı sitesinde gizli ve
+  `#ezgi-lab` kullanıcıda ana sayfaya döner). Üretilen ezgiler: `generateMelodyV2({ level, mode, meter, seed })` (laboratuvar için
+  `opts.meter`), porte altında gizli akorlar, çal (tonik akoru + ezgi), hız %100/%75/%50, "⟳ Yeni tohum", "✎ Not al" (tohum, seviye,
+  ton, ölçü, akorlar, neden) → "Notları indir (JSON)". Repertuvar onayı: 30 kayıt Do majör / La minörde (öğrenciye rastgele tonda),
+  kaynak + ham yazı + porte; "✓ Onayla" → `MELODY.APPROVED_IDS` (bu tarayıcının geliştirici ayarı; `applyOverrides`), "Düzeltme
+  gerekli" + not (yerel). "⤓ Yayın ayarlarını indir" onay listesini ayarlar.json'a yazar (mesajda onaylı sayısı). Ayarlar:
+  `REPERTOIRE_RATIO`, `INTERVAL_CREDIT`, `V2.SEQUENCE_P` ve `MELODY.V2` JSON'u ("Uygula" `validateConfig`'ten geçer). Yazılar `TEXTS.LAB`.
+  Notlar ve son seçimler `solfejlab.lab.v1` (geliştiricide `solfejlab.dev.lab.v1`). e2e Q: üret, not, onay → indirilen ayarlar.json.

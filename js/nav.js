@@ -11,11 +11,14 @@ import { pauseFlow, setMode } from './app.js';
 import { setExamTab } from './custom.js';
 import { storageGet, storageSet } from './settings.js';
 import { leaveEzgi, render as renderEzgi } from './ezgi.js';
+import { leaveLab, renderLab } from './ezgi-lab.js';
+import { IS_DEV } from './config.js';
 
 /** Adres → bölüm. "kendi-sinavim" Sınav bölümünü "Kendi sınavını hazırla" sekmesiyle açar. */
 export const SECTIONS = {
   'ana-sayfa': 'sec-home', sinav: 'sec-exam', 'kendi-sinavim': 'sec-exam', serbest: 'sec-practice', alistirma: 'sec-practice',
   gecmis: 'sec-history', ayarlar: 'sec-settings', yardim: 'sec-help', ezgi: 'sec-ezgi',
+  'ezgi-lab': 'sec-lab',                            // yalnız geliştirici sitesinde (istek-5 Aşama 6)
 };
 export const SECTION_ORDER = ['ana-sayfa', 'sinav', 'serbest', 'gecmis', 'ayarlar', 'yardim'];
 export const UI_STATE_KEY = 'solfejlab.ui.v1';     // arayüz durumu (son bölüm …); kayıt biçimi değişirse sürümü artır
@@ -40,7 +43,9 @@ export function showSection(key) {
   // "Önceki testlerim" ayrı bölüm değil, ana ekranın üstünde açılan panel
   const yeni = isYeniTema();
   if (!yeni && key === 'ezgi') key = 'ana-sayfa';        // ezgi yalnız yeni temada (istek-4 B4)
+  if (key === 'ezgi-lab' && !IS_DEV) key = 'ana-sayfa';   // Ezgi laboratuvarı yalnız geliştirici sitesinde
   if (key !== 'ezgi') leaveEzgi();                   // serbest ezgi çalışması bölümden çıkınca durur
+  if (key !== 'ezgi-lab' && currentSection === 'ezgi-lab') leaveLab();
   if (yeni && key === 'gecmis') { showSection('ana-sayfa'); history.replaceState(null, '', `${location.pathname}${location.search}#ana-sayfa`); toggleHistoryPop(true); return; }
   const home = yeni && key === 'ana-sayfa';
   const id = home ? 'sec-practice' : SECTIONS[key];
@@ -70,6 +75,7 @@ export function showSection(key) {
   currentSection = key;
   saveUiState({ section: key });
   if (key === 'ezgi') renderEzgi();
+  if (key === 'ezgi-lab') renderLab();
   placeYeniLayout();                                // yeni tema: seçenekler sağda ya da yan panelde (klasikte özgün yerinde)
   closeMenu();
   window.scrollTo(0, 0);
