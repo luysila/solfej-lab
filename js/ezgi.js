@@ -6,7 +6,7 @@
 // Mikrofon sesi kaydedilmez: yalnızca kare ölçümleri (zaman, perde) bellekte tutulur.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep } from './pure.js';
+import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
 import { detector, halfDuplex, medianFilter, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
 import { el, setText } from './ui.js';
@@ -156,9 +156,10 @@ export function melodyFrame(buf, rms, dt, ts) {
 function finishMelody() {
   if (run?.phase !== 'listening') return;
   const MM = M();
-  const segs = segmentNotes(run.frames, MM);
-  const score = scoreMelody(run.mel, segs, MM, settings.fold);
-  const fb = melodyFeedback(score, TX(), MM);
+  const v2 = run.mel.engine === 'v2';                // Ezgi v2: başlangıçlar arası ritim, aralık kredisi (istek-5)
+  const segs = (v2 ? segmentNotesV2 : segmentNotes)(run.frames, MM);
+  const score = v2 ? scoreMelodyV2(run.mel, segs, MM, settings.fold) : scoreMelody(run.mel, segs, MM, settings.fold);
+  const fb = v2 ? melodyFeedbackV2(score, TX(), MM, run.mel) : melodyFeedback(score, TX(), MM);
   const res = { title: run.mel.title, mel: run.mel, segs, score, fb };
   run.frames = [];                                  // ölçümler değerlendirmeden sonra bırakılır
   if (run.attempt) run.results[run.results.length - 1] = res; else run.results.push(res);

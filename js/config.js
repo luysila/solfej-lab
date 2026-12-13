@@ -319,6 +319,7 @@ export const CONFIG = {
       SEQUENCE_P: 0.5,            // orta: ikinci ölçüde motif aynen değil sekansla (bir derece aşağı/yukarı) gelme olasılığı
     },
     REPERTOIRE_RATIO: 0.3,        // v2: soruların yaklaşık bu kadarı kamu malı eserlerden (js/repertuvar.js; her yerde, sınav dahil); 0 = yalnız üretim
+    INTERVAL_CREDIT: 0.6,         // v2: kayan öğrenci için nota puanı = en iyisi(mutlak perde, bu × aralık puanı); tek hata ezgiyi sıfırlamaz
     APPROVED_IDS: [],             // v2: öğretmenin onayladığı repertuvar kayıtları (Ezgi laboratuvarı → ayarlar.json); onaysızlar öğrenciye çıkmaz
   },
 
@@ -476,6 +477,20 @@ export const CONFIG = {
       tempoSlow: 'Çalınandan epey yavaş söyledin (puanı etkilemez).',
       nothing: 'Ses duyulmadı; mikrofona yakın söyle.',
       praise: { a: 'Çok güzel, ezgi yerinde!', b: 'Harika, perde ve ritim doğru.' },
+      // Ezgi v2 açıklamaları (istek-5); {n} nota sırası, {m} ölçü, {amt} kayma miktarı, {dir} yön
+      v2Early: '{n}. notaya biraz erken girdin.',
+      v2Late: '{n}. notaya biraz geç girdin.',
+      restEarly: 'Sustan sonra biraz erken girdin.',
+      restLate: 'Sustan sonra biraz geç girdin.',
+      restFilled: '{m}. ölçüdeki susta sesi uzattın.',
+      shortLong: '{m}. ölçüdeki uzun notayı kısa tuttun.',
+      tieSplit: '{n}. notadaki bağı bölmeden, tek ses olarak tut.',
+      shift: '{n}. notadan sonra ezgi {amt} {dir} devam etti; aralıklar doğruydu.',
+      shiftDown: 'aşağıda',
+      shiftUp: 'yukarıda',
+      semitone: 'yarım ses',
+      wholeTone: 'bir ton',
+      semis: '{k} yarım ses',
     },
     // Yarı çift yönlü ses (istek-4 A4)
     micPreparing: 'Hazırlanıyor…',

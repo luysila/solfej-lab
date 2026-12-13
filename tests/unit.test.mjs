@@ -1376,3 +1376,110 @@ test('istek-5 Aşama 2: kamu malı repertuvar (kayıtlar, aktarım, onay)', asyn
   assert.equal(P.generateEzgi({ level: 'orta', seed: 3, cfg }).engine, undefined, "varsayılan ENGINE 'v1'");
   assert.match(P.validateConfig(P.deepMerge(cfg, { MELODY: { REPERTOIRE_RATIO: 2, APPROVED_IDS: 'x' } })).join(), /REPERTOIRE_RATIO.*APPROVED_IDS|APPROVED_IDS.*REPERTOIRE_RATIO/s);
 });
+
+// ── istek-5 Aşama 3: Ezgi v2 değerlendirme (yapay söyleyişler) ──
+/** v2 yapay şarkıcı: her nota kendi başlangıcından bir sonraki başlangıca (ya da susa) kadar, araya 80 ms "na" boşluğu; 20 ms kareler */
+function singV2(mel, { speed = 1, jitter = () => 0, cents = () => 0, skip = -1, fillRest = false, splitTie = false, lastLong = 1, start = 500 } = {}) {
+  const msPerQ = (60000 / mel.tempo / mel.beat) * speed, beatMs = msPerQ * mel.beat, gap = 80;
+  // küçük kaymalar (≤ %30 vuruş) kısa notalarda orantılı küçülür; büyük, bilerek verilen kaymalar olduğu gibi
+  const lim = (i) => 0.15 * Math.min(1, mel.notes[i].dur, i > 0 ? mel.notes[i - 1].dur : 1);
+  const jit = (i) => (Math.abs(jitter(i)) > 0.3 ? jitter(i) : Math.max(-lim(i), Math.min(lim(i), jitter(i))));
+  const on = (i) => start + mel.notes[i].start * msPerQ + jit(i) * beatMs;
+  const ns = mel.notes.length, spans = [];
+  mel.notes.forEach((n, i) => {
+    const own = start + (n.start + n.dur) * msPerQ + jit(i) * beatMs;
+    const g = Math.min(gap, 0.12 * n.dur * msPerQ);                 // kısa notalarda kısa boşluk
+    let end = i + 1 < ns ? (fillRest ? on(i + 1) : Math.min(on(i + 1), own)) - g : on(i) + n.dur * msPerQ * lastLong;
+    if (i === skip) return;
+    if (splitTie && n.parts) {                                     // bağın ortasında yeniden "na"
+      const cut = start + n.parts[1].start * msPerQ;
+      spans.push({ a: on(i), b: cut - 90, midi: n.midi + cents(i) / 100 }, { a: cut, b: end, midi: n.midi + cents(i) / 100 });
+    } else spans.push({ a: on(i), b: end, midi: n.midi + cents(i) / 100 });
+  });
+  const tEnd = spans.at(-1).b + 1500, frames = [];
+  for (let t = 0; t < tEnd; t += 20) {
+    const s = spans.find((x) => t >= x.a && t < x.b);
+    frames.push({ t, midi: s ? s.midi : NaN, db: s ? (t - s.a < 40 ? -40 : -20) : -80 });   // "n" ünsüzünde kısa seviye düşüşü
+  }
+  return frames;
+}
+test('istek-5 Aşama 3: Ezgi v2 değerlendirme', () => {
+  const D = P.deepMerge(C.DEFAULT_CONFIG, { MELODY: { ENGINE: 'v2' } }), M = D.MELODY, TX = D.TEXTS.MELODY;
+  const find = (pred, level = 'ileri') => { for (let s = 1; s < 3000; s++) { const m = P.generateMelodyV2({ level, seed: s, cfg: D }); if (pred(m)) return m; } throw new Error('ezgi bulunamadı'); };
+  const run = (mel, o = {}) => { const segs = P.segmentNotesV2(singV2(mel, o), M); const s = P.scoreMelodyV2(mel, segs, M, true); return { segs, s, fb: P.melodyFeedbackV2(s, TX, M, mel) }; };
+  const plain = find((m) => m.notes.length >= 10 && !m.rests.length && !m.notes.some((n) => n.parts) && m.notes.every((n, i) => i === 0 || n.midi !== m.notes[i - 1].midi));
+  // Kusursuz
+  let r = run(plain);
+  assert.deepEqual([r.s.pitch, r.s.rhythm, r.s.total], [100, 100, 100], 'kusursuz');
+  assert.equal(r.fb.length, 1);
+  assert.ok([TX.praise.a, TX.praise.b].includes(r.fb[0]));
+  // Tümü %20 hızlı: ceza yok, bilgi yok (eşik %30)
+  r = run(plain, { speed: 0.8 });
+  assert.equal(r.s.total, 100, '%20 hızlı cezasız');
+  assert.ok(Math.abs(r.s.tempoRatio - 0.8) < 0.03, `tempo oranı ${r.s.tempoRatio}`);
+  // %40 yavaş: yalnız bilgi
+  r = run(plain, { speed: 1.4 });
+  assert.equal(r.s.total, 100);
+  assert.ok(r.fb.includes(TX.tempoSlow));
+  // ±%15 küçük kaymalar: yüksek ritim
+  r = run(plain, { jitter: (i) => [0.1, -0.12, 0.15, -0.05, 0.08, -0.15, 0.12, 0, -0.1, 0.05][i % 10] });
+  assert.ok(r.s.rhythm >= 80 && r.s.pitch === 100, `küçük kaymalar ritim ${r.s.rhythm}`);
+  // Bir nota pes (40 sent)
+  r = run(plain, { cents: (i) => (i === 4 ? -40 : 0) });
+  assert.ok(r.s.pitch < 100 && r.s.pitch > 90, `bir nota pes → perde ${r.s.pitch}`);
+  assert.equal(r.fb[0], '5. notayı biraz pes söyledin.');
+  // 3. notadan sonra yarım ses aşağı kayma: aralıklar kısmi puan, açıklama kaymayı söyler
+  r = run(plain, { cents: (i) => (i >= 3 ? -100 : 0) });
+  const n = plain.notes.length, expect = Math.round(((3 + 0 + 0.6 * (n - 4)) / n) * 100);
+  assert.equal(r.s.pitch, expect, `kayma → perde ${r.s.pitch} (beklenen ${expect})`);
+  assert.deepEqual(r.s.shift, { at: 3, semis: -1 });
+  assert.equal(r.fb[0], '3. notadan sonra ezgi yarım ses aşağıda devam etti; aralıklar doğruydu.');
+  assert.ok(!r.fb.some((t) => /pes söyledin/.test(t)), 'kayan notalar tek tek pes sayılmaz');
+  // Kredi 0 → aralıklar sayılmaz
+  const r0 = P.scoreMelodyV2(plain, P.segmentNotesV2(singV2(plain, { cents: (i) => (i >= 3 ? -100 : 0) }), M), { ...M, INTERVAL_CREDIT: 0 }, true);
+  assert.equal(r0.pitch, Math.round((3 / n) * 100));
+  // Atlanan nota
+  r = run(plain, { skip: 5 });
+  assert.deepEqual(r.s.missed, [5]);
+  assert.equal(r.fb[0], '6. notayı atladın.');
+  assert.ok(r.s.rhythm >= 80, 'atlanan nota tempoyu bozmaz');
+  // Son nota çok uzun: ceza yok
+  r = run(plain, { lastLong: 3 });
+  assert.equal(r.s.total, 100, 'son nota uzunluğu sayılmaz');
+  // Tek aykırı aralık tempoyu bozmaz: yalnız o aralık
+  r = run(plain, { jitter: (i) => (i === 6 ? 0.6 : 0) });
+  assert.ok(Math.abs(r.s.tempoRatio - 1) < 0.02, 'tempo sağlam');
+  const bad = r.s.notes.filter((x) => x.rhythm != null && x.rhythm < 1).map((x) => x.i);
+  assert.deepEqual(bad, [5, 6], 'yalnız aykırı başlangıcın iki yanı');
+  assert.equal(r.fb[0], '7. notaya biraz geç girdin.');
+  // Sus yerine uzatma: hafif kesinti + açıklama
+  const withRest = find((m) => m.rests.some((z) => m.notes.some((x, i) => i < m.notes.length - 1 && Math.abs(x.start + x.dur - z.start) < 1e-6)) && !m.notes.some((x) => x.parts));
+  r = run(withRest);
+  assert.equal(r.s.total, 100, 'sus doğru');
+  r = run(withRest, { fillRest: true });
+  const restNote = withRest.notes.findIndex((x) => withRest.rests.some((z) => Math.abs(x.start + x.dur - z.start) < 1e-6));
+  assert.ok(r.s.rhythm < 100 && r.s.rhythm >= 90 && r.s.pitch === 100, `sus yerine uzatma → ritim ${r.s.rhythm}`);
+  assert.ok(r.fb.includes(`${withRest.notes[restNote].measure + 1}. ölçüdeki susta sesi uzattın.`), r.fb.join(' | '));
+  // Sustan sonra erken giriş
+  r = run(withRest, { jitter: (i) => (i === restNote + 1 ? -0.45 : 0) });
+  assert.ok(r.fb.includes(TX.restEarly), r.fb.join(' | '));
+  // Bağlı nota bölünmüş: tek nota sayılır (atlama/fazla yok), hafif kesinti
+  const tied = find((m) => m.notes.some((x, i) => x.parts && i < m.notes.length - 1));
+  r = run(tied, { splitTie: true });
+  assert.equal(r.segs.length, tied.notes.length + tied.notes.filter((x) => x.parts).length, 'bölünmüş bağ iki parça');
+  assert.deepEqual([r.s.missed, r.s.extra, r.s.pitch], [[], 0, 100], 'birleştirildi');
+  assert.ok(r.s.rhythm < 100 && r.s.rhythm >= 90, `bağ bölme hafif kesinti (${r.s.rhythm})`);
+  assert.ok(r.fb.some((t) => /bağı bölmeden/.test(t)));
+  // "na" ile bölünmüş uzun nota (bağsız) da tek nota: kesinti yok
+  const longN = find((m) => m.notes.some((x, i) => x.dur >= 2 && i < m.notes.length - 1 && !x.parts) && !m.rests.length, 'orta');
+  const li = longN.notes.findIndex((x, i) => x.dur >= 2 && i < longN.notes.length - 1);
+  const fr = singV2(longN);
+  const mid = 500 + (longN.notes[li].start + longN.notes[li].dur / 2) * (60000 / longN.tempo / longN.beat);
+  for (const f of fr) if (f.t >= mid && f.t < mid + 100) { f.midi = NaN; f.db = -80; }
+  const s2 = P.scoreMelodyV2(longN, P.segmentNotesV2(fr, M), M, true);
+  assert.deepEqual([s2.missed, s2.extra, s2.total], [[], 0, 100], '"na" ile bölünmüş uzun nota');
+  // Sessizlik
+  const s0 = P.scoreMelodyV2(plain, [], M, true);
+  assert.equal(s0.total, 0);
+  assert.deepEqual(P.melodyFeedbackV2(s0, TX, M, plain), [TX.nothing]);
+});

@@ -400,3 +400,13 @@ Uçtan uca: senaryo O (Bölüm A).
   register'ın ortasına en yakın oktava aktarılır. Karışım `MELODY.REPERTOIRE_RATIO` (0,3) her yerde (sınav dahil); karar
   tohumdan ayrı bir sayı dizisiyle verilir (üretilen ezgi aynı kalır). Eserin adı (`mel.source`) yalnız geliştirici sitesinde
   ezgi başlığında.
+- **Aşama 3 değerlendirme** (js/pure.js `segmentNotesV2`, `alignMelodyV2`, `fitTempo`, `scoreMelodyV2`, `melodyFeedbackV2`; ezgi bölümü
+  `mel.engine === 'v2'` ise bunları kullanır, v1 ezgisi v1 puanıyla): bölütleme v1'inki. Eşleme iki geçişli: önce perdeyle, sonra
+  kestirilen tempoyla başlangıç zamanı farkı da bedele eklenir (aynı perdede art arda notalar); aynı perdede art arda 2–3 parça tek
+  notaya birleşebilir ("na" ile bölünmüş uzun nota ya da bağ). Ritim nota başlangıçları arası sürelerle (IOI): tempo, aralık
+  oranlarının ağırlıklı ortancasıyla başlayıp Huber benzeri ağırlıklı en küçük karelerle 3 yinelemede kestirilir (tek aykırı aralık
+  tempoyu bozmaz); son notanın uzunluğu sayılmaz. Sus yerine ses uzatmak ×0,7, bağı bölmek ×0,75, ≥ 2 vuruşluk notayı yarıdan kısa
+  tutmak ×0,85 (o notanın ritim puanı). Perde: çalınan perdeyle; nota puanı = en iyisi(mutlak, `INTERVAL_CREDIT` 0,6 × önceki söylenen
+  notaya göre aralık puanı). Bir notadan sonra perde topluca ≥ 70 sent kaydıysa (öncesi doğru, sonrası tutarlı) tek cümle: "3. notadan
+  sonra ezgi yarım ses aşağıda devam etti; aralıklar doğruydu." ve kayan notalar tek tek "pes" sayılmaz. Yeni cümleler `TEXTS.MELODY`
+  (v2Early/v2Late, restEarly/restLate, restFilled, shortLong, tieSplit, shift …). Birim testi kendi yapay şarkıcısıyla (`singV2`).
