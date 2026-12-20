@@ -6,34 +6,34 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi</title>
 
-<link rel="stylesheet" href="./css/style.css?v=202612202024">
+<link rel="stylesheet" href="./css/style.css?v=202612202038">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="./css/tema-yeni.css?v=202612202024">
+<link rel="stylesheet" href="./css/tema-yeni.css?v=202612202038">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "./js/app.js": "./js/app.js?v=202612202024",
-    "./js/audio.js": "./js/audio.js?v=202612202024",
-    "./js/config.js": "./js/config.js?v=202612202024",
-    "./js/custom.js": "./js/custom.js?v=202612202024",
-    "./js/drill.js": "./js/drill.js?v=202612202024",
-    "./js/duzen.js": "./js/duzen.js?v=202612202024",
-    "./js/ezgi-lab.js": "./js/ezgi-lab.js?v=202612202024",
-    "./js/ezgi.js": "./js/ezgi.js?v=202612202024",
-    "./js/keys.js": "./js/keys.js?v=202612202024",
-    "./js/mic.js": "./js/mic.js?v=202612202024",
-    "./js/nav.js": "./js/nav.js?v=202612202024",
-    "./js/pure.js": "./js/pure.js?v=202612202024",
-    "./js/repertuvar.js": "./js/repertuvar.js?v=202612202024",
-    "./js/ritim.js": "./js/ritim.js?v=202612202024",
-    "./js/settings.js": "./js/settings.js?v=202612202024",
-    "./js/staff.js": "./js/staff.js?v=202612202024",
-    "./js/summary.js": "./js/summary.js?v=202612202024",
-    "./js/tanilama.js": "./js/tanilama.js?v=202612202024",
-    "./js/ui.js": "./js/ui.js?v=202612202024",
-    "./js/yeni.js": "./js/yeni.js?v=202612202024"
+    "./js/app.js": "./js/app.js?v=202612202038",
+    "./js/audio.js": "./js/audio.js?v=202612202038",
+    "./js/config.js": "./js/config.js?v=202612202038",
+    "./js/custom.js": "./js/custom.js?v=202612202038",
+    "./js/drill.js": "./js/drill.js?v=202612202038",
+    "./js/duzen.js": "./js/duzen.js?v=202612202038",
+    "./js/ezgi-lab.js": "./js/ezgi-lab.js?v=202612202038",
+    "./js/ezgi.js": "./js/ezgi.js?v=202612202038",
+    "./js/keys.js": "./js/keys.js?v=202612202038",
+    "./js/mic.js": "./js/mic.js?v=202612202038",
+    "./js/nav.js": "./js/nav.js?v=202612202038",
+    "./js/pure.js": "./js/pure.js?v=202612202038",
+    "./js/repertuvar.js": "./js/repertuvar.js?v=202612202038",
+    "./js/ritim.js": "./js/ritim.js?v=202612202038",
+    "./js/settings.js": "./js/settings.js?v=202612202038",
+    "./js/staff.js": "./js/staff.js?v=202612202038",
+    "./js/summary.js": "./js/summary.js?v=202612202038",
+    "./js/tanilama.js": "./js/tanilama.js?v=202612202038",
+    "./js/ui.js": "./js/ui.js?v=202612202038",
+    "./js/yeni.js": "./js/yeni.js?v=202612202038"
   }
 }
 </script>
@@ -494,7 +494,7 @@
         <button class="btn primary" id="ezgiResume" type="button" data-text="btnResumeHalted" hidden>▶ Devam</button>
         <button class="btn primary" id="ezgiNext" type="button" data-text="MELODY.btnNext" hidden>Sonraki →</button>
         <button class="btn primary" id="ezgiFinish" type="button" hidden>✓ Bitti</button>
-        <button class="btn" id="ezgiReplay" type="button" data-text="MELODY.btnReplay" hidden>↻ Tekrar çal</button>
+        <button class="btn" id="ezgiReplay" type="button" data-text="MELODY.btnReplay" hidden>↻ Bir kez daha dinle</button>
         <button class="btn" id="ezgiRetry" type="button" data-text="MELODY.btnRetry" hidden>↻ Tekrar dene</button>
         <button class="btn ghost" id="ezgiStop" type="button" data-text="MELODY.btnStop" hidden>■ Durdur</button>
         <button class="btn ghost" id="ezgiEnd" type="button" data-text="btnEnd" hidden>■ Testi Bitir</button>
@@ -515,7 +515,7 @@
           <p class="status ezgi-status" id="ritimStatus" role="status" aria-live="polite"></p>
           <div class="ritim-pad-wrap" id="ritimPadWrap" hidden>
             <div class="ritim-pad" id="ritimPad" role="button" tabindex="0" aria-disabled="true" data-text="RHYTHM.tapArea">Vur</div>
-            <p class="ritim-pad-note muted"><span data-text="RHYTHM.tapKeys">Ekrana dokun ya da Boşluk / Enter</span><span class="ritim-count" id="ritimCount"></span></p>
+            <p class="ritim-pad-note muted"><span data-text="RHYTHM.tapKeys">Ekrana dokun ya da Boşluk / Enter</span></p>
           </div>
           <div class="ezgi-result" id="ritimResult" hidden>
             <div class="ezgi-scores" id="ritimScores"></div>
@@ -532,7 +532,7 @@
             <button class="btn primary" id="ritimResume" type="button" data-text="btnResumeHalted" hidden>▶ Devam</button>
             <button class="btn primary" id="ritimNext" type="button" data-text="RHYTHM.btnNext" hidden>Sonraki →</button>
             <button class="btn primary" id="ritimFinish" type="button" hidden>✓ Bitti</button>
-            <button class="btn" id="ritimReplay" type="button" data-text="RHYTHM.btnReplay" hidden>↻ Tekrar çal</button>
+            <button class="btn" id="ritimReplay" type="button" data-text="RHYTHM.btnReplay" hidden>↻ Bir kez daha dinle</button>
             <button class="btn" id="ritimRetry" type="button" data-text="RHYTHM.btnRetry" hidden>↻ Tekrar dene</button>
             <button class="btn ghost" id="ritimStop" type="button" data-text="RHYTHM.btnStop" hidden>■ Durdur</button>
             <button class="btn ghost" id="ritimEnd" type="button" data-text="btnEnd" hidden>■ Testi Bitir</button>
@@ -606,6 +606,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="./js/app.js?v=202612202024"></script>
+<script type="module" src="./js/app.js?v=202612202038"></script>
 </body>
 </html>

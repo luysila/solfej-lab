@@ -239,8 +239,8 @@ export const CONFIG = {
   // ══ 7c. EZGİ (MELODİ) TEKRARI (yalnız yeni temada; istek-4 B) ══════════════
   // Öğrenci melodinin tamamını "na" ile kesintisiz söyler (nota nota kilit yok); sonra perde ve ritim birlikte puanlanır.
   MELODY: {
-    PLAY_COUNT: 3,                // melodi kaç kez çalınır (öncesinde bir kez tonik akoru)
-    EXAM_REPLAYS: 1,              // sınavda "Tekrar çal" en fazla (her biri melodiyi bir kez çalar)
+    PLAY_COUNT: 1,                // melodi kaç kez çalınır (öncesinde bir kez tonik akoru; istek-7: varsayılan bir kez)
+    REPLAYS: 1,                   // "Bir kez daha dinle" hakkı, soru başına (sınavda ve çalışmada; kullanılınca kapanır). Eski EXAM_REPLAYS bununla birleşti
     EXAM_COUNT: 3,                // standart sınavın sonundaki "Ezgi tekrarı" bölümünde soru sayısı (0 = bölüm yok)
     EXAM_LEVEL: 'orta',           // standart sınav ezgi seviyesi
     LEVEL: 'baslangic',           // serbest çalışma varsayılanı: 'baslangic' | 'orta' | 'ileri'
@@ -342,9 +342,9 @@ export const CONFIG = {
     MAX_REPEAT: 2,                // aynı ölçü kalıbı üst üste en fazla bu kadar
     TEMPO_MIN: 70,                // BPM (vuruş: x/4'te dörtlük, 6/8'de noktalı dörtlük)
     TEMPO_MAX: 90,
-    PLAY_COUNT: 2,                // serbest çalışmada ritim kaç kez çalınır (önce bir ölçü metronom sayımı)
+    PLAY_COUNT: 1,                // serbest çalışmada ritim kaç kez çalınır (önce bir ölçü metronom sayımı; istek-7: bir kez)
     EXAM_PLAY_COUNT: 1,           // sınavda kaç kez çalınır
-    EXAM_REPLAYS: 1,              // sınavda "Tekrar çal" en fazla
+    REPLAYS: 1,                   // "Bir kez daha dinle" hakkı, soru başına (sınavda ve çalışmada). Eski EXAM_REPLAYS bununla birleşti
     EXAM_COUNT: 0,                // standart sınavın sonundaki "Ritim tekrarı" bölümünde soru sayısı (0 = bölüm yok)
     EXAM_LEVEL: 'orta',           // standart sınav ritim seviyesi
     SOUND: 'blok',                // ritmin sesi: 'blok' (tahta blok benzeri sentez) · 'piyano' (tek nota, kısa)
@@ -496,7 +496,7 @@ export const CONFIG = {
       btnDone: '■ Bitirdim',
       btnRetry: '↻ Tekrar dene',
       btnNext: 'Sonraki →',
-      btnReplay: '↻ Tekrar çal',
+      btnReplay: '↻ Bir kez daha dinle',
       btnStop: '■ Durdur',
       scorePitch: 'Perde',
       scoreRhythm: 'Ritim',
@@ -561,7 +561,7 @@ export const CONFIG = {
       between: 'Kaydedildi ✓',
       btnPlay: '▶ Dinle',
       btnDone: '■ Bitirdim',
-      btnReplay: '↻ Tekrar çal',
+      btnReplay: '↻ Bir kez daha dinle',
       btnRetry: '↻ Tekrar dene',       // aynı ritim; en iyi deneme sayılır
       btnNext: 'Sonraki →',
       btnStop: '■ Durdur',

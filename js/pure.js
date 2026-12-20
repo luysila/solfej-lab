@@ -58,7 +58,19 @@ export const OPEN_MAPS = new Set(['INTERVAL_RULES.WEIGHTS', 'CHORD_RULES.MAIN_WE
  * Dışarıdan gelen (localStorage / içe aktarılan JSON) özel ayarları ayıklar:
  * bilinmeyen anahtarlar ve tür uyuşmazlıkları atılır, uyarı listesi döner.
  */
+/** Eski ayar adlarını yenilerine taşır (istek-7): MELODY/RHYTHM.EXAM_REPLAYS → REPLAYS (yeni ad zaten varsa o kalır) */
+export function migrateOverrides(over) {
+  if (!isPlainObject(over)) return over;
+  const out = { ...over };
+  for (const sec of ['MELODY', 'RHYTHM']) {
+    if (!isPlainObject(out[sec]) || !('EXAM_REPLAYS' in out[sec])) continue;
+    const { EXAM_REPLAYS, ...rest } = out[sec];
+    out[sec] = 'REPLAYS' in rest ? rest : { ...rest, REPLAYS: Math.min(3, EXAM_REPLAYS) };
+  }
+  return out;
+}
 export function sanitizeOverrides(over, base = DEFAULT_CONFIG, path = '', warnings = []) {
+  if (!path) over = migrateOverrides(over);
   const clean = {};
   if (!isPlainObject(over)) { warnings.push(`${path || 'ayarlar'}: nesne bekleniyordu`); return { clean, warnings }; }
   for (const [k, v] of Object.entries(over)) {
@@ -2968,7 +2980,7 @@ export function validateConfig(cfg) {
   num(cfg.PITCH?.WORKLET_HOP, 128, 4096, 'PITCH.WORKLET_HOP');
   const MM = cfg.MELODY || {};
   num(MM.PLAY_COUNT, 1, 6, 'MELODY.PLAY_COUNT');
-  num(MM.EXAM_REPLAYS, 0, 5, 'MELODY.EXAM_REPLAYS');
+  num(MM.REPLAYS, 0, 3, 'MELODY.REPLAYS');
   num(MM.EXAM_COUNT, 0, 20, 'MELODY.EXAM_COUNT');
   oneOf(MM.EXAM_LEVEL, MELODY_LEVELS, 'MELODY.EXAM_LEVEL');
   oneOf(MM.LEVEL, MELODY_LEVELS, 'MELODY.LEVEL');
@@ -3047,7 +3059,7 @@ export function validateConfig(cfg) {
   if (RR.TEMPO_MAX < RR.TEMPO_MIN) errs.push('RHYTHM.TEMPO_MAX, TEMPO_MIN değerinden küçük olamaz');
   num(RR.PLAY_COUNT, 1, 5, 'RHYTHM.PLAY_COUNT');
   num(RR.EXAM_PLAY_COUNT, 1, 5, 'RHYTHM.EXAM_PLAY_COUNT');
-  num(RR.EXAM_REPLAYS, 0, 5, 'RHYTHM.EXAM_REPLAYS');
+  num(RR.REPLAYS, 0, 3, 'RHYTHM.REPLAYS');
   num(RR.EXAM_COUNT, 0, 20, 'RHYTHM.EXAM_COUNT');
   oneOf(RR.SOUND, ['blok', 'piyano'], 'RHYTHM.SOUND');
   if (typeof RR.TAP_SOUND !== 'boolean') errs.push('RHYTHM.TAP_SOUND: açık/kapalı olmalı');

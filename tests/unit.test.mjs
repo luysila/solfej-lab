@@ -1151,7 +1151,9 @@ test('Ezgi üreticisi: 1000 tohumda kurallar, ölçü doluluğu, register, yazı
   assert.equal(P.scaleNote({ letter: 3, acc: 1 }, 3, 6, 'harmonic').name, 'E♯');
   // Çalım planı: akor + 3 çalım; 6/8'de vuruş noktalı dörtlük
   const m = P.generateMelody({ level: 'baslangic', seed: 5, cfg: D });
-  const plan = P.melodyPlaybackPlan(m, D.MELODY);
+  const plan = P.melodyPlaybackPlan(m, D.MELODY, { count: 3 });
+  assert.equal(D.MELODY.PLAY_COUNT, 1, 'istek-7: varsayılan bir kez çalınır');
+  assert.equal(P.melodyPlaybackPlan(m, D.MELODY).events.filter((e) => e.kind === 'note').length, m.notes.length);
   assert.equal(plan.events.filter((e) => e.kind === 'chord').length, 1);
   assert.equal(plan.events.filter((e) => e.kind === 'note').length, m.notes.length * 3);
   assert.ok(Math.abs(plan.secPerQ - 60 / m.tempo) < 1e-9 && m.tempo >= 70 && m.tempo <= 90);
@@ -1734,4 +1736,17 @@ test('istek-7 Aşama 3: ezgi perde toleransı sarı bandı izler (30 sent tam, 5
   assert.equal(P.scoreMelodyV2(m2, sing(m2, 30), M).pitch, 100);
   const s50 = P.scoreMelodyV2(m2, sing(m2, 50), { ...M, INTERVAL_CREDIT: 0 });
   assert.ok(s50.pitch > 0 && s50.pitch < 100, `50 sent kısmi (${s50.pitch})`);
+});
+
+test('istek-7 Aşama 4: bir kez çalım, "Bir kez daha dinle" hakkı, eski EXAM_REPLAYS ayarı taşınır', () => {
+  const D = C.DEFAULT_CONFIG;
+  assert.deepEqual([D.MELODY.PLAY_COUNT, D.MELODY.REPLAYS, D.RHYTHM.PLAY_COUNT, D.RHYTHM.REPLAYS], [1, 1, 1, 1]);
+  assert.ok(!('EXAM_REPLAYS' in D.MELODY) && !('EXAM_REPLAYS' in D.RHYTHM));
+  // Eski kayıtlı ayar (ayarlar.json ya da kişisel): EXAM_REPLAYS → REPLAYS; uyarısız, geçerli
+  const r = P.resolvePublished({ MELODY: { EXAM_REPLAYS: 2, PLAY_COUNT: 1 }, RHYTHM: { EXAM_REPLAYS: 0 } }, D);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.clean, { MELODY: { REPLAYS: 2, PLAY_COUNT: 1 }, RHYTHM: { REPLAYS: 0 } });
+  assert.deepEqual(r.warnings, []);
+  assert.deepEqual(P.migrateOverrides({ MELODY: { EXAM_REPLAYS: 2, REPLAYS: 1 } }), { MELODY: { REPLAYS: 1 } }, 'yeni ad varsa o kalır');
+  assert.match(P.validateConfig(P.deepMerge(D, { RHYTHM: { REPLAYS: 9 } })).join(), /RHYTHM\.REPLAYS/);
 });

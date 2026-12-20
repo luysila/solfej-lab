@@ -287,11 +287,10 @@ function finishRun() {
   render();
 }
 function onDone() { if (run?.phase === 'listening') finishMelody(); }
+/** "Bir kez daha dinle" (istek-7 Aşama 4): soru başına REPLAYS kez (sınavda ve çalışmada), yalnız dinlerken; kullanılınca kapanır */
 function onReplay() {
-  if (!run || !['listening', 'result'].includes(run.phase)) return;
-  if (run.ctx === 'exam' && run.replays >= M().EXAM_REPLAYS) return;
+  if (run?.phase !== 'listening' || run.replays >= M().REPLAYS) return;
   run.replays++;
-  if (run.phase === 'result') { run.attempt = 1; run.tries = (run.tries || 1) + 1; }
   playPhase({ replay: true });
 }
 function onRetry() { if (run?.phase === 'result') { run.attempt = 1; run.tries = (run.tries || 1) + 1; playPhase({}); } }
@@ -394,7 +393,8 @@ export function render() {
   const n = run?.count || 0;
   const prog = !run || ph === 'summary' ? '' : `${ctx === 'exam' ? `${tx.title} · ` : ''}Ezgi ${run.index}${n ? ` / ${n}` : ''}`;
   setText($('ezgiProgress'), prog);
-  setText($('ezgiTitle'), ph === 'result' && run.last ? run.last.title + devSource(run.last.mel) : ph === 'summary' ? tx.title : run?.mel ? `${MELODY_LEVEL_LABEL[run.level]} · ${run.mel.meter}${devSource(run.mel)}` : tx.title);
+  // Soru sırasında cevap niteliğinde bilgi yok (istek-7 Aşama 4): ölçü, nota sayısı, tempo yalnız sonuçta (sınavda test bitince özette)
+  setText($('ezgiTitle'), ph === 'result' && run.last ? run.last.title + devSource(run.last.mel) : ph === 'summary' ? tx.title : run?.mel ? `${tx.title} · ${MELODY_LEVEL_LABEL[run.level]}` : tx.title);
   const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: tx.playing, preparing: T('micPreparing'), listening: tx.listening, between: 'Kaydedildi ✓', halted: T('haltedNote'), result: '', summary: '' }[ph] ?? '';
   setText($('ezgiStatus'), status);
   card.dataset.phase = ph;
@@ -418,7 +418,7 @@ export function render() {
   $('ezgiStart').disabled = ph === 'starting';
   show('ezgiDone', ph === 'listening');
   show('ezgiResume', ph === 'halted');
-  const replayOk = ph === 'listening' && (ctx === 'practice' || run.replays < MM.EXAM_REPLAYS);
+  const replayOk = ph === 'listening' && run.replays < MM.REPLAYS;
   show('ezgiReplay', replayOk);
   show('ezgiRetry', ph === 'result');
   show('ezgiNext', ph === 'result' && !(n && run.index >= n));

@@ -528,3 +528,9 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   çözer; özel sınavda o oturumun sarı bandı), `melodyPitchScore` (v1 `scoreMelody` ve v2 `scoreMelodyV2` ortak). Dinlerken `#ezgiLive` çubuğu
   (js/ezgi.js `liveBarStart`, `liveBarPush`): soldan sağa zamanla dolar, ses algılanan anlar yeşil, sessiz anlar soluk; uzunluğu en uzun dinleme
   süresi; nota/ölçü işareti ve perde bilgisi yok (eski seviye çubuğunun yerine).
+- **Aşama 4 tek çalım, "Bir kez daha dinle", cevap gizleme**: `MELODY.PLAY_COUNT` 1 (önce tonik akoru), `RHYTHM.PLAY_COUNT` 1 (önce bir ölçü sayım);
+  `MELODY.REPLAYS` / `RHYTHM.REPLAYS` 1: "↻ Bir kez daha dinle" soru başına bir kez, yalnız dinlerken / vururken; kullanılınca kapanır (sınavda ve
+  çalışmada aynı; serbest çalışmadaki "Tekrar dene" yeni deneme olarak kalır). Eski `EXAM_REPLAYS` kaldırıldı; kayıtlı ayarlarda
+  (ayarlar.json, kişisel) `migrateOverrides` (sanitizeOverrides başında) onu `REPLAYS`'e taşır. Soru sırasında başlıkta yalnız "Ezgi tekrarı ·
+  Başlangıç" / "Ritim tekrarı · Başlangıç" ve soru sırası; ölçü, nota/vuruş sayısı, tempo, kalıplar yalnız sonuçta (çalışmada her sorunun
+  sonucunda, sınavda test bitince teşhis ekranında). Ritimdeki vuruş sayacı kaldırıldı. Sınavda soru sonuçları gösterilmez ("Kaydedildi ✓").

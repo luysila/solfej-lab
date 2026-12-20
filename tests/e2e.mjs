@@ -1777,6 +1777,14 @@ if (run('P')) {
     await page.click('#startBtn');
     try { await waitFor(page, () => window.__dbg.ezgi?.ctx === 'exam', null, 30000); }
     catch (err) { log('ezgi bölümü başlamadı:', JSON.stringify(await page.evaluate(() => [window.__dbg.state, window.__dbg.session?.index, document.getElementById('statusLine').textContent, window.__dbg.session?.cfg?.MELODY?.EXAM_COUNT, window.__dbg.CONFIG.MELODY.EXAM_COUNT])), consoleMsgs.join(' | ')); throw err; }
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'listening', null, 20000);
+    const eHidden = await page.evaluate(() => document.getElementById('ezgiCard').innerText);
+    log('sınavda ezgi sorusu (görünen yazı):', JSON.stringify(eHidden.replace(/\s+/g, ' ')));
+    assert.ok(!/\b\d\/\d\b|nota|♩|ölçü/.test(eHidden), 'ölçü / nota sayısı / tempo gizli (istek-7 Aşama 4)');
+    await page.click('#ezgiReplay');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'playing', null, 5000);
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'listening', null, 20000);
+    assert.equal(await page.evaluate(() => document.getElementById('ezgiReplay').hidden), true, '"Bir kez daha dinle" ikinci kez kullanılamaz');
     const inExam = await page.evaluate(() => ({ card: document.getElementById('ezgiCard').parentElement.id, ws: getComputedStyle(document.querySelector('#sec-exam > .ws-slot')).display, info: document.getElementById('examInfo').textContent }));
     assert.equal(inExam.card, 'sec-exam', 'ezgi kartı sınav bölümünde');
     assert.equal(inExam.ws, 'none', 'sınavın çalışma alanı gizli');
@@ -1786,6 +1794,7 @@ if (run('P')) {
     log('sınav ezgi bölümü:', JSON.stringify(s));
     assert.equal(s.hidden, false);
     assert.match(s.sum, /Perde \d+ · Ritim \d+/);
+    assert.match(s.sum, /\d\/4 · \d+ nota/, 'test bitince ölçü ve nota sayısı özette görünür');
     assert.ok(s.hist && s.hist.n === 2 && s.hist.total >= 70, 'geçmiş kaydında ezgi özeti');
     assert.equal(s.card, 'sec-ezgi', 'kart yerine döndü');
     await page.screenshot({ path: `${OUT}/p-3-sinav-ezgi.png`, fullPage: true });
@@ -2083,10 +2092,11 @@ if (run('R')) {
     const nNotes = await page.evaluate(() => window.__dbg.ritim().notes);
     for (let k = 0; k < 2; k++) { await page.keyboard.press('Space'); await page.waitForTimeout(250); }
     await page.keyboard.press('Enter');
-    const kb = await page.evaluate(() => ({ taps: window.__dbg.ritim().taps, paused: window.__dbg.paused, y: scrollY, count: document.getElementById('ritimCount').textContent }));
+    const kb = await page.evaluate(() => ({ taps: window.__dbg.ritim().taps, paused: window.__dbg.paused, y: scrollY, count: document.getElementById('ritimCount')?.textContent }));
     log('gerçek klavye:', JSON.stringify(kb));
     assert.equal(kb.taps, 3, 'Boşluk ve Enter vuruş sayılır');
-    assert.equal(kb.count, `3 / ${nNotes}`);
+    assert.equal(kb.count, undefined, 'vuruş sayısı gösterilmez (istek-7 Aşama 4)');
+    void nNotes;
     await page.click('#ritimDone');
     await waitFor(page, () => window.__dbg.ritim()?.phase === 'result', null, 5000);
     // 4) Durdur → geçmiş kaydı (her ritmin en iyisi)
@@ -2146,8 +2156,20 @@ if (run('R')) {
     await page.addScriptTag({ content: TAPPER });
     const info = await page.textContent('#examInfo');
     assert.match(info, /sonunda 2 ritim/);
+    await page.evaluate(() => { window.__tapper.on = false; });
     await page.click('#startBtn');
-    await waitFor(page, () => window.__dbg.ritim()?.ctx === 'exam', null, 30000);
+    await waitFor(page, () => window.__dbg.ritim()?.ctx === 'exam' && window.__dbg.ritim()?.phase === 'tapping', null, 30000);
+    // Soru sırasında cevap niteliğinde bilgi yok (istek-7 Aşama 4): ölçü, vuruş sayısı, tempo, kalıp
+    const hidden = await page.evaluate(() => document.getElementById('ritimCard').innerText);
+    log('sınavda ritim sorusu (görünen yazı):', JSON.stringify(hidden.replace(/\s+/g, ' ')));
+    assert.ok(!/\b\d\/\d\b|vuruş|♩|=\s*\d|0\.5|\d+ \/ \d+ vuruş/.test(hidden.replace(/Ritim \d+ \/ \d+/g, '')), 'ölçü / vuruş sayısı / tempo gizli');
+    // "Bir kez daha dinle": bir kez kullanılır, sonra kapanır
+    assert.equal(await page.textContent('#ritimReplay'), '↻ Bir kez daha dinle');
+    await page.click('#ritimReplay');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'playing', null, 5000);
+    await page.evaluate(() => { window.__tapper.on = true; });
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'tapping', null, 20000);
+    assert.equal(await page.evaluate(() => document.getElementById('ritimReplay').hidden), true, '"Bir kez daha dinle" ikinci kez kullanılamaz');
     const inExam = await page.evaluate(() => ({ card: document.getElementById('ritimCard').parentElement.id, ws: getComputedStyle(document.querySelector('#sec-exam > .ws-slot')).display, pause: document.getElementById('examPauseBtn').disabled }));
     assert.equal(inExam.card, 'sec-exam', 'ritim kartı sınav bölümünde');
     assert.equal(inExam.ws, 'none');
@@ -2157,6 +2179,7 @@ if (run('R')) {
     log('sınav ritim bölümü:', JSON.stringify(s));
     assert.equal(s.hidden, false);
     assert.match(s.sum, /Puan \d+/);
+    assert.match(s.sum, /\d\/4 · \d+ vuruş/, 'test bitince ölçü ve vuruş sayısı özette görünür');
     assert.ok(s.hist && s.hist.n === 2 && s.hist.total >= 85, 'geçmiş kaydında ritim özeti');
     assert.equal(s.card, 'ritimMain', 'kart yerine döndü');
     await page.screenshot({ path: `${OUT}/r-4-sinav-ritim.png`, fullPage: true });

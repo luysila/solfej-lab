@@ -172,7 +172,6 @@ export function onTap(ts = performance.now()) {
   if (RR.VIBRATE_MS > 0) try { navigator.vibrate?.(RR.VIBRATE_MS); } catch { /* desteklenmiyor */ }
   const pad = $('ritimPad');
   if (pad) { pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); }
-  setText($('ritimCount'), `${run.taps.length} / ${run.rh.notes.length}`);
   if (run.taps.length >= run.rh.notes.length) { const tok = token; timer = setTimeout(() => { if (tok === token) finishTaps(); }, 250); }
 }
 function finishTaps() {
@@ -228,11 +227,10 @@ function finishRun() {
   render();
 }
 function onDone() { if (run?.phase === 'tapping') finishTaps(); }
+/** "Bir kez daha dinle" (istek-7 Aşama 4): soru başına REPLAYS kez (sınavda ve çalışmada), yalnız vururken; kullanılınca kapanır */
 function onReplay() {
-  if (!run || !['tapping', 'result'].includes(run.phase)) return;
-  if (run.ctx === 'exam' && run.replays >= R().EXAM_REPLAYS) return;
+  if (run?.phase !== 'tapping' || run.replays >= R().REPLAYS) return;
   run.replays++;
-  if (run.phase === 'result') { run.attempt = 1; run.tries = (run.tries || 1) + 1; }
   playPhase({ replay: true });
 }
 function onRetry() { if (run?.phase === 'result') { run.attempt = 1; run.tries = (run.tries || 1) + 1; playPhase({}); } }
@@ -268,7 +266,8 @@ export function render() {
   const ph = run?.phase ?? 'idle', ctx = run?.ctx ?? 'practice', RR = R(), tx = TX();
   const n = run?.count || 0;
   setText($('ritimProgress'), !run || ph === 'summary' ? '' : `${ctx === 'exam' ? `${tx.title} · ` : ''}${tx.navRhythm} ${run.index}${n ? ` / ${n}` : ''}`);
-  setText($('ritimTitle'), ph === 'result' && run.last ? run.last.title + devInfo(run.last.rh) : run?.rh && ph !== 'summary' ? `${MELODY_LEVEL_LABEL[run.level]} · ${run.rh.meter}${devInfo(run.rh)}` : tx.title);
+  // Soru sırasında cevap niteliğinde bilgi yok (istek-7 Aşama 4): ölçü, vuruş sayısı, tempo, kalıplar yalnız sonuçta
+  setText($('ritimTitle'), ph === 'result' && run.last ? run.last.title + devInfo(run.last.rh) : run?.rh && ph !== 'summary' ? `${tx.title} · ${MELODY_LEVEL_LABEL[run.level]}` : tx.title);
   const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: run?.counting ? tx.countIn : tx.playing, tapping: tx.tapNow, between: tx.between, halted: T('haltedNote'), result: '', summary: '' }[ph] ?? '';
   setText($('ritimStatus'), status);
   card.dataset.phase = ph;
@@ -276,7 +275,7 @@ export function render() {
   show('ritimSetup', ctx === 'practice' && (ph === 'idle' || ph === 'summary'));
   show('ritimPadWrap', ph === 'playing' || ph === 'tapping');
   const pad = $('ritimPad');
-  if (pad) { pad.setAttribute('aria-disabled', String(ph !== 'tapping')); setText($('ritimCount'), ph === 'tapping' ? `${run.taps.length} / ${run.rh.notes.length}` : ''); }
+  if (pad) pad.setAttribute('aria-disabled', String(ph !== 'tapping'));   // vuruş sayısı gösterilmez (cevap niteliğinde)
   show('ritimResult', ph === 'result');
   show('ritimTries', ph === 'result' && ctx === 'practice' && (run.last.tries || 1) > 1);
   if (ph === 'result') setText($('ritimTries'), tx.tries.replace('{n}', String(run.last.tries)).replace('{best}', String(run.last.best)));
@@ -285,7 +284,7 @@ export function render() {
   $('ritimStart').disabled = ph === 'starting';
   show('ritimDone', ph === 'tapping');
   show('ritimResume', ph === 'halted');
-  show('ritimReplay', ph === 'tapping' && (ctx === 'practice' || run.replays < RR.EXAM_REPLAYS));
+  show('ritimReplay', ph === 'tapping' && run.replays < RR.REPLAYS);
   show('ritimRetry', ph === 'result');
   show('ritimNext', ph === 'result' && !(n && run.index >= n));
   show('ritimFinish', ph === 'result' && !!n && run.index >= n);
