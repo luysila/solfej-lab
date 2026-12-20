@@ -1733,6 +1733,19 @@ if (run('P')) {
     const listen = await ezgiState(page);
     assert.equal(listen.status, 'Dinliyor…', 'söylerken sade "Dinliyor…"');
     assert.ok(!/♯|♭|[A-G]\d/.test(listen.title), 'hedef notalar gizli');
+    // "Algılıyorum" çubuğu (istek-7 Aşama 3): söylerken yeşil dolgu ilerler; çubukta yazı ya da işaret yok
+    await page.waitForTimeout(1500);
+    const bar = await page.evaluate(() => {
+      const cv = document.getElementById('ezgiLive'), g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data;
+      let green = 0, soft = 0, filled = 0;
+      for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; filled++; if (d[i + 1] > d[i] + 30 && d[i + 1] > d[i + 2]) green++; else soft++; }
+      const wrap = document.getElementById('ezgiMeterWrap');
+      return { visible: !wrap.hidden && wrap.offsetHeight > 8, green, soft, cols: cv.width, text: wrap.textContent.trim(), children: wrap.children.length };
+    });
+    log('algılıyorum çubuğu:', JSON.stringify(bar));
+    assert.ok(bar.visible && bar.green > 0, 'çubuk görünür, ses algılanan anlar yeşil');
+    assert.deepEqual([bar.text, bar.children], ['', 1], 'çubukta yazı/işaret yok');
+    await page.screenshot({ path: `${OUT}/p-0-ezgi-dinleme-cubugu.png` });
     await waitFor(page, () => window.__dbg.ezgi?.phase === 'result', null, 30000);
     const r1 = await ezgiState(page);
     log('ezgi (küçük kaymalar):', JSON.stringify(r1));

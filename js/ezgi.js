@@ -7,7 +7,7 @@
 // "Sesini dinle" için ses yalnız bellekte (MediaRecorder) ve yalnız o ezgi boyunca tutulur; hiçbir yere gönderilmez ve saklanmaz.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, makeMelodyHistoryEntry, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
+import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, makeMelodyHistoryEntry, freqToMidi, generateEzgi, isYeniTema, melodyCfg, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
 import { detector, halfDuplex, medianFilter, micStream, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector, preparePlayback, releaseIfHalf } from './mic.js';
 import { drawRhythmStaff } from './staff.js';
@@ -18,7 +18,7 @@ import { keepAwake, nextSeed, prepareInput } from './app.js';
 import { addHistory } from './summary.js';
 
 const $ = (id) => document.getElementById(id);
-const M = () => run?.cfg?.MELODY ?? CONFIG.MELODY;
+const M = () => melodyCfg(run?.cfg ?? CONFIG);     // tam puan sınırı çözülmüş (sarı bant; istek-7 Aşama 3)
 const TX = () => CONFIG.TEXTS.MELODY;
 export let run = null;                              // etkin ezgi çalışması (yoksa null)
 let token = 0, timer = 0;
@@ -180,6 +180,7 @@ function listen() {
   medianFilter.reset();
   startRecording();
   render();
+  liveBarStart();
 }
 /** Bir ölçüm adımı (dinlerken): kare kaydı, bitiş denetimi. buf: zaman penceresi, rms: doğrusal seviye */
 export function melodyFrame(buf, rms, dt, ts) {
@@ -193,13 +194,36 @@ export function melodyFrame(buf, rms, dt, ts) {
   if (Number.isFinite(midi)) { run.started = true; run.lastVoice = t; run.invalidMs = 0; }
   else if ((run.invalidMs += dt) > prof.SUSTAIN_DROPOUT_GRACE_MS) medianFilter.reset();
   run.frames.push({ t, midi, db: rms > 0 ? 20 * Math.log10(rms) : -120 });
-  const meter = $('ezgiMeter');
-  if (meter) meter.style.transform = `scaleX(${rms > 0 ? clamp((20 * Math.log10(rms) + 60) / 48, 0, 1) : 0})`;
   const msPerQ = 60000 / run.mel.tempo / run.mel.beat / (run.playedSpeed || 1);   // yavaşlatılmış çalımda öğrenci de yavaş söyler
   const maxMs = run.mel.totalQ * msPerQ * MM.MAX_SING_FACTOR + 4000;
+  liveBarPush(t, Number.isFinite(midi), maxMs);
   // Bitiş sessizliği en az ezginin en uzun notası + 0,6 sn (atlanan uzun bir nota "bitti" sayılmasın)
   const endSilence = Math.max(MM.END_SILENCE_MS, Math.max(...run.mel.notes.map((x) => x.dur)) * msPerQ + 600);
   if ((run.started && t - run.lastVoice > endSilence) || t > maxMs || (!run.started && t > MM.START_TIMEOUT_MS)) finishMelody();
+}
+/**
+ * "Algılıyorum" çubuğu (istek-7 Aşama 3): soldan sağa zamanla ilerler; ses algılanan anlar yeşil, sessiz anlar soluk. Uzunluğu en uzun
+ * dinleme süresi (MAX_SING_FACTOR); nota sınırı, nota/ölçü sayısı ya da ritmi belli eden işaret ve perde bilgisi yok.
+ */
+function liveBarStart() {
+  const cv = $('ezgiLive');
+  if (!cv) { run.live = null; return; }
+  const W = cv.clientWidth || 300, H = cv.clientHeight || 14, dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const css = getComputedStyle(document.documentElement);
+  run.live = { g, W, H, x: 0, ok: css.getPropertyValue('--ok').trim() || '#2E8B57', soft: `rgba(${css.getPropertyValue('--ink-rgb').trim() || '22,22,22'}, .22)` };
+}
+function liveBarPush(t, voiced, maxMs) {
+  const L = run?.live;
+  if (!L) return;
+  const x = Math.min(L.W, (t / maxMs) * L.W);
+  if (x <= L.x) return;
+  L.g.fillStyle = voiced ? L.ok : L.soft;
+  L.g.fillRect(L.x, 0, x - L.x + 0.6, L.H);
+  L.x = x;
 }
 function finishMelody() {
   if (run?.phase !== 'listening') return;

@@ -2352,7 +2352,7 @@ export function scoreMelody(mel, segs, M, fold = true) {
   for (const p of al.pairs) {
     const c = melodyDiff(segs[p.si].midi, notes[p.ti].midi, fold) * 100;
     per[p.ti].cents = c;
-    per[p.ti].pitch = partialScore(Math.abs(c), M.PITCH_FULL_CENTS, M.PITCH_PARTIAL_CENTS);
+    per[p.ti].pitch = melodyPitchScore(Math.abs(c), M);
   }
   // Göreli tempo
   const ratios = [];
@@ -2514,6 +2514,12 @@ export function onsetRhythm(q, s, beat, { full, partial }) {
   }
   return { fit, beatMs, dev, point, trend };
 }
+/** Ezgi perde puanının tam puan sınırı: PITCH_FULL_CENTS (> 0) ya da sarı bant (WARNING_CENTS) — istek-7 Aşama 3 */
+export const melodyFullCents = (M, cfg = CONFIG) => (M.PITCH_FULL_CENTS > 0 ? M.PITCH_FULL_CENTS : (M.WARNING_CENTS ?? cfg.WARNING_CENTS));
+/** Ezgi ayarları, tam puan sınırı çözülmüş (ezgi bölümü bununla puanlar; özel sınavda oturumun sarı bandı) */
+export const melodyCfg = (cfg = CONFIG) => ({ ...cfg.MELODY, WARNING_CENTS: cfg.WARNING_CENTS, PITCH_FULL_CENTS: melodyFullCents(cfg.MELODY, cfg) });
+/** Bir notanın perde puanı (0–1): sapma ≤ tam puan sınırı → 1, ≤ PITCH_PARTIAL_CENTS → doğrusal azalan, ötesi 0 (v1 ve v2) */
+export const melodyPitchScore = (absCents, M) => partialScore(absCents, melodyFullCents(M), Math.max(M.PITCH_PARTIAL_CENTS, melodyFullCents(M)));
 /**
  * Ezgi v2 puanı (toplam 100 = WEIGHT_PITCH × perde + kalan × ritim).
  * Perde: her nota max(mutlak perde puanı, INTERVAL_CREDIT × önceki söylenen notaya göre aralık puanı).
@@ -2541,11 +2547,11 @@ export function scoreMelodyV2(mel, segs, M, fold = true) {
   for (const p of al.pairs) {
     const i = p.ti, x = per[i], g = sung.get(i);
     x.cents = melodyDiff(g.midi, notes[i].midi, fold) * 100;
-    x.abs = partialScore(Math.abs(x.cents), M.PITCH_FULL_CENTS, M.PITCH_PARTIAL_CENTS);
+    x.abs = melodyPitchScore(Math.abs(x.cents), M);
     if (prevI != null) {
       const want = notes[i].midi - notes[prevI].midi, got = g.midi - sung.get(prevI).midi;
       x.int = melodyDiff(got, want, fold) * 100;                    // aralık farkı (sent)
-      x.pitch = Math.max(x.abs, IC * partialScore(Math.abs(x.int), M.PITCH_FULL_CENTS, M.PITCH_PARTIAL_CENTS));
+      x.pitch = Math.max(x.abs, IC * melodyPitchScore(Math.abs(x.int), M));
     } else x.pitch = x.abs;
     prevI = i;
   }
@@ -2980,9 +2986,9 @@ export function validateConfig(cfg) {
   num(MM.DIP_DB, 0, 40, 'MELODY.DIP_DB');
   num(MM.SPLIT_CENTS, 20, 300, 'MELODY.SPLIT_CENTS');
   num(MM.WEIGHT_PITCH, 0, 1, 'MELODY.WEIGHT_PITCH');
-  num(MM.PITCH_FULL_CENTS, 1, 200, 'MELODY.PITCH_FULL_CENTS');
+  num(MM.PITCH_FULL_CENTS, 0, 200, 'MELODY.PITCH_FULL_CENTS');   // 0 = sarı bandı izle
   num(MM.PITCH_PARTIAL_CENTS, 1, 300, 'MELODY.PITCH_PARTIAL_CENTS');
-  if (MM.PITCH_PARTIAL_CENTS < MM.PITCH_FULL_CENTS) errs.push('MELODY.PITCH_PARTIAL_CENTS, PITCH_FULL_CENTS değerinden küçük olamaz');
+  if (MM.PITCH_PARTIAL_CENTS < melodyFullCents(MM, cfg)) errs.push('MELODY.PITCH_PARTIAL_CENTS, tam puan sınırından (PITCH_FULL_CENTS ya da sarı bant) küçük olamaz');
   num(MM.RHYTHM_FULL, 0, 2, 'MELODY.RHYTHM_FULL');
   num(MM.RHYTHM_PARTIAL, 0, 2, 'MELODY.RHYTHM_PARTIAL');
   if (MM.RHYTHM_PARTIAL < MM.RHYTHM_FULL) errs.push('MELODY.RHYTHM_PARTIAL, RHYTHM_FULL değerinden küçük olamaz');

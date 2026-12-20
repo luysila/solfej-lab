@@ -523,3 +523,8 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   kapalı) değişmedi; uygulanan değerler günlükte ve tanılamada. Ses olay günlüğü `audioLog` (`logAudio`: zaman, olay, bağlam durumu, oturum,
   mikrofon, sonuç; en fazla 300): tanılama panelinde son 12 olay, "Tanılama kaydını indir" (v2) tamamını içerir; `__dbg.audioLog()`.
   e2e X: telefonda 10 soru (navigator.audioSession taklidiyle), askıya alınmış bağlamın sürdürülmesi.
+- **Aşama 3 ezgi toleransı ve "algılıyorum" çubuğu**: `MELODY.PITCH_FULL_CENTS` 0 = sarı bandı izle (`WARNING_CENTS`, ±35; konservatuvarda sarı
+  bant doğru sayılır), geliştirici sabit sayı girebilir; `PITCH_PARTIAL_CENTS` 60. `melodyFullCents`, `melodyCfg` (ezgi bölümü oturumun ayarıyla
+  çözer; özel sınavda o oturumun sarı bandı), `melodyPitchScore` (v1 `scoreMelody` ve v2 `scoreMelodyV2` ortak). Dinlerken `#ezgiLive` çubuğu
+  (js/ezgi.js `liveBarStart`, `liveBarPush`): soldan sağa zamanla dolar, ses algılanan anlar yeşil, sessiz anlar soluk; uzunluğu en uzun dinleme
+  süresi; nota/ölçü işareti ve perde bilgisi yok (eski seviye çubuğunun yerine).

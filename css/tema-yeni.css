@@ -508,7 +508,9 @@ html[data-theme="yeni"] .ezgi-setup[hidden] { display: none; }
 html[data-theme="yeni"] .ezgi-card .panel-head { align-items: baseline; }
 html[data-theme="yeni"] .ezgi-progress { font-size: 14px; font-variant-numeric: tabular-nums; }
 html[data-theme="yeni"] .ezgi-status { font-size: 20px; font-weight: 700; margin: 6px 0 10px; min-height: 1.4em; }
-html[data-theme="yeni"] .ezgi-meter { height: 10px; border-radius: 999px; background: var(--beige); overflow: hidden; border: 1.5px solid var(--stroke); }
+html[data-theme="yeni"] .ezgi-meter { height: 16px; border-radius: 999px; background: var(--beige); overflow: hidden; border: 1.5px solid var(--stroke); }
+/* "Algılıyorum" çubuğu (istek-7 Aşama 3): ses algılanan anlar yeşil, sessiz anlar soluk; işaret yok */
+html[data-theme="yeni"] .ezgi-live { display: block; width: 100%; height: 100%; }
 html[data-theme="yeni"] .ezgi-meter[hidden] { display: none; }
 html[data-theme="yeni"] .ezgi-meter-fill { height: 100%; background: var(--ok); transform-origin: left; transform: scaleX(0); transition: transform 80ms linear; }
 html[data-theme="yeni"] .ezgi-scores { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; margin: 4px 0 10px; }

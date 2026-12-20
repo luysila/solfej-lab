@@ -1712,3 +1712,26 @@ test('istek-6 Aşama 3: özel sınavda ritim, zorlanılan ritim konuları, geçm
   assert.equal(P.bestExam([h]), null);
   assert.equal(P.normalizeHistory([h]).length, 1);
 });
+
+test('istek-7 Aşama 3: ezgi perde toleransı sarı bandı izler (30 sent tam, 50 sent kısmi; v1 ve v2)', () => {
+  const D = C.DEFAULT_CONFIG, M = P.melodyCfg(D);
+  assert.equal(D.MELODY.PITCH_FULL_CENTS, 0, 'varsayılan: sarı bandı izle');
+  assert.equal(M.PITCH_FULL_CENTS, D.WARNING_CENTS);
+  assert.equal(P.melodyPitchScore(30, M), 1, '30 sent tam puan');
+  const half = P.melodyPitchScore(50, M);
+  assert.ok(half > 0 && half < 1, `50 sent kısmi (${half})`);
+  assert.equal(P.melodyPitchScore(61, M), 0);
+  // Sarı bant değişince birlikte değişir; geliştirici sabit sayı da girebilir
+  assert.equal(P.melodyCfg(P.deepMerge(D, { WARNING_CENTS: 45 })).PITCH_FULL_CENTS, 45);
+  assert.equal(P.melodyCfg(P.deepMerge(D, { MELODY: { PITCH_FULL_CENTS: 20 } })).PITCH_FULL_CENTS, 20);
+  assert.deepEqual(P.validateConfig(D), []);
+  assert.match(P.validateConfig(P.deepMerge(D, { MELODY: { PITCH_PARTIAL_CENTS: 30 } })).join(), /PITCH_PARTIAL_CENTS/);
+  // Ezgide uygulanışı: her nota 30 sent tiz söylenmiş → perde tam (v1 ve v2)
+  const sing = (mel, cents) => mel.notes.map((n, i) => ({ start: 1000 + n.start * 600, end: 1000 + (n.start + n.dur) * 600 - 80, dur: n.dur * 600 - 80, midi: n.midi + cents / 100 }));
+  const m1 = P.generateMelody({ level: 'orta', seed: 3 });
+  assert.equal(P.scoreMelody(m1, sing(m1, 30), M).pitch, 100);
+  const m2 = P.generateMelodyV2({ level: 'orta', seed: 3 });
+  assert.equal(P.scoreMelodyV2(m2, sing(m2, 30), M).pitch, 100);
+  const s50 = P.scoreMelodyV2(m2, sing(m2, 50), { ...M, INTERVAL_CREDIT: 0 });
+  assert.ok(s50.pitch > 0 && s50.pitch < 100, `50 sent kısmi (${s50.pitch})`);
+});

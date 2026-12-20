@@ -264,8 +264,8 @@ export const CONFIG = {
     DIP_DB: 9,                    // aynı perdede seviye bu kadar düşüp yeniden yükselirse yeni nota ("na" hecesi); 0 = kapalı
     // Puanlama (toplam 100)
     WEIGHT_PITCH: 0.5,            // perde ağırlığı (ritim = 1 − bu)
-    PITCH_FULL_CENTS: 20,         // ±20 sent tam puan …
-    PITCH_PARTIAL_CENTS: 50,      // … ±50 sente kadar doğrusal azalan kısmi puan
+    PITCH_FULL_CENTS: 0,          // tam puan sınırı (± sent); 0 = sarı bandı izle (WARNING_CENTS, ±35): konservatuvarda sarı bant doğru sayılır (istek-7)
+    PITCH_PARTIAL_CENTS: 60,      // … ±60 sente kadar doğrusal azalan kısmi puan
     RHYTHM_FULL: 0.25,            // vuruşun %25'ine kadar kayma tam puan …
     RHYTHM_PARTIAL: 0.5,          // … %50'ye kadar kısmi; ötesi 0
     TEMPO_INFO: 0.3,              // genel tempo çalınandan %30'dan fazla farklıysa yalnız bilgi olarak söylenir (ceza yok)

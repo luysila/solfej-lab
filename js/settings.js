@@ -232,7 +232,7 @@ export const SETTINGS_SCHEMA = [
     { path: 'MELODY.EXAM_REPLAYS', label: 'Sınavda ek dinleme hakkı', type: 'number', min: 0, max: 5, step: 1 },
     { path: 'MELODY.TEMPO_MIN', label: 'Tempo en az (BPM)', type: 'number', min: 40, max: 160, step: 1 },
     { path: 'MELODY.TEMPO_MAX', label: 'Tempo en çok (BPM)', type: 'number', min: 40, max: 160, step: 1 },
-    { path: 'MELODY.PITCH_FULL_CENTS', label: 'Perde: tam puan (± sent)', type: 'number', min: 1, max: 100, step: 1 },
+    { path: 'MELODY.PITCH_FULL_CENTS', label: 'Perde: tam puan (± sent; 0 = sarı bandı izle)', type: 'number', min: 0, max: 100, step: 1 },
     { path: 'MELODY.PITCH_PARTIAL_CENTS', label: 'Perde: kısmi puan (± sent)', type: 'number', min: 1, max: 200, step: 1 },
     { path: 'MELODY.RHYTHM_FULL', label: 'Ritim: tam puan (vuruşun kesri)', type: 'number', min: 0.05, max: 1, step: 0.05 },
     { path: 'MELODY.RHYTHM_PARTIAL', label: 'Ritim: kısmi puan (vuruşun kesri)', type: 'number', min: 0.05, max: 2, step: 0.05 },
