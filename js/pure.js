@@ -105,6 +105,8 @@ export function sanitizeOverrides(over, base = DEFAULT_CONFIG, path = '', warnin
 export const THEMES = ['klasik', 'yeni'];
 /** Yeni tema mı? (CONFIG.UI.THEME; özel sınav oturumunda da genel ayar geçerlidir) */
 export const isYeniTema = (cfg = CONFIG) => cfg?.UI?.THEME === 'yeni';
+/** Sade menü ve tam genişlik düzen (istek-7 Aşama 6–7): yeni tema + UI.YENI_DUZEN */
+export const yeniDuzen = (cfg = CONFIG) => isYeniTema(cfg) && cfg?.UI?.YENI_DUZEN === true;
 
 // ── Düzen (yeni tema, istek-4 A1): panel genişliği, porte yüksekliği, yazı boyutu, yoğunluk, kart sırası ──
 // Kişinin düzeni tarayıcıda (solfejlab.layout.v1); CONFIG.LAYOUT (ayarlar.json) yalnız varsayılandır.
@@ -3062,6 +3064,7 @@ export function validateConfig(cfg) {
   // Ritim tekrarı (istek-6)
   const RR = cfg.RHYTHM || {};
   if (typeof RR.ENABLED !== 'boolean') errs.push('RHYTHM.ENABLED: açık/kapalı olmalı');
+  if (typeof cfg.UI?.YENI_DUZEN !== 'boolean') errs.push('UI.YENI_DUZEN: açık/kapalı olmalı');
   oneOf(RR.LEVEL, RHYTHM_LEVELS, 'RHYTHM.LEVEL');
   oneOf(RR.EXAM_LEVEL, RHYTHM_LEVELS, 'RHYTHM.EXAM_LEVEL');
   for (const lv of RHYTHM_LEVELS) {

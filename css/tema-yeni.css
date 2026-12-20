@@ -600,3 +600,18 @@ html[data-theme="yeni"][data-ritim-exam] #sec-exam > .ws-slot,
 html[data-theme="yeni"][data-ritim-exam] #examControls .mainbar { display: none !important; }
 @media (min-width: 1100px) { html[data-theme="yeni"] #sec-exam > .ritim-card { grid-column: 1; grid-row: 2; } }
 html[data-theme="yeni"] #sec-exam > .ritim-card { margin-bottom: 16px; }
+
+/* ── istek-7 Aşama 6: sade menü (html[data-yeni-duzen]; yalnız yeni tema, geliştiricide açık) ──
+   Üst menüde tek "Alıştırma" (Tek ses · Akor · Serbest çalışma alt sekmeleri); eski bağlantılar ve Serbest çalışma sekmeleri gizli. */
+html:not([data-yeni-duzen]) .only-yeni-duzen { display: none !important; }
+html[data-yeni-duzen] #menuList a[data-sec="ana-sayfa"], html[data-yeni-duzen] #menuList a[data-sec="serbest"],
+html[data-yeni-duzen] #menuList a[data-sec="alistirma"], html[data-yeni-duzen] #menuList a[data-sec="gecmis"],
+html[data-yeni-duzen] #practiceTabs, html[data-yeni-duzen] #practicePanel > .panel-head { display: none !important; }
+html[data-yeni-duzen]:not([data-prac-nav]) #pracNav { display: none !important; }
+html[data-theme="yeni"] .prac-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 var(--gap, 16px); }
+html[data-theme="yeni"] .prac-nav a {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 999px; border: 1.5px solid var(--stroke-strong);
+  color: var(--ink); text-decoration: none; font-weight: 700; font-size: 15px; line-height: 1;
+}
+html[data-theme="yeni"] .prac-nav a[aria-current="page"] { background: var(--mustard); color: var(--on-mustard); border-color: var(--mustard); }
+@media (hover: hover) { html[data-theme="yeni"] .prac-nav a:not([aria-current]):hover { background: rgba(var(--ink-rgb), .08); } }

@@ -540,3 +540,12 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   tonik arpeji olasılığı 0,3 (en fazla bir). Ritim başlangıç: `MIX` LV1 1–2 ölçü, sus yok, seviyeye özel `MAX_REPEAT` 1 (aynı ölçü üst üste
   gelmez). Orta ve ileri değişmedi. (Repertuvarın başlangıç kayıtları eski 5–7 aralığıyla yazılmıştı; Aşama 9'da repertuvar kaldırıldı.)
 - e2e Q'daki "sus yerine uzatma" adımı zamanlamaya duyarlı (yük altında bir kez kesinti görülmedi; tek başına geçer).
+- **Aşama 6 sade menü** (yalnız geliştirici sitesinde, kullanıcının kararı): `CONFIG.UI.YENI_DUZEN` (varsayılan false; geliştiricide true,
+  `setPublished`; kullanıcı sitesine ayarlar.json ile; "Yayın ayarlarını indir" uyarı yazar; Ayarlar → Görünüm → "Yeni düzen"). `yeniDuzen()`
+  = yeni tema + YENI_DUZEN → `<html data-yeni-duzen>` (`applyTheme`). Üst menü: Alıştırma · Sınav · Kendi sınavını hazırla · Ezgi · Ritim ·
+  (Laboratuvar) · Ayarlar · Yardım; "Tek ses", "Serbest çalışma", eski "Alıştırma" ve "Önceki testlerim" bağlantıları gizli (Önceki testlerim
+  sağ alttaki düğmede). Alıştırma'nın alt sekmeleri üst çubuğun altında (`#pracNav`, `html[data-prac-nav]`): Tek ses (#tek-ses = ana ekran) ·
+  Akor (#akor = tek soru) · Serbest çalışma (#serbest-calisma = alıştırma dizisi). Eski adresler yönlenir (nav.js `TO_NEW`: #ana-sayfa → #tek-ses,
+  #serbest → #akor, #alistirma → #serbest-calisma; kapı kapalıyken `TO_OLD` tersine). Serbest çalışma sekmeleri (Tek soru / Alıştırma / Ezgi /
+  Ritim bağlantıları) ve panel başlığı gizli; işlevler yerinde. e2e: geliştirici senaryoları eski menüyle açılır (`openPage(…, { duzen: true })`
+  ile yeni); Y senaryosunun başı yeni menüyü denetler.

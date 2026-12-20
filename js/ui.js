@@ -3,7 +3,7 @@
 // sınav ilerleme şeridi, çipler, dikey akort aleti, yönlendirme satırı.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { INVERSION_LABEL, isYeniTema, orderForSinging, rhythmEnabled } from './pure.js';
+import { INVERSION_LABEL, isYeniTema, orderForSinging, rhythmEnabled, yeniDuzen } from './pure.js';
 import { ALLOWED, CHORD_TYPES, CoachWindow, Exercise, KINDS, KIND_LABEL, MINUS, ROOTS, S, SustainTracker, TYPE_BY_ID, buildNotes, clamp, createMachine, getPath, midiName, semitoneNeighbors, solfege, spell } from './pure.js';
 import { audioCtx, ensureAudio, piano, playMelodic, stopAllSound } from './audio.js';
 import { detector, explainError, micStream, settings } from './mic.js';
@@ -512,6 +512,8 @@ export function applyTheme() {
     link.onload = () => window.dispatchEvent(new Event('solfej:fonts'));   // tuval yazıları yeniden çizilsin
     document.head.append(link);
   }
+  // Sade menü ve tam genişlik (istek-7 Aşama 6–7): <html data-yeni-duzen>
+  if (yeniDuzen()) document.documentElement.dataset.yeniDuzen = ''; else delete document.documentElement.dataset.yeniDuzen;
   const sw = document.getElementById('themeToggle');   // geliştirici sitesi: Ayarlar → Görünüm → "Yeni tema"
   if (sw) sw.checked = t === 'yeni';
   return changed;

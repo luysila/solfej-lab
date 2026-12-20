@@ -4,7 +4,7 @@
 // Sınav ve Serbest çalışma aynı çalışma alanını (#workspace) kullanır; alan bölümler arasında taşınır (setMode).
 
 import { examActive, mode, ui } from './ui.js';
-import { isYeniTema } from './pure.js';
+import { isYeniTema, yeniDuzen } from './pure.js';
 import { practiceTab, setPracticeTab } from './drill.js';
 import { placeYeniLayout, setHomeMode, toggleHistoryPop } from './yeni.js';
 import { pauseFlow, setMode } from './app.js';
@@ -24,6 +24,8 @@ export const SECTIONS = {
   gecmis: 'sec-history', ayarlar: 'sec-settings', yardim: 'sec-help', ezgi: 'sec-ezgi',
   'ezgi-lab': 'sec-lab',                            // yalnız geliştirici sitesinde (istek-5 Aşama 6)
   ritim: 'sec-ritim',                               // ritim tekrarı (istek-6; yeni tema + RHYTHM.ENABLED)
+  // Sade menü (istek-7 Aşama 6): Alıştırma → Tek ses (ana ekran) · Akor (tek soru) · Serbest çalışma (alıştırma dizisi)
+  'tek-ses': 'sec-practice', akor: 'sec-practice', 'serbest-calisma': 'sec-practice',
 };
 export const SECTION_ORDER = ['ana-sayfa', 'sinav', 'serbest', 'gecmis', 'ayarlar', 'yardim'];
 export const UI_STATE_KEY = 'solfejlab.ui.v1';     // arayüz durumu (son bölüm …); kayıt biçimi değişirse sürümü artır
@@ -42,8 +44,15 @@ export function goSection(key) {
 }
 
 /** Bölümü gösterir. Çalışma sürerken başka bölüme geçilirse kendiliğinden duraklar. */
+/** Sade menüde eski adresler yeni yerlerine, kapalıyken yeni adresler eski yerlerine yönlenir (istek-7 Aşama 6) */
+const TO_NEW = { 'ana-sayfa': 'tek-ses', serbest: 'akor', alistirma: 'serbest-calisma' };
+const TO_OLD = { 'tek-ses': 'ana-sayfa', akor: 'serbest', 'serbest-calisma': 'alistirma' };
+export const PRAC_KEYS = ['tek-ses', 'akor', 'serbest-calisma'];
 export function showSection(key) {
   if (!SECTIONS[key]) key = 'ana-sayfa';
+  const nav2 = yeniDuzen();
+  const moved = nav2 ? TO_NEW[key] : TO_OLD[key];
+  if (moved) { key = moved; history.replaceState(null, '', `${location.pathname}${location.search}#${key}`); }
   // Yeni tema: ana ekran = tek ses çalışması (Serbest çalışma bölümü, ana ekran kipi);
   // "Önceki testlerim" ayrı bölüm değil, ana ekranın üstünde açılan panel
   const yeni = isYeniTema();
@@ -56,7 +65,7 @@ export function showSection(key) {
   if (key !== 'ritim') leaveRitim();                 // serbest ritim çalışması bölümden çıkınca durur
   if (key !== 'ezgi-lab' && currentSection === 'ezgi-lab') leaveLab();
   if (yeni && key === 'gecmis') { showSection('ana-sayfa'); history.replaceState(null, '', `${location.pathname}${location.search}#ana-sayfa`); toggleHistoryPop(true); return; }
-  const home = yeni && key === 'ana-sayfa';
+  const home = yeni && (key === 'ana-sayfa' || key === 'tek-ses');
   const id = home ? 'sec-practice' : SECTIONS[key];
   const work = id === 'sec-exam' ? 'exam' : id === 'sec-practice' ? 'practice' : null;
   const examBusy = examActive();                    // sınav sürüyor (duraklatılmış da olabilir)
@@ -72,14 +81,19 @@ export function showSection(key) {
   setHomeMode(home);                                // yeni tema ana ekran kipi (başka bölümde kalkar)
   if (work === 'practice' && !examBusy) {
     // Alt sekme: ana ekran ve #alistirma → Alıştırma; #serbest → son seçilen (kaydedilmez, kullanıcının seçimi korunur)
-    const tab = home || key === 'alistirma' ? 'drill' : (loadUiState().practiceTab === 'drill' ? 'drill' : 'single');
+    const tab = home || key === 'alistirma' || key === 'serbest-calisma' ? 'drill' : key === 'akor' ? 'single' : (loadUiState().practiceTab === 'drill' ? 'drill' : 'single');
     if (tab !== practiceTab) setPracticeTab(tab, { save: false });
   }
 
   for (const sec of document.querySelectorAll('main > .section')) sec.hidden = sec.id !== id;
   for (const a of ui.menuList.querySelectorAll('a[data-sec]')) {
-    if (a.dataset.sec === key) a.setAttribute('aria-current', 'page');
+    if (a.dataset.sec === key || (a.dataset.group || '').split(' ').includes(key)) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
+  }
+  // Alıştırma alt sekmeleri (sade menü)
+  if (nav2 && PRAC_KEYS.includes(key)) document.documentElement.dataset.pracNav = key; else delete document.documentElement.dataset.pracNav;
+  for (const a of document.querySelectorAll('#pracNav [data-psec]')) {
+    if (a.dataset.psec === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   currentSection = key;
   saveUiState({ section: key });

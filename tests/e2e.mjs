@@ -141,7 +141,7 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1', seed = 4242, rhythm = false } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1', seed = 4242, rhythm = false, duzen = false } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
   if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
@@ -151,6 +151,8 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
   // Geliştiricide Ezgi v2 varsayılan; eski senaryolar v1 açar (engine: 'v2' ile v2)
   if (site === 'dev' && !overrides?.MELODY?.ENGINE) overrides = { ...overrides, MELODY: { ...(overrides?.MELODY || {}), ENGINE: engine } };
   // Geliştiricide ritim tekrarı varsayılan açık (istek-6); eski senaryolar kapalı açar (rhythm: true ile açık)
+  // Geliştiricide sade menü ve tam genişlik (istek-7) varsayılan açık; eski senaryolar kapalı açar (duzen: true ile açık)
+  if (site === 'dev' && !duzen) overrides = { ...overrides, UI: { ...(overrides?.UI || {}), YENI_DUZEN: false } };
   if (site === 'dev' && !rhythm) overrides = { ...overrides, RHYTHM: { ...(overrides?.RHYTHM || {}), ENABLED: false } };
   if (site === 'dev' && !mobileFix) overrides = { ...overrides, AUDIO: { ...(overrides?.AUDIO || {}), MOBILE_FIX: false } };
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
@@ -1241,6 +1243,40 @@ if (run('M')) {
 // ═══ SENARYO Y: yeni tema (geliştirici sitesinde varsayılan) — aşama aşama denetimler ═══
 if (run('Y')) {
   log('Y) yeni tema');
+  // istek-7 Aşama 6: sade menü — Alıştırma (Tek ses · Akor · Serbest çalışma), eski adresler yönlenir, işlevler yerinde
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', FAST, { theme: 'yeni', hash: 'ana-sayfa', width: 1280, height: 900, duzen: true, rhythm: true });
+    const menu = await page.evaluate(() => [...document.querySelectorAll('#menuList a')].filter((a) => a.offsetParent !== null).map((a) => a.textContent.trim()));
+    log('sade menü:', JSON.stringify(menu), await page.evaluate(() => location.hash));
+    assert.deepEqual(menu, ['Alıştırma', 'Sınav', 'Kendi sınavını hazırla', 'Ezgi', 'Ritim', 'Laboratuvar', 'Ayarlar', 'Yardım']);
+    assert.equal(await page.evaluate(() => location.hash), '#tek-ses', '#ana-sayfa → #tek-ses');
+    const sub = async () => page.evaluate(() => ({ hash: location.hash, sub: [...document.querySelectorAll('#pracNav a')].filter((a) => a.offsetParent !== null).map((a) => a.textContent + (a.getAttribute('aria-current') ? '*' : '')).join(','),
+      top: document.querySelector('#menuList a[aria-current]')?.textContent.trim(), home: document.documentElement.dataset.home === '1', homePlay: !!document.getElementById('homePlayBtn').offsetParent,
+      single: !!document.getElementById('singleFields').offsetParent, drill: !!document.getElementById('drillSetup').offsetParent, ptabs: !!document.getElementById('practiceTabs').offsetParent }));
+    const a = await sub();
+    assert.deepEqual([a.sub, a.top, a.home, a.homePlay], ['Tek ses*,Akor,Serbest çalışma', 'Alıştırma', true, true], JSON.stringify(a));
+    const clickSub = async (k) => { await page.click(`#pracNav a[data-psec="${k}"]`); await waitFor(page, (x) => document.documentElement.dataset.pracNav === x, k, 5000); };
+    await clickSub('akor');
+    const b = await sub();
+    assert.deepEqual([b.hash, b.sub, b.top, b.home, b.single, b.drill, b.ptabs], ['#akor', 'Tek ses,Akor*,Serbest çalışma', 'Alıştırma', false, true, false, false], JSON.stringify(b));
+    await clickSub('serbest-calisma');
+    const c = await sub();
+    assert.deepEqual([c.hash, c.sub, c.single, c.drill], ['#serbest-calisma', 'Tek ses,Akor,Serbest çalışma*', false, true], JSON.stringify(c));
+    // Eski adresler yeni yerlerine
+    for (const [from, to] of [['serbest', '#akor'], ['alistirma', '#serbest-calisma'], ['ana-sayfa', '#tek-ses']]) {
+      await page.evaluate((h) => { location.hash = h; }, from);
+      await page.waitForTimeout(150);
+      assert.equal(await page.evaluate(() => location.hash), to, `#${from} → ${to}`);
+    }
+    // Ezgi ve Ritim yalnız kendi üst sekmelerinden (Alıştırma içinde bağlantı yok); Akor'da tek soru çalışır
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#sec-practice a[href="#ezgi"], #sec-practice a[href="#ritim"]')].filter((x) => x.offsetParent !== null).length), 0);
+    await clickSub('akor');
+    await page.click('#playBtn');
+    await waitFor(page, () => ['LISTENING', 'COMPLETE'].includes(window.__dbg.state), null, 15000);
+    await page.screenshot({ path: `${OUT}/y-0-sade-menu.png` });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
   // Aşama 1: sadeleştirme
   {
     const { context, page } = await openPage('offline', FAST, { theme: 'yeni', hash: 'serbest' });

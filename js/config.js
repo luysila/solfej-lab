@@ -199,6 +199,8 @@ export const CONFIG = {
   UI: {
     VIEW_MODE: 'staff+graph',     // görünüm varsayılanı: 'staff' (yalnız porte: hedef ve canlı nota başı) · 'staff+graph' (porte + akan çizgi) · 'graph' (sent grafiği)
                                   // Sınav ve Serbest çalışma için seçim ayrı ayrı hatırlanır (solfejlab.ui.v1)
+    YENI_DUZEN: false,            // istek-7 Aşama 6–7 (yalnız yeni temada): sade menü (Alıştırma: Tek ses · Akor · Serbest çalışma) ve tam genişlik düzen.
+                                  // Geliştirici sitesinde açık; kullanıcı sitesine ayarlar.json'da true olunca gelir
     COLOR_MODE: 'sistem',         // yeni tema renk modu: 'acik' | 'koyu' | 'sistem' (cihaz ayarına göre). Kişisel ayar: üst çubuktaki ay/güneş düğmesi
                                   // ya da Ayarlar → Görünüm → Renk. Yayın ayarlarına (ayarlar.json) girmez
     THEME: 'klasik',              // tema: 'klasik' (bugünkü görünüm) · 'yeni' (sadeleştirilmiş ekran, yeni yerleşim ve tasarım; css/tema-yeni.css)
@@ -480,6 +482,11 @@ export const CONFIG = {
     helpAbout: 'Hakkında ve lisanslar',
     navHomeYeni: 'Tek ses',
     navDrill: 'Alıştırma',
+    // Sade menü (istek-7 Aşama 6): üst menüde tek "Alıştırma", içinde alt sekmeler
+    navPracticeAll: 'Alıştırma',
+    navSubSingle: 'Tek ses',
+    navSubChord: 'Akor',
+    navSubFree: 'Serbest çalışma',
     btnHomePlay: '▶ Çal',
     homeHint: 'Dinle, sonra “na” hecesiyle söyle.',
     btnHistoryFab: 'Önceki testlerim',

@@ -214,6 +214,10 @@ export const SETTINGS_SCHEMA = [
     { path: 'PITCH.MIN_CLARITY', label: 'En düşük netlik', type: 'number', min: 0.3, max: 0.99, step: 0.01 },
     { path: 'PITCH.MEDIAN_FRAMES', label: 'Medyan filtre (kare)', type: 'number', min: 1, max: 9, step: 1 },
   ] },
+  // Sade menü ve tam genişlik düzen (istek-7 Aşama 6–7; geliştirici; kullanıcıya ayarlar.json ile)
+  { title: 'Yeni düzen', tab: 'view', devOnly: true, cls: 'only-yeni', fields: [
+    { path: 'UI.YENI_DUZEN', label: 'Sade menü (Alıştırma alt sekmeleri) ve tam genişlik', type: 'bool' },
+  ] },
   // Ses düzeyi (kişisel; yalnız yeni temada görünür, istek-4 A4)
   { title: 'Ses düzeyi', tab: 'audio', cls: 'only-yeni', fields: [
     { path: 'AUDIO.VOLUME', label: 'Ses düzeyi (%)', type: 'percent', min: 10, max: 200, step: 5, slider: true },
@@ -544,6 +548,7 @@ function setPublished(clean) {
   if (IS_DEV && clean.AUDIO?.MOBILE_FIX === undefined) base.AUDIO.MOBILE_FIX = true;   // geliştiricide mobil ses düzeltmeleri açık (istek-4 A4)
   if (IS_DEV && clean.MELODY?.ENGINE === undefined) base.MELODY.ENGINE = 'v2';   // geliştiricide Ezgi v2 (istek-5)
   if (IS_DEV && clean.RHYTHM?.ENABLED === undefined) base.RHYTHM.ENABLED = true;   // geliştiricide ritim tekrarı açık (istek-6)
+  if (IS_DEV && clean.UI?.YENI_DUZEN === undefined) base.UI.YENI_DUZEN = true;   // geliştiricide sade menü ve tam genişlik (istek-7)
   baseCfg = deepFreeze(base);
 }
 /** ayarlar.json'u okur ve denetler; yoksa ya da bozuksa {} (konsola uyarı). Açılışta ve "Yayındaki ayarları yükle"de. */
@@ -582,6 +587,7 @@ export function onPublishDownload() {
   const theme = (out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '')
     + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '')
     + (out.MELODY?.ENGINE === 'v2' ? ' Dikkat: Ezgi v2 (ENGINE) kullanıcı sitesinde de açılır.' : '')
+    + (out.UI?.YENI_DUZEN ? ' Dikkat: sade menü ve tam genişlik düzen (UI.YENI_DUZEN) kullanıcı sitesinde de açılır.' : '')
     + (out.RHYTHM?.ENABLED ? ' Dikkat: Ritim tekrarı (RHYTHM.ENABLED) kullanıcı sitesinde de açılır.' : '')
     + (out.MELODY?.APPROVED_IDS?.length ? ` Onaylı repertuvar: ${out.MELODY.APPROVED_IDS.length} kayıt.` : '');
   showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
