@@ -1532,3 +1532,68 @@ test('istek-5 Aşama 5: yavaşlatma ve serbest ezgi geçmiş kaydı', () => {
   assert.equal(P.validateConfig(P.deepMerge(D, { MELODY: { SPEEDS: [] } })).some((e) => /SPEEDS/.test(e)), true);
   assert.deepEqual(P.validateConfig(D), []);
 });
+
+// ── istek-6: Ritim tekrarı ──
+test('istek-6 Aşama 1: ritim üretici (ölçü doluluğu, seviye kuralları, tekrar üretilebilirlik) ve çalım planı', () => {
+  const D = C.DEFAULT_CONFIG, R = D.RHYTHM;
+  assert.equal(R.ENABLED, false, 'varsayılan kapalı (kullanıcı sitesi değişmez)');
+  assert.deepEqual(P.validateConfig(D), []);
+  const norm = (r) => r.split(' ').map((t) => t.replace(/^(r?)\./, '$10.')).join(' ');
+  const lvOf = (meter, tok) => Math.min(...D.MELODY.V2.RHYTHMS[meter].filter((p) => norm(p.R) === tok).map((p) => p.LV ?? 0));
+  const seen = { meters: new Set(), feats: new Set() };
+  for (const level of P.RHYTHM_LEVELS) {
+    const L = R.LEVELS[level];
+    for (let seed = 1; seed <= 150; seed++) {
+      const rh = P.generateRhythm({ level, seed });
+      assert.ok(rh, `${level}/${seed} üretilmeli`);
+      assert.equal(rh.engine, 'ritim');
+      assert.equal(rh.measures, L.MEASURES, 'ölçü sayısı');
+      assert.ok(L.METERS.includes(rh.meter), `${level}: ölçü ${rh.meter}`);
+      seen.meters.add(`${level}:${rh.meter}`);
+      assert.ok(rh.tempo >= R.TEMPO_MIN && rh.tempo <= R.TEMPO_MAX, 'tempo');
+      // Ölçüler tam dolu: notalar + suslar ölçüyü kesintisiz doldurur
+      const items = [...rh.notes.map((n) => [n.start, n.dur]), ...rh.rests.map((r) => [r.start, r.dur])].sort((a, b) => a[0] - b[0]);
+      let x = 0;
+      for (const [s, d] of items) { assert.ok(Math.abs(s - x) < 1e-6, `${rh.title}: boşluk/çakışma ${s} ≠ ${x}`); x += d; }
+      assert.ok(Math.abs(x - rh.totalQ) < 1e-6, 'toplam süre');
+      for (const p of rh.patterns) {
+        assert.ok(P.parseRhythm(p, rh.measureLen), `kalıp ölçüyü doldurur: ${p}`);
+        assert.ok(lvOf(rh.meter, p) <= L.LV, `${level}: kalıp seviyesi (${p})`);
+      }
+      // Aynı kalıp üst üste en fazla MAX_REPEAT kez
+      for (let k = R.MAX_REPEAT; k < rh.patterns.length; k++) assert.ok(!rh.patterns.slice(k - R.MAX_REPEAT, k + 1).every((p) => p === rh.patterns[k]), `${rh.title}: ${rh.patterns.join(' | ')}`);
+      // Son ölçü uzun notayla biter (son nota güçlü vuruşta, en az ikilik / 6/8'de noktalı dörtlük)
+      const last = rh.notes.at(-1);
+      assert.ok(last.strong && last.dur >= (rh.meter === '6/8' ? 1.5 : 2) && last.start + last.dur === rh.totalQ, `son nota uzun: ${rh.patterns.at(-1)}`);
+      if (level === 'baslangic') assert.ok(rh.notes.every((n) => n.dur >= 1 && !n.parts) && !rh.rests.length, 'başlangıç: dörtlük, ikilik, birlik');
+      rh.features.forEach((f) => seen.feats.add(f));
+    }
+  }
+  for (const m of ['baslangic:4/4', 'baslangic:3/4', 'orta:6/8', 'ileri:6/8', 'ileri:4/4']) assert.ok(seen.meters.has(m), `ölçü görüldü: ${m}`);
+  for (const f of P.RHYTHM_FEATURES) assert.ok(seen.feats.has(f), `zorluk görüldü: ${f}`);
+  assert.ok(![...seen.meters].includes('baslangic:6/8'));
+  // Tekrar üretilebilirlik
+  assert.deepEqual(P.generateRhythm({ level: 'ileri', seed: 77 }), P.generateRhythm({ level: 'ileri', seed: 77 }));
+  assert.notDeepEqual(P.generateRhythm({ level: 'ileri', seed: 77 }).patterns, P.generateRhythm({ level: 'ileri', seed: 78 }).patterns);
+  // Ezgi v2 ezgileri değişmedi (kalıp seçicisine eklenen seçenekler varsayılanda etkisiz)
+  assert.equal(P.generateMelodyV2({ level: 'orta', seed: 4 }).title, P.generateMelodyV2({ level: 'orta', seed: 4 }).title);
+  // Çalım planı: bir ölçü sayım (ilk vuruş vurgulu), ritim count kez, tekrarlar arasında bir ölçü
+  const rh = P.generateRhythm({ level: 'orta', seed: 3, meter: '4/4' });
+  const p = P.rhythmPlaybackPlan(rh, { count: 2 }), spq = 60 / rh.tempo;
+  const clicks = p.events.filter((e) => e.kind === 'click'), hits = p.events.filter((e) => e.kind === 'hit');
+  assert.deepEqual(clicks.map((c) => c.accent), [2, 0, 0, 0]);
+  assert.equal(hits.length, 2 * rh.notes.length);
+  assert.ok(Math.abs(p.startAt - 4 * spq) < 1e-9 && Math.abs(hits[0].start - p.startAt) < 1e-9);
+  assert.ok(Math.abs(hits[rh.notes.length].start - (p.startAt + (rh.totalQ + 4) * spq)) < 1e-9, 'ikinci çalım bir ölçü sonra');
+  assert.ok(Math.abs(p.total - (4 + 2 * rh.totalQ + 4) * spq) < 1e-9);
+  const r68 = P.generateRhythm({ level: 'orta', seed: 3, meter: '6/8' });
+  assert.deepEqual(P.rhythmPlaybackPlan(r68, {}).events.filter((e) => e.kind === 'click').map((c) => c.accent), [2, 0, 0, 1, 0, 0], '6/8 sayımı sekizliklerle');
+  // Zorlanılan kalıplar daha sık (focus)
+  const cnt = (focus) => { let n = 0; for (let s = 1; s <= 200; s++) if (P.generateRhythm({ level: 'ileri', seed: s, focus }).features.includes('nokta')) n++; return n; };
+  assert.ok(cnt(['nokta']) > cnt([]), 'focus: noktalı ritim daha sık');
+  // Ayar denetimi
+  const bad = P.deepMerge(D, { RHYTHM: { LEVELS: { baslangic: { METERS: ['6/8'], LV: 0 } }, TEMPO_MAX: 50, ENABLED: 'evet' } });
+  const errs = P.validateConfig(bad).join(' ');
+  assert.match(errs, /RHYTHM\.LEVELS\.baslangic/); assert.match(errs, /RHYTHM\.TEMPO_MAX/); assert.match(errs, /RHYTHM\.ENABLED/);
+});
+

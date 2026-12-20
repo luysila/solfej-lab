@@ -325,6 +325,43 @@ export const CONFIG = {
     APPROVED_IDS: [],             // v2: öğretmenin onayladığı repertuvar kayıtları (Ezgi laboratuvarı → ayarlar.json); onaysızlar öğrenciye çıkmaz
   },
 
+  // ══ 7c. RİTİM TEKRARI (istek-6; docs/istek-6.md; yalnız yeni temada) ═══════════════════
+  // Program kısa bir ritim çalar, öğrenci aynı ritmi DOKUNARAK (ekran, Boşluk, Enter) tekrarlar; mikrofon kullanılmaz.
+  // Ritim göreli ölçülür: ilk vuruş başlangıç, öğrencinin kendi temposu (fitTempo); genel hız cezasız, yalnız bilgi.
+  // Ölçü kalıpları Ezgi v2'ninkiler (MELODY.V2.RHYTHMS); burada yalnız seviyeler ve akış.
+  RHYTHM: {
+    ENABLED: false,               // açık mı (geliştirici sitesinde açık; kullanıcı sitesine ayarlar.json'da true olunca gelir)
+    LEVEL: 'baslangic',           // serbest çalışma varsayılanı: 'baslangic' | 'orta' | 'ileri'
+    // Seviyeler: ölçü sayısı, ölçüler, kalıp seviyesi (MELODY.V2.RHYTHMS'teki LV: 0 dörtlük/ikilik/birlik · 1 sekizlik, noktalı
+    // dörtlük, dörtlük sus · 2 noktalı sekizlik + onaltılık, senkop, bağ, sekizlik sus)
+    LEVELS: {
+      baslangic: { MEASURES: 2, METERS: ['4/4', '3/4'], LV: 0 },
+      orta:      { MEASURES: 2, METERS: ['4/4', '3/4', '6/8'], LV: 1 },
+      ileri:     { MEASURES: 4, METERS: ['4/4', '3/4', '6/8'], LV: 2 },
+    },
+    MAX_REPEAT: 2,                // aynı ölçü kalıbı üst üste en fazla bu kadar
+    TEMPO_MIN: 70,                // BPM (vuruş: x/4'te dörtlük, 6/8'de noktalı dörtlük)
+    TEMPO_MAX: 90,
+    PLAY_COUNT: 2,                // serbest çalışmada ritim kaç kez çalınır (önce bir ölçü metronom sayımı)
+    EXAM_PLAY_COUNT: 1,           // sınavda kaç kez çalınır
+    EXAM_REPLAYS: 1,              // sınavda "Tekrar çal" en fazla
+    EXAM_COUNT: 0,                // standart sınavın sonundaki "Ritim tekrarı" bölümünde soru sayısı (0 = bölüm yok)
+    EXAM_LEVEL: 'orta',           // standart sınav ritim seviyesi
+    SOUND: 'blok',                // ritmin sesi: 'blok' (tahta blok benzeri sentez) · 'piyano' (tek nota, kısa)
+    TAP_SOUND: true,              // her vuruşta kısa tık sesi
+    VIBRATE_MS: 12,               // Android'de destek varsa her vuruşta titreşim (ms; 0 = kapalı)
+    // Bitiş
+    END_SILENCE_MS: 2000,         // son vuruştan sonra bu kadar sessizlik → bitti (beklenen vuruş sayısına ulaşınca hemen biter)
+    START_TIMEOUT_MS: 15000,      // hiç vurulmazsa bu süre sonra soru biter
+    // Puanlama (toplam 100): her vuruşun bir öncekinden uzaklığı, öğrencinin temposuyla hedef orandan sapma (vuruşun kesri)
+    RHYTHM_FULL: 0.25,            // vuruşun %25'ine kadar kayma tam puan … (ezgideki MELODY.RHYTHM_FULL ile aynı varsayılan)
+    RHYTHM_PARTIAL: 0.5,          // … %50'ye kadar kısmi; ötesi 0 (atlanan vuruş 0)
+    EXTRA_PENALTY: 5,             // her fazladan vuruş toplamdan bu kadar puan düşer
+    TEMPO_INFO: 0.3,              // genel tempo çalınandan %30'dan fazla farklıysa yalnız bilgi olarak söylenir (ceza yok)
+    TREND: 0.15,                  // ikinci yarı ilkinden %15'ten fazla hızlı/yavaşsa "Genel olarak hızlandın/yavaşladın"
+    FEEDBACK_MAX: 3,              // en fazla bu kadar açıklama
+  },
+
   // ══ 8. KAYIT — "Önceki Testlerim" ═══════════════════════════════════
   HISTORY: {
     ENABLED: true,
@@ -510,6 +547,55 @@ export const CONFIG = {
       speedLabel: 'Hız',
       btnRetrySame: '↻ Aynı ezgiyi tekrar dene',
       tries: '{n}. deneme · en iyin {best}',
+    },
+    // Ritim tekrarı (istek-6); {n} vuruş sırası, {m} ölçü, {k} sayı
+    RHYTHM: {
+      navRhythm: 'Ritim',
+      title: 'Ritim tekrarı',
+      hint: 'Dinle, sonra aynı ritmi vur.',
+      playing: 'Dinle…',
+      countIn: 'Sayım…',
+      tapNow: 'Şimdi vur',
+      tapArea: 'Vur',
+      tapKeys: 'Ekrana dokun ya da Boşluk / Enter',
+      between: 'Kaydedildi ✓',
+      btnPlay: '▶ Dinle',
+      btnDone: '■ Bitirdim',
+      btnReplay: '↻ Tekrar çal',
+      btnRetry: '↻ Aynı ritmi tekrar dene',
+      btnNext: 'Sonraki →',
+      btnStop: '■ Durdur',
+      scoreTotal: 'Puan',
+      levelLabel: 'Seviye',
+      countLabel: 'Sayı',
+      countOne: 'Tek ritim',
+      countEndless: 'Ben durdurana kadar',
+      tries: '{n}. deneme · en iyin {best}',
+      lgTarget: '│ hedef',
+      lgTap: '● senin vuruşun',
+      lgMissed: '○ atlanan',
+      lgExtra: '× fazladan',
+      missed: '{n}. vuruşu atladın.',
+      extra: 'Fazladan bir vuruş vardı.',
+      extraMany: '{k} fazladan vuruş vardı.',
+      early: '{n}. vuruş biraz erken geldi.',
+      late: '{n}. vuruş biraz geç geldi.',
+      restEarly: '{m}. ölçüdeki sustan sonra biraz erken vurdun.',
+      restLate: '{m}. ölçüdeki sustan sonra biraz geç vurdun.',
+      dottedEven: 'Noktalı ritmi eşit vurdun.',
+      tieShort: '{m}. ölçüdeki bağlı notayı tam beklemedin.',
+      faster: 'Genel olarak hızlandın.',
+      slower: 'Genel olarak yavaşladın.',
+      tempoFast: 'Çalınandan hızlı vurdun (puanı etkilemez).',
+      tempoSlow: 'Çalınandan yavaş vurdun (puanı etkilemez).',
+      nothing: 'Vuruş gelmedi; dinledikten sonra ritmi vur.',
+      praise: { a: 'Çok iyi, ritim yerinde!', b: 'Harika, tam oturdu.' },
+      weakDotted: 'Noktalı ritim',
+      weakRest: 'Sus sonrası giriş',
+      weakSync: 'Senkop',
+      weakTie: 'Bağ',
+      weakSixteenth: 'Onaltılık',
+      tagRhythm: 'Ritim',
     },
     // Yarı çift yönlü ses (istek-4 A4)
     micPreparing: 'Hazırlanıyor…',

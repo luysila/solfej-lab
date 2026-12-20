@@ -238,6 +238,25 @@ export const SETTINGS_SCHEMA = [
     { path: 'MELODY.WEIGHT_PITCH', label: 'Perde ağırlığı (ritim = 1 − bu)', type: 'number', min: 0, max: 1, step: 0.05 },
     { path: 'MELODY.END_SILENCE_MS', label: 'Bitti sayılan sessizlik (ms)', type: 'number', min: 300, max: 10000, step: 100 },
   ] },
+  // Ritim tekrarı (istek-6; yalnız yeni temada; kullanıcı sitesine RHYTHM.ENABLED ayarlar.json'da açık olunca gelir)
+  { title: 'Ritim tekrarı', tab: 'std', cls: 'only-yeni', fields: [
+    { path: 'RHYTHM.ENABLED', label: 'Ritim tekrarı açık (kullanıcı sitesinde yayınla)', type: 'bool' },
+    { path: 'RHYTHM.EXAM_COUNT', label: 'Standart sınavda ritim sayısı (0 = yok)', type: 'number', min: 0, max: 20, step: 1 },
+    { path: 'RHYTHM.EXAM_LEVEL', label: 'Sınav ritim seviyesi', type: 'select', options: [['baslangic', 'Başlangıç'], ['orta', 'Orta'], ['ileri', 'İleri']] },
+    { path: 'RHYTHM.PLAY_COUNT', label: 'Serbest çalışmada kaç kez çalınır', type: 'number', min: 1, max: 5, step: 1 },
+    { path: 'RHYTHM.EXAM_PLAY_COUNT', label: 'Sınavda kaç kez çalınır', type: 'number', min: 1, max: 5, step: 1 },
+    { path: 'RHYTHM.EXAM_REPLAYS', label: 'Sınavda ek dinleme hakkı', type: 'number', min: 0, max: 5, step: 1 },
+    { path: 'RHYTHM.TEMPO_MIN', label: 'Tempo en az (BPM)', type: 'number', min: 40, max: 160, step: 1 },
+    { path: 'RHYTHM.TEMPO_MAX', label: 'Tempo en çok (BPM)', type: 'number', min: 40, max: 160, step: 1 },
+    { path: 'RHYTHM.MAX_REPEAT', label: 'Aynı ölçü kalıbı üst üste en çok', type: 'number', min: 1, max: 8, step: 1 },
+    { path: 'RHYTHM.SOUND', label: 'Ritmin sesi', type: 'select', options: [['blok', 'Tahta blok (sentez)'], ['piyano', 'Piyano (kısa tek nota)']] },
+    { path: 'RHYTHM.TAP_SOUND', label: 'Vuruşta tık sesi', type: 'bool' },
+    { path: 'RHYTHM.VIBRATE_MS', label: 'Vuruşta titreşim (ms; 0 = yok)', type: 'number', min: 0, max: 100, step: 1 },
+    { path: 'RHYTHM.RHYTHM_FULL', label: 'Tam puan (vuruşun kesri)', type: 'number', min: 0.05, max: 1, step: 0.05 },
+    { path: 'RHYTHM.RHYTHM_PARTIAL', label: 'Kısmi puan (vuruşun kesri)', type: 'number', min: 0.05, max: 2, step: 0.05 },
+    { path: 'RHYTHM.EXTRA_PENALTY', label: 'Fazladan vuruş başına kesinti (puan)', type: 'number', min: 0, max: 50, step: 1 },
+    { path: 'RHYTHM.END_SILENCE_MS', label: 'Bitti sayılan sessizlik (ms)', type: 'number', min: 500, max: 10000, step: 100 },
+  ] },
   // Mobil ses ve algılama (geliştirici; ayarlar.json ile kullanıcı sitesinde açılır)
   { title: 'Mobil ses (yayın)', tab: 'audio', devOnly: true, fields: [
     { path: 'AUDIO.MOBILE_FIX', label: 'Mobil ses ve algılama düzeltmeleri', type: 'bool' },
@@ -523,6 +542,7 @@ function setPublished(clean) {
   if (IS_DEV && clean.UI?.THEME === undefined) base.UI.THEME = 'yeni';   // geliştirici sitesinde varsayılan yeni tema
   if (IS_DEV && clean.AUDIO?.MOBILE_FIX === undefined) base.AUDIO.MOBILE_FIX = true;   // geliştiricide mobil ses düzeltmeleri açık (istek-4 A4)
   if (IS_DEV && clean.MELODY?.ENGINE === undefined) base.MELODY.ENGINE = 'v2';   // geliştiricide Ezgi v2 (istek-5)
+  if (IS_DEV && clean.RHYTHM?.ENABLED === undefined) base.RHYTHM.ENABLED = true;   // geliştiricide ritim tekrarı açık (istek-6)
   baseCfg = deepFreeze(base);
 }
 /** ayarlar.json'u okur ve denetler; yoksa ya da bozuksa {} (konsola uyarı). Açılışta ve "Yayındaki ayarları yükle"de. */
@@ -561,6 +581,7 @@ export function onPublishDownload() {
   const theme = (out.UI?.THEME === 'yeni' ? ' Dikkat: tema “yeni”; kullanıcı sitesi yeni temayla açılır.' : '')
     + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '')
     + (out.MELODY?.ENGINE === 'v2' ? ' Dikkat: Ezgi v2 (ENGINE) kullanıcı sitesinde de açılır.' : '')
+    + (out.RHYTHM?.ENABLED ? ' Dikkat: Ritim tekrarı (RHYTHM.ENABLED) kullanıcı sitesinde de açılır.' : '')
     + (out.MELODY?.APPROVED_IDS?.length ? ` Onaylı repertuvar: ${out.MELODY.APPROVED_IDS.length} kayıt.` : '');
   showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
 }

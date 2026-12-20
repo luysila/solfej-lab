@@ -2,7 +2,7 @@
 // Kütüphane yükleyici (CDN adreslerini sırayla dener) ve ses motoru: tek AudioContext, Tone.js piyano, yedek sentez.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { isYeniTema, melodyPlaybackPlan, pianoSampleMap, playbackPlan, tonicChord } from './pure.js';
+import { isYeniTema, melodyPlaybackPlan, pianoSampleMap, playbackPlan, rhythmPlaybackPlan, tonicChord } from './pure.js';
 import { renderEngineChip, showNotice } from './ui.js';
 import { T } from './settings.js';
 
@@ -283,6 +283,56 @@ export function playMelody(mel, opts = {}, when = audioCtx.currentTime + 0.08) {
     else playHarmonic([mel.notes[ev.index]], ev.dur, when + ev.start);
   }
   return plan.total;
+}
+
+/**
+ * Kısa vurmalı ses (sentez): kind 'block' tahta blok benzeri (perdesi hızla düşen kısa sinüs + bant geçiren gürültü tıkı),
+ * 'click' metronom (accent 2 güçlü, 1 yarı, 0 zayıf), 'tap' öğrencinin vuruşu (daha kısık, daha tiz). Susturma için activeVoices'ta.
+ */
+export function playPercussive(kind, when, accent = 0) {
+  if (!audioCtx) return;
+  const f = kind === 'block' ? 820 : kind === 'tap' ? 1650 : accent === 2 ? 1500 : accent === 1 ? 1250 : 1000;
+  const peak = kind === 'block' ? 0.75 : kind === 'tap' ? 0.28 : accent ? 0.5 : 0.32;
+  const decay = kind === 'block' ? 0.07 : 0.035;
+  const osc = audioCtx.createOscillator(), env = audioCtx.createGain();
+  osc.type = kind === 'block' ? 'sine' : 'triangle';
+  osc.frequency.setValueAtTime(f * 1.25, when);
+  osc.frequency.exponentialRampToValueAtTime(f, when + 0.012);
+  env.gain.setValueAtTime(0, when);
+  env.gain.linearRampToValueAtTime(peak, when + 0.002);
+  env.gain.setTargetAtTime(0, when + 0.004, decay / 3);
+  osc.connect(env).connect(masterGain);
+  osc.start(when);
+  osc.stop(when + decay * 4 + 0.05);
+  const voice = { osc, env };
+  activeVoices.add(voice);
+  osc.onended = () => { osc.disconnect(); env.disconnect(); activeVoices.delete(voice); };
+  if (kind !== 'block') return;
+  // Tahta tıkı: 15 ms gürültü, bant geçiren süzgeçle (yaklaşık 2,4 kHz)
+  const len = Math.ceil(audioCtx.sampleRate * 0.015), buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate), d = buf.getChannelData(0);
+  for (let k = 0; k < len; k++) d[k] = (Math.random() * 2 - 1) * (1 - k / len);
+  const src = audioCtx.createBufferSource(), bp = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+  src.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 3; g.gain.value = 0.5;
+  src.connect(bp).connect(g).connect(masterGain);
+  src.start(when);
+  const v2 = { osc: src, env: g };
+  activeVoices.add(v2);
+  src.onended = () => { src.disconnect(); bp.disconnect(); g.disconnect(); activeVoices.delete(v2); };
+}
+/**
+ * Ritim (istek-6): bir ölçü metronom sayımı, sonra ritim count kez tek perdede kısa vurmalı sesle (RHYTHM.SOUND: 'blok' sentez ·
+ * 'piyano' kısa tek nota; piyano hazır değilse blok). Plan: rhythmPlaybackPlan (PURE). @returns {{ total, startAt, secPerQ }} (sn)
+ */
+export function playRhythm(rh, opts = {}, when = audioCtx.currentTime + 0.08) {
+  const R = opts.cfg || CONFIG.RHYTHM;
+  const plan = rhythmPlaybackPlan(rh, opts);
+  const usePiano = R.SOUND === 'piyano' && piano.state === 'ready';
+  for (const ev of plan.events) {
+    if (ev.kind === 'click') playPercussive('click', when + ev.start, ev.accent);
+    else if (usePiano) playHarmonic([{ freq: 440 * 2 ** ((72 - 69) / 12) }], Math.min(0.18, ev.dur * 0.8), when + ev.start);
+    else playPercussive('block', when + ev.start);
+  }
+  return { total: plan.total, startAt: plan.startAt, secPerQ: plan.secPerQ };
 }
 
 /** Serbest çalışmada tamamlanma ödülü: kısa arpej + son akor */

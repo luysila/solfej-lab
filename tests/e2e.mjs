@@ -141,7 +141,7 @@ const browser = await chromium.launch({
   args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
 });
 
-async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1', seed = 4242 } = {}) {
+async function openPage(scenario, overrides, { width = 980, height = 1400, hash = 'sinav', device = null, site = 'dev', published = null, theme = null, mobileFix = false, melody = false, engine = 'v1', seed = 4242, rhythm = false } = {}) {
   const pre = site === 'dev' ? 'solfejlab.dev.' : 'solfejlab.';   // geliştirici sitesi kendi hafıza önekini kullanır
   // Geliştirici sitesinin varsayılanı yeni tema; eski senaryolar (A–M) klasik temayla açılır, theme: 'yeni' ile yeni tema
   if (site === 'dev') overrides = { ...(overrides || {}), UI: { ...(overrides?.UI || {}), THEME: theme || 'klasik' } };
@@ -150,6 +150,8 @@ async function openPage(scenario, overrides, { width = 980, height = 1400, hash 
   if (site === 'dev' && theme === 'yeni' && !melody) overrides = { ...overrides, MELODY: { EXAM_COUNT: 0, ...(overrides?.MELODY || {}) } };
   // Geliştiricide Ezgi v2 varsayılan; eski senaryolar v1 açar (engine: 'v2' ile v2)
   if (site === 'dev' && !overrides?.MELODY?.ENGINE) overrides = { ...overrides, MELODY: { ...(overrides?.MELODY || {}), ENGINE: engine } };
+  // Geliştiricide ritim tekrarı varsayılan açık (istek-6); eski senaryolar kapalı açar (rhythm: true ile açık)
+  if (site === 'dev' && !rhythm) overrides = { ...overrides, RHYTHM: { ...(overrides?.RHYTHM || {}), ENABLED: false } };
   if (site === 'dev' && !mobileFix) overrides = { ...overrides, AUDIO: { ...(overrides?.AUDIO || {}), MOBILE_FIX: false } };
   const context = await browser.newContext(device ? { ...device, permissions: ['microphone'] } : { viewport: { width, height }, permissions: ['microphone'] });
   await context.addInitScript(SINGER);

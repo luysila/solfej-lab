@@ -1842,9 +1842,17 @@ function rhythmEnds(toks, meter) {
  * Ritim iskeleti: ölçü başına kalıp; toplam nota sayısı [lo, hi] aralığında. copy[k] = j → k. ölçü j. ölçünün ritmini alır (motif).
  * Ölçü sonu bağı yalnız sonraki ölçü son ölçü değilse ve noBarTie'de yoksa. Aralığa uyan bulunamazsa en yakını (sonsuz döngü yok).
  */
-export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy = [], noBarTie = [], rng, cfg = CONFIG }) {
+export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy = [], noBarTie = [], rng, cfg = CONFIG, maxRepeat = 0, weight = null }) {
   const len = METERS[meter].len;
   const all = (cfg.MELODY.V2.RHYTHMS[meter] || []).filter((p) => (p.LV ?? 0) <= levelIdx).map((p) => parseRhythm(p.R, len)).filter(Boolean);
+  // Ritim tekrarı (istek-6): aynı kalıp üst üste en fazla maxRepeat kez; weight(toks) seçim ağırlığı (zorlanılan kalıplar daha sık)
+  const pick = (pool) => {
+    if (!weight) return pool[Math.floor(rng() * pool.length)];
+    const w = pool.map(weight), tot = w.reduce((s, v) => s + v, 0);
+    let x = rng() * tot;
+    for (let k = 0; k < pool.length; k++) { x -= w[k]; if (x < 0) return pool[k]; }
+    return pool.at(-1);
+  };
   if (!all.length) return null;
   const ends = all.filter((t) => rhythmEnds(t, meter));
   let best = null;
@@ -1854,9 +1862,10 @@ export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy 
       const last = k === measures - 1;
       if (!last && copy[k] != null && ms[copy[k]]) { ms.push(ms[copy[k]]); continue; }
       const barTieOk = !last && k + 1 < measures - 1 && !noBarTie.includes(k);
-      const pool = (last ? ends : all).filter((t) => barTieOk || !t.at(-1).tie);
+      let pool = (last ? ends : all).filter((t) => barTieOk || !t.at(-1).tie);
+      if (maxRepeat > 0 && ms.length >= maxRepeat && ms.slice(-maxRepeat).every((t) => t === ms.at(-1))) pool = pool.filter((t) => t !== ms.at(-1));
       if (!pool.length) break;
-      ms.push(pool[Math.floor(rng() * pool.length)]);
+      ms.push(pick(pool));
     }
     if (ms.length !== measures) continue;
     // Kopyalanan ölçünün sonundaki bağ, ardından son ölçü geliyorsa geçersiz
@@ -2612,6 +2621,96 @@ export function melodyMainIssue(scores) {
   return best[1] ? best[0] : null;
 }
 
+// ───────────────────────────────────────────────────────────────────────
+// RİTİM TEKRARI (istek-6; docs/istek-6.md): ölçü kalıpları Ezgi v2'ninkiler (MELODY.V2.RHYTHMS, pickRhythmV2, rhythmEvents).
+// Ritim nesnesi ezgi nesnesinin biçiminde (notalama ve çizim aynı fonksiyonlarla): notalar tek perdede (Si4, porte orta çizgisi).
+// ───────────────────────────────────────────────────────────────────────
+export const RHYTHM_LEVELS = MELODY_LEVELS;
+/** Ritmin içerdiği zorluklar (zorlanılan konular ve açıklamalar): nokta · sus · senkop · bag · onaltilik */
+export const RHYTHM_FEATURES = ['nokta', 'sus', 'senkop', 'bag', 'onaltilik'];
+/** Notanın hangi zorluklara ait olduğu (o notanın GİRİŞİ ölçülür: önceki vuruştan uzaklık) → { özellik: [nota sıraları] } */
+export function rhythmFeatureNotes(rh) {
+  const out = {}, add = (f, i) => { if (i < rh.notes.length) (out[f] ||= []).push(i); };
+  const beatQ = rh.meter === '6/8' ? 0.5 : 1;                      // senkop: vuruş (6/8'de sekizlik) arasında başlayıp vuruşu aşan nota
+  rh.notes.forEach((n, i) => {
+    const d = n.parts ? n.parts[0].dur : n.dur;
+    if ((near(d, 1.5) && rh.meter !== '6/8') || near(d, 0.75)) add('nokta', i + 1);   // noktalı değerden sonraki nota (6/8'de noktalı dörtlük vuruştur)
+    if (n.parts) add('bag', i + 1);
+    if (n.dur <= 0.25 + 1e-6) add('onaltilik', i), add('onaltilik', i + 1);
+    const off = n.local / beatQ;
+    if (Math.abs(off - Math.round(off)) > 1e-6 && n.local + n.dur > (Math.floor(off) + 1) * beatQ + 1e-6) add('senkop', i), add('senkop', i + 1);
+  });
+  for (const r of rh.rests || []) { const j = rh.notes.findIndex((n) => n.start > r.start); if (j >= 0) add('sus', j); }
+  for (const f of Object.keys(out)) out[f] = [...new Set(out[f])].filter((i) => i > 0);
+  for (const f of Object.keys(out)) if (!out[f].length) delete out[f];
+  return out;
+}
+/** Bir ölçü kalıbının zorlukları (seçim ağırlığı için) */
+function patternFeatures(toks, meter) {
+  const fs = new Set();
+  let x = 0;
+  toks.forEach((t, k) => {
+    if (t.rest) fs.add('sus');
+    if (t.tie) fs.add('bag');
+    if (near(t.dur, 0.25)) fs.add('onaltilik');
+    if (!t.rest && ((near(t.dur, 1.5) && meter !== '6/8') || near(t.dur, 0.75)) && k < toks.length - 1) fs.add('nokta');
+    const st = meter === '6/8' ? 0.5 : 1, o = x / st;
+    if (!t.rest && Math.abs(o - Math.round(o)) > 1e-6 && x + t.dur > (Math.floor(o) + 1) * st + 1e-6) fs.add('senkop');
+    x += t.dur;
+  });
+  return fs;
+}
+/**
+ * Ritim üretici: seviyeye göre ölçü sayısı, ölçü ve kalıp seviyesi (RHYTHM.LEVELS); kalıplar MELODY.V2.RHYTHMS'ten.
+ * Aynı kalıp üst üste en fazla MAX_REPEAT kez; son ölçü uzun notayla biter (rhythmEnds). Tohumlu (aynı tohum → aynı ritim).
+ * opts.focus: ['nokta', …] zorlanılan zorluklar (o kalıplar 3 kat sık). @returns ritim nesnesi
+ */
+export function generateRhythm(opts = {}) {
+  const cfg = opts.cfg || CONFIG, R = cfg.RHYTHM;
+  const level = RHYTHM_LEVELS.includes(opts.level) ? opts.level : R.LEVEL;
+  const L = R.LEVELS[level];
+  const seed = (opts.seed ?? Math.floor(Math.random() * 2 ** 32)) >>> 0;
+  const rng = opts.rng || mulberry32(seed);
+  const meters = L.METERS.filter((m) => (cfg.MELODY.V2.RHYTHMS[m] || []).some((p) => (p.LV ?? 0) <= L.LV));
+  const meter = opts.meter && METERS[opts.meter] ? opts.meter : meters[Math.floor(rng() * meters.length)];
+  const focus = new Set(opts.focus || []);
+  const weight = focus.size ? (toks) => ([...patternFeatures(toks, meter)].some((f) => focus.has(f)) ? 3 : 1) : null;
+  const r = pickRhythmV2({ meter, levelIdx: L.LV, measures: L.MEASURES, notes: [1, 999], rng, cfg, maxRepeat: R.MAX_REPEAT, weight });
+  if (!r) return null;
+  const { notes: ev, rests } = rhythmEvents(r.ms, meter);
+  const len = METERS[meter].len;
+  // Tek perde: Si4 (sol anahtarlı portenin orta çizgisi; ritim portesinde tek çizgi)
+  const notes = ev.map((e, i) => ({ midi: 71, letter: 6, acc: 0, octave: 4, index: i, measure: e.measure, start: e.start, dur: e.dur, strong: e.strong, local: e.local, ...(e.parts ? { parts: e.parts } : {}) }));
+  const tempo = Math.round(R.TEMPO_MIN + rng() * (R.TEMPO_MAX - R.TEMPO_MIN));
+  const rh = {
+    engine: 'ritim', seed, level, meter, beat: METERS[meter].beat, measureLen: len, measures: L.MEASURES, totalQ: L.MEASURES * len, tempo,
+    mode: 'major', tonic: { letter: 0, acc: 0, name: 'C' }, notes, rests, patterns: r.ms.map((toks) => toks.map((t) => `${t.rest ? 'r' : ''}${t.dur}${t.tie ? '_' : ''}`).join(' ')),
+    title: `${MELODY_LEVEL_LABEL[level]} · ${meter} · ${notes.length} vuruş`,
+  };
+  rh.features = Object.keys(rhythmFeatureNotes(rh));
+  return rh;
+}
+/**
+ * Çalım planı: önce bir ölçü metronom sayımı (ilk vuruş vurgulu; 6/8'de sekizliklerle, 4. sekizlik yarı vurgulu), sonra ritim
+ * count kez; tekrarlar arasında bir ölçü boşluk (tempo sürer). @returns {{ events: {kind:'click'|'hit', start, accent?, index?}[], total, secPerQ, startAt }}
+ * startAt: ilk çalımın ritim başlangıcı (sn).
+ */
+export function rhythmPlaybackPlan(rh, { count = 1, countIn = true } = {}) {
+  const secPerQ = 60 / rh.tempo / rh.beat, events = [], measSec = rh.measureLen * secPerQ;
+  let t = 0;
+  if (countIn) {
+    const step = rh.meter === '6/8' ? 0.5 : 1, n = Math.round(rh.measureLen / step);
+    for (let k = 0; k < n; k++) events.push({ kind: 'click', start: k * step * secPerQ, accent: k === 0 ? 2 : rh.meter === '6/8' && k === 3 ? 1 : 0 });
+    t = measSec;
+  }
+  const startAt = t;
+  for (let c = 0; c < count; c++) {
+    for (const n of rh.notes) events.push({ kind: 'hit', index: n.index, start: t + n.start * secPerQ, dur: n.dur * secPerQ });
+    t += rh.totalQ * secPerQ + (c < count - 1 ? measSec : 0);
+  }
+  return { events, total: t, secPerQ, startAt };
+}
+
 /** Birleştirilmiş yapılandırmayı denetler; hata listesi döner (boş = geçerli) */
 export function validateConfig(cfg) {
   const errs = [];
@@ -2734,6 +2833,39 @@ export function validateConfig(cfg) {
   if (typeof MM.RECORD !== 'boolean') errs.push('MELODY.RECORD: açık/kapalı olmalı');
   if (!Array.isArray(MM.SPEEDS) || !MM.SPEEDS.length || MM.SPEEDS.length > 5 || MM.SPEEDS.some((x) => !(x >= 0.25 && x <= 1.5))) errs.push('MELODY.SPEEDS: 1–5 katsayı, her biri 0,25–1,5');
   if (!Array.isArray(MM.APPROVED_IDS) || MM.APPROVED_IDS.some((x) => typeof x !== 'string' || x.length > 80)) errs.push('MELODY.APPROVED_IDS: kayıt kimliklerinin listesi olmalı');
+  // Ritim tekrarı (istek-6)
+  const RR = cfg.RHYTHM || {};
+  if (typeof RR.ENABLED !== 'boolean') errs.push('RHYTHM.ENABLED: açık/kapalı olmalı');
+  oneOf(RR.LEVEL, RHYTHM_LEVELS, 'RHYTHM.LEVEL');
+  oneOf(RR.EXAM_LEVEL, RHYTHM_LEVELS, 'RHYTHM.EXAM_LEVEL');
+  for (const lv of RHYTHM_LEVELS) {
+    const L = RR.LEVELS?.[lv], p = `RHYTHM.LEVELS.${lv}`;
+    if (!isPlainObject(L)) { errs.push(`${p}: eksik`); continue; }
+    if (!Number.isInteger(L.MEASURES) || L.MEASURES < 1 || L.MEASURES > 8) errs.push(`${p}.MEASURES: 1–8 tam sayı olmalı`);
+    num(L.LV, 0, 2, `${p}.LV`);
+    if (!Array.isArray(L.METERS) || !L.METERS.length || L.METERS.some((m) => !METERS[m])) errs.push(`${p}.METERS: ${Object.keys(METERS).join(' | ')} listesi olmalı`);
+    else if (!L.METERS.some((m) => (MM.V2?.RHYTHMS?.[m] || []).some((r) => (r.LV ?? 0) <= L.LV))) errs.push(`${p}: bu ölçüler ve kalıp seviyesi için MELODY.V2.RHYTHMS'te kalıp yok`);
+  }
+  num(RR.MAX_REPEAT, 1, 8, 'RHYTHM.MAX_REPEAT');
+  num(RR.TEMPO_MIN, 40, 160, 'RHYTHM.TEMPO_MIN');
+  num(RR.TEMPO_MAX, 40, 160, 'RHYTHM.TEMPO_MAX');
+  if (RR.TEMPO_MAX < RR.TEMPO_MIN) errs.push('RHYTHM.TEMPO_MAX, TEMPO_MIN değerinden küçük olamaz');
+  num(RR.PLAY_COUNT, 1, 5, 'RHYTHM.PLAY_COUNT');
+  num(RR.EXAM_PLAY_COUNT, 1, 5, 'RHYTHM.EXAM_PLAY_COUNT');
+  num(RR.EXAM_REPLAYS, 0, 5, 'RHYTHM.EXAM_REPLAYS');
+  num(RR.EXAM_COUNT, 0, 20, 'RHYTHM.EXAM_COUNT');
+  oneOf(RR.SOUND, ['blok', 'piyano'], 'RHYTHM.SOUND');
+  if (typeof RR.TAP_SOUND !== 'boolean') errs.push('RHYTHM.TAP_SOUND: açık/kapalı olmalı');
+  num(RR.VIBRATE_MS, 0, 100, 'RHYTHM.VIBRATE_MS');
+  num(RR.END_SILENCE_MS, 500, 10000, 'RHYTHM.END_SILENCE_MS');
+  num(RR.START_TIMEOUT_MS, 2000, 120000, 'RHYTHM.START_TIMEOUT_MS');
+  num(RR.RHYTHM_FULL, 0, 2, 'RHYTHM.RHYTHM_FULL');
+  num(RR.RHYTHM_PARTIAL, 0, 2, 'RHYTHM.RHYTHM_PARTIAL');
+  if (RR.RHYTHM_PARTIAL < RR.RHYTHM_FULL) errs.push('RHYTHM.RHYTHM_PARTIAL, RHYTHM_FULL değerinden küçük olamaz');
+  num(RR.EXTRA_PENALTY, 0, 50, 'RHYTHM.EXTRA_PENALTY');
+  num(RR.TEMPO_INFO, 0, 2, 'RHYTHM.TEMPO_INFO');
+  num(RR.TREND, 0, 2, 'RHYTHM.TREND');
+  num(RR.FEEDBACK_MAX, 1, 10, 'RHYTHM.FEEDBACK_MAX');
   num(cfg.PITCH?.AUTO_GATE?.MEASURE_MS, 100, 3000, 'PITCH.AUTO_GATE.MEASURE_MS');
   num(cfg.PITCH?.AUTO_GATE?.MARGIN_DB, 0, 30, 'PITCH.AUTO_GATE.MARGIN_DB');
   num(cfg.PITCH?.AUTO_GATE?.MIN_DB, -90, -10, 'PITCH.AUTO_GATE.MIN_DB');
