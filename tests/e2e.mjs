@@ -1250,6 +1250,22 @@ if (run('Y')) {
     log('sade menü:', JSON.stringify(menu), await page.evaluate(() => location.hash));
     assert.deepEqual(menu, ['Alıştırma', 'Sınav', 'Kendi sınavını hazırla', 'Ezgi', 'Ritim', 'Laboratuvar', 'Ayarlar', 'Yardım']);
     assert.equal(await page.evaluate(() => location.hash), '#tek-ses', '#ana-sayfa → #tek-ses');
+    // istek-7 Aşama 7: tam genişlik, menü tek eksende, seçili sekme hover okunur, dalgalı çizgi yok
+    await page.hover('#menuList a[aria-current="page"]');
+    await page.waitForTimeout(200);
+    const look = await page.evaluate(() => {
+      const cur = getComputedStyle(document.querySelector('#menuList a[aria-current="page"]'));
+      const tops = [...document.querySelectorAll('#menuList a')].filter((x) => x.offsetParent).map((x) => Math.round(x.getBoundingClientRect().top));
+      const wavy = [...document.querySelectorAll('.wavy')].map((w) => getComputedStyle(w).backgroundImage);
+      return { fg: cur.color, bg: cur.backgroundColor, tops: [...new Set(tops)], appW: document.querySelector('.app').getBoundingClientRect().width, vw: innerWidth, wavy: [...new Set(wavy)] };
+    });
+    log('görünüm:', JSON.stringify(look));
+    assert.equal(look.bg, 'rgb(244, 190, 44)', 'seçili sekme hover: sarı dolgu kalır');
+    assert.equal(look.fg, 'rgb(22, 22, 22)', 'seçili sekme hover: koyu yazı (kontrast 10,5:1)');
+    assert.equal(look.tops.length, 1, 'menü bağlantıları aynı satırda');
+    assert.ok(look.appW >= look.vw - 80, `tam genişlik (${look.appW}/${look.vw})`);
+    assert.deepEqual(look.wavy, ['none'], 'başlıklarda dalgalı çizgi yok');
+    await page.mouse.move(640, 880);
     const sub = async () => page.evaluate(() => ({ hash: location.hash, sub: [...document.querySelectorAll('#pracNav a')].filter((a) => a.offsetParent !== null).map((a) => a.textContent + (a.getAttribute('aria-current') ? '*' : '')).join(','),
       top: document.querySelector('#menuList a[aria-current]')?.textContent.trim(), home: document.documentElement.dataset.home === '1', homePlay: !!document.getElementById('homePlayBtn').offsetParent,
       single: !!document.getElementById('singleFields').offsetParent, drill: !!document.getElementById('drillSetup').offsetParent, ptabs: !!document.getElementById('practiceTabs').offsetParent }));
@@ -2393,6 +2409,88 @@ if (process.env.ONLY && ONLY.includes('V')) {
         await page.waitForTimeout(300);
         await page.screenshot({ path: path.join(DOC, `${size}-${mode}-sonuc-2.png`) });
       }
+      await context.close();
+    }
+  }
+}
+
+// ═══ SENARYO 5: istek-7 ekran görüntüleri → docs/tasarim/sonuc-5/ (yalnız ONLY=5 ile; yazı tipleri ağdan) ═══
+// Masaüstü 1440 / 1920, tablet, telefon × açık / koyu: Alıştırma (Tek ses · Akor · Serbest çalışma), ezgi dinleme çubuğu, ritim sorusu,
+// geliştirici Ezgi / Ritim ayar sekmeleri (varsa), seçili sekmenin hover durumu (masaüstü; kontrast ≥ 4,5:1 denetlenir).
+if (process.env.ONLY && ONLY.includes('5')) {
+  log('5) istek-7 ekran görüntüleri → docs/tasarim/sonuc-5/');
+  const DOC = path.join(ROOT, 'docs', 'tasarim', 'sonuc-5');
+  fs.mkdirSync(DOC, { recursive: true });
+  const cfg = { ...FAST, MELODY: { ...V2FAST, EXAM_COUNT: 0, END_SILENCE_MS: 5000 }, RHYTHM: { ...RFAST }, AUDIO: { ...FAST.AUDIO, MOBILE_FIX: false } };
+  const sizes = [
+    ['masaustu-1440', { viewport: { width: 1440, height: 900 } }],
+    ['masaustu-1920', { viewport: { width: 1920, height: 1080 } }],
+    ['tablet', { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+    ['telefon', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+  ];
+  const lum = (c) => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map((v) => { v = +v / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [mode, scheme] of [['acik', 'light'], ['koyu', 'dark']]) {
+    for (const [size, dev] of sizes) {
+      const context = await browser.newContext({ ...dev, colorScheme: scheme, permissions: ['microphone'] });
+      await context.addInitScript(SINGER);
+      await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear();
+        localStorage.setItem('solfejlab.dev.config.v1', ${JSON.stringify(JSON.stringify(cfg))}); } } catch (e) {} })();`);
+      await context.route(/cdn.jsdelivr.net|unpkg.com|esm.sh|tonejs.github.io/, (r) => r.abort());
+      await context.route(/\/ayarlar\.json(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+      const page = await context.newPage();
+      const shot = async (name, full = false) => {
+        await page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('alert').hidden = true; window.scrollTo(0, 0); });
+        await page.waitForTimeout(250);
+        await page.screenshot({ path: path.join(DOC, `${size}-${mode}-${name}.png`), fullPage: full && !dev.hasTouch });
+      };
+      const go = async (hash) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(350); };
+      await page.goto(`${BASE}?debug&seed=31#tek-ses`);
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'yeni');
+      await page.evaluate(() => document.fonts.ready);
+      await page.addScriptTag({ content: TAPPER });
+      if (!dev.hasTouch) await page.mouse.move(dev.viewport.width / 2, dev.viewport.height - 4);
+      await shot('alistirma-tek-ses');
+      await go('akor'); await shot('alistirma-akor');
+      await go('serbest-calisma'); await shot('alistirma-serbest');
+      // Seçili sekmenin hover durumu (fare olan ekranlarda): kontrast ≥ 4,5:1
+      if (!dev.hasTouch && dev.viewport.width >= 1100) {
+        await page.hover('#menuList a[aria-current="page"]');
+        await page.waitForTimeout(250);
+        const c = await page.evaluate(() => { const s = getComputedStyle(document.querySelector('#menuList a[aria-current="page"]')); return { fg: s.color, bg: s.backgroundColor }; });
+        const ratio = contrast(c.fg, c.bg);
+        log('  ', `${size}-${mode} seçili sekme hover:`, JSON.stringify({ ...c, ratio: +ratio.toFixed(2) }));
+        assert.ok(ratio >= 4.5, `seçili sekme hover kontrastı ${ratio.toFixed(2)}`);
+        await page.screenshot({ path: path.join(DOC, `${size}-${mode}-secili-hover.png`), clip: { x: 0, y: 0, width: dev.viewport.width, height: 140 } });
+        await page.mouse.move(dev.viewport.width / 2, dev.viewport.height - 4);
+      }
+      // Ezgi: dinleme çubuğu
+      await go('ezgi');
+      await page.evaluate(() => Object.assign(window.__singer.melody, { jitter: 0.08, cents: 8 }));
+      await page.click('#ezgiStart', { force: true });
+      await page.waitForFunction(() => window.__dbg.ezgi?.phase === 'listening', null, { timeout: 40000 });
+      await page.waitForTimeout(1800);
+      await shot('ezgi-dinleme');
+      await page.click('#ezgiStop', { force: true });
+      // Ritim sorusu (vururken)
+      await go('ritim');
+      await page.evaluate(() => { window.__tapper.on = false; });
+      await page.click('#ritimStart', { force: true });
+      await page.waitForFunction(() => window.__dbg.ritim()?.phase === 'tapping', null, { timeout: 40000 });
+      await page.evaluate(() => { document.getElementById('notice').hidden = true; });
+      await page.screenshot({ path: path.join(DOC, `${size}-${mode}-ritim-soru.png`) });
+      await page.click('#ritimStop', { force: true });
+      // Geliştirici ayarları: Ezgi ve Ritim sekmeleri (istek-7 Aşama 8)
+      if (!dev.hasTouch || size === 'tablet') {
+        await go('ayarlar');
+        for (const tab of ['ezgi', 'ritim']) {
+          const b = await page.$(`#settingsPanel .set-tabs [data-tab="${tab}"]`);
+          if (!b) continue;
+          await b.click();
+          await shot(`ayarlar-${tab}`, true);
+        }
+      }
+      log('  ', `${size}-${mode}`);
       await context.close();
     }
   }

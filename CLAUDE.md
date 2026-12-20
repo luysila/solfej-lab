@@ -549,3 +549,10 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   #serbest → #akor, #alistirma → #serbest-calisma; kapı kapalıyken `TO_OLD` tersine). Serbest çalışma sekmeleri (Tek soru / Alıştırma / Ezgi /
   Ritim bağlantıları) ve panel başlığı gizli; işlevler yerinde. e2e: geliştirici senaryoları eski menüyle açılır (`openPage(…, { duzen: true })`
   ile yeni); Y senaryosunun başı yeni menüyü denetler.
+- **Aşama 7 görünüm** (yalnız `html[data-yeni-duzen]`, tema-yeni.css → "istek-7 Aşama 7"): ≥ 1100 px tam genişlik (`.app` max-width yok,
+  yanlarda `--gutter` 28 px; ≥ 1800 px 32 px ve metin satırları ≤ 90ch), ezgi/ritim bölümleri de tam genişlik. Üst çubukta marka, menü
+  bağlantıları, düğmeler ve simgeler tek dikey eksende (bağlantılar 40 px yükseklik, satır yüksekliği 1; "Kendi sınavını hazırla"nın `.sub`
+  sınıfından gelen genel 4 px üst boşluğu onu aşağı itiyordu). Hata: seçili menü sekmesinin hover'ı (`.top > #menuList a:hover` daha özgül
+  olduğu için) dolguyu kaldırıyordu → koyu modda koyu zemin üzerinde koyu yazı; seçili sekme, alt sekme, seçili çip ve sekmelerde hover'da
+  dolgu ve yazı rengi korunur (kontrast açık 10,5:1, koyu 10:1). Başlıklardaki dalgalı çizgi kaldırıldı (kıvılcım ✦ kaldı). Telefonda alt
+  çubuktaki kısa düğme adı iki satıra inebilir. e2e Y: hover kontrastı, tek satır menü, tam genişlik, dalgalı çizgi yok; `ONLY=5`.
