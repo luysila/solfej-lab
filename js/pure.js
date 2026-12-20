@@ -2065,7 +2065,8 @@ export function generateMelodyV2(opts = {}) {
   for (let attempt = 0; attempt < 40; attempt++) {
     const mode = opts.mode && L.MODES.includes(opts.mode) ? opts.mode : pick(modes);
     // opts.meter (Ezgi laboratuvarı): seviyede olmasa da istenen ölçü (kalıbı varsa); yoksa seviyenin ölçülerinden rastgele
-    const okMeter = (m) => METERS[m] && (cfg.MELODY.V2.RHYTHMS[m] || []).some((p) => (p.LV ?? 0) <= li);
+    const rlv = L.RHYTHM_LV ?? li;                       // izinli ritim düzeyi (istek-7 Aşama 8)
+    const okMeter = (m) => METERS[m] && (cfg.MELODY.V2.RHYTHMS[m] || []).some((p) => (p.LV ?? 0) <= rlv);
     const meter = opts.meter && okMeter(opts.meter) ? opts.meter : pick(L.METERS.filter(okMeter));
     if (!meter) break;
     const measures = L.MEASURES[0] + Math.floor(rng() * (L.MEASURES[1] - L.MEASURES[0] + 1));
@@ -2073,7 +2074,7 @@ export function generateMelodyV2(opts = {}) {
     const copy = [], noBarTie = [];
     if (li === 1 && measures >= 3) copy[1] = 0;
     if (li >= 2 && measures === 4) { copy[2] = 0; noBarTie.push(1); }
-    const rh = pickRhythmV2({ meter, levelIdx: li, measures, notes: L.NOTES, copy, noBarTie, rng, cfg, mix: L.MIX || null });
+    const rh = pickRhythmV2({ meter, levelIdx: rlv, measures, notes: L.NOTES, copy, noBarTie, rng, cfg, mix: L.MIX || null });
     if (!rh || rh.dist) continue;
     const { notes: ev, rests } = rhythmEvents(rh.ms, meter);
     const chords = harmonyPlan({ level, mode, measures, meter, rng, cfg });
@@ -3041,6 +3042,7 @@ export function validateConfig(cfg) {
     num(L.MAX_LEAP, 1, 5, `${p}.MAX_LEAP`);
     num(L.AMBITUS, 2, 9, `${p}.AMBITUS`);
     num(L.ARPEGGIO, 0, 1, `${p}.ARPEGGIO`);
+    if (L.RHYTHM_LV !== undefined) num(L.RHYTHM_LV, 0, 2, `${p}.RHYTHM_LV`);
     mixCheck(L.MIX, p);
   }
   for (const key of ['major', 'minor']) {

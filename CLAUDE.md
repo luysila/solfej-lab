@@ -556,3 +556,11 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   olduğu için) dolguyu kaldırıyordu → koyu modda koyu zemin üzerinde koyu yazı; seçili sekme, alt sekme, seçili çip ve sekmelerde hover'da
   dolgu ve yazı rengi korunur (kontrast açık 10,5:1, koyu 10:1). Başlıklardaki dalgalı çizgi kaldırıldı (kıvılcım ✦ kaldı). Telefonda alt
   çubuktaki kısa düğme adı iki satıra inebilir. e2e Y: hover kontrastı, tek satır menü, tam genişlik, dalgalı çizgi yok; `ONLY=5`.
+- **Aşama 8 geliştirici ayarlarında "Ezgi" ve "Ritim" sekmeleri** (js/settings.js `EZGI_GROUPS`, `RITIM_GROUPS`; yalnız geliştirici, `devOnly`):
+  Ezgi: Genel (motor, çalım, yeniden dinleme, tonik akoru ve sonrası, tempo, yavaşlatma, kayıt, sekans) · Seviye: Başlangıç / Orta / İleri
+  (ölçü ve nota aralığı, sıçrama sınırı, çevre, izinli ritim düzeyi `V2.LEVELS.*.RHYTHM_LV` (yeni; varsayılan seviyenin sırası, üretici bunu
+  kullanır), karışım MIX, ton türleri, ölçüler, arpej) · Sınav · Puanlama · Dinleme ve bölütleme · Geri bildirim. Ritim: Genel · Seviyeler · Sınav
+  · Toleranslar · Bitiş ve zaman aşımı · Ses ve titreşim. Her alanın altında kısa açıklama (`help` → `.field-help`); yeni alan türü `pair`
+  ([en az, en çok]) ve sayı değerli seçim (`num`). Her sekmenin başında "Bu sekmeyi varsayılana dön" (yalnız MELODY ya da RHYTHM kişisel
+  ayarlarını siler → temele, geliştiricide v2 / ritim açık). Eski "Ezgi tekrarı" ve "Ritim tekrarı" grupları Standart sınav sekmesinden
+  kaldırıldı. Değişiklikler "Kaydet ve uygula" + "Yayın ayarlarını indir" ile ayarlar.json'a. e2e N.

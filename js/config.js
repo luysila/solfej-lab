@@ -282,9 +282,10 @@ export const CONFIG = {
       LEVELS: {
         // başlangıç (istek-7): bugünkü başlangıç ile orta arası: 6–8 nota, sıçrama ≤ 4'lü, tonik arpeji olabilir; MIX: her ezgide 1–2 ölçüde
         // LV1 öğesi (sekizlik çifti ya da noktalı dörtlük + sekizlik; sus, bağ, onaltılık yok)
-        baslangic: { MEASURES: [2, 2], NOTES: [6, 8], METERS: ['4/4', '3/4'], MODES: ['major', 'minor'], MAX_LEAP: 3, AMBITUS: 5, ARPEGGIO: 0.3, MIX: { LV: 1, MIN: 1, MAX: 2 } },
-        orta:      { MEASURES: [3, 4], NOTES: [8, 10], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 4, AMBITUS: 5, ARPEGGIO: 0.5 },
-        ileri:     { MEASURES: [4, 4], NOTES: [10, 16], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 5, AMBITUS: 7, ARPEGGIO: 0.5 },
+        // RHYTHM_LV: izinli ritim düzeyi (MELODY.V2.RHYTHMS'teki LV; istek-7 Aşama 8'de ayarlanabilir oldu, varsayılan seviyenin sırası)
+        baslangic: { MEASURES: [2, 2], NOTES: [6, 8], METERS: ['4/4', '3/4'], MODES: ['major', 'minor'], MAX_LEAP: 3, AMBITUS: 5, ARPEGGIO: 0.3, RHYTHM_LV: 0, MIX: { LV: 1, MIN: 1, MAX: 2 } },
+        orta:      { MEASURES: [3, 4], NOTES: [8, 10], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 4, AMBITUS: 5, ARPEGGIO: 0.5, RHYTHM_LV: 1 },
+        ileri:     { MEASURES: [4, 4], NOTES: [10, 16], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 5, AMBITUS: 7, ARPEGGIO: 0.5, RHYTHM_LV: 2 },
       },
       // Gizli akor yürüyüşleri (çalınmaz; ezginin güçlü vuruşları bu akorların seslerinden). LV: en az bu seviyede (0 başlangıç, 1 orta, 2 ileri)
       PROGRESSIONS: {
@@ -745,6 +746,8 @@ export const CONFIG = {
     histDrills: 'Alıştırma',
     tagDrill: 'Alıştırma',
     tagMelody: 'Ezgi',
+    setTabEzgi: 'Ezgi',
+    setTabRitim: 'Ritim',
     // Ezgi laboratuvarı (geliştirici sitesi, istek-5 Aşama 6)
     LAB: {
       nav: 'Laboratuvar',

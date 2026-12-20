@@ -689,3 +689,9 @@ html[data-app-mode="kullanici"] .only-dev { display: none !important; }
 
 #sec-lab .lab-seed { width: 120px !important; flex: 0 0 120px; }
 #sec-lab .lab-note-row .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* Ayar alanlarının kısa açıklaması ve [en az, en çok] alanı (istek-7 Aşama 8; Ezgi / Ritim sekmeleri, geliştirici) */
+.field-help { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; line-height: 1.35; font-weight: 400; }
+.pair-box { display: flex; align-items: center; gap: 6px; }
+.pair-box input { width: 5.5em; }
+.section-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; justify-content: space-between; }
