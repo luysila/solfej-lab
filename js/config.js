@@ -562,7 +562,7 @@ export const CONFIG = {
       btnPlay: '▶ Dinle',
       btnDone: '■ Bitirdim',
       btnReplay: '↻ Tekrar çal',
-      btnRetry: '↻ Aynı ritmi tekrar dene',
+      btnRetry: '↻ Tekrar dene',       // aynı ritim; en iyi deneme sayılır
       btnNext: 'Sonraki →',
       btnStop: '■ Durdur',
       scoreTotal: 'Puan',

@@ -585,6 +585,7 @@ html[data-theme="yeni"] .ritim-pad-note { display: flex; justify-content: space-
 html[data-theme="yeni"] .ritim-count { font-variant-numeric: tabular-nums; font-weight: 700; }
 html[data-theme="yeni"] .ritim-staff { display: block; width: 100%; min-height: 90px; border-radius: 12px; background: var(--surface); }
 html[data-theme="yeni"] .ritim-timeline { display: block; width: 100%; height: 78px; margin-top: 8px; border-radius: 12px; background: var(--surface); }
+html[data-theme="yeni"] .ritim-tries { margin: 8px 0 0; }
 html[data-theme="yeni"] .ritim-tries[hidden] { display: none; }
 /* Telefon: Vur alanı ekranın alt yarısı */
 @media (max-width: 600px) {

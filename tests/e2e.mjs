@@ -1,6 +1,6 @@
 // Solfej Lab — gerçek Chromium (headless) uçtan uca testi
 //  Çalıştırma: bir kez `npm install` ve `npx playwright install chromium`, sonra `npm run e2e`
-//  Tek senaryo: `ONLY=A npm run e2e` (A tam sınav · B Tone/VexFlow taklidi · C sınav provası · D telefon · E zorlanan şarkıcı
+//  Tek senaryo: `ONLY=A npm run e2e` (R ritim tekrarı; V ritim ekran görüntüleri → docs/tasarim/sonuc-4/) (A tam sınav · B Tone/VexFlow taklidi · C sınav provası · D telefon · E zorlanan şarkıcı
 //               · F 6 sn −60 sent pes, sonra düzeltme · G arayüz adlarını sayfada düzenleme · H bölümler, menü, duraklatma · I görünüm seçici · J kendi sınavın · K alıştırma · L kısayollar · M telefon/tablet
 //               · O düzen, koyu mod, görünür düzeltmeler (istek-4 A) · Y yeni tema · Z kullanıcı sitesi (klasik) parmak izi · N iki site: kullanıcı sitesinde geliştirici sekmeleri yok, ayarlar.json uygulanıyor; geliştiricide yayın ayarları)
 //  • A–M geliştirici sitesinde (gelistirici/index.html) çalışır: ayar paneli, ad düzenleme ve konsol API'si orada.
@@ -2156,6 +2156,65 @@ if (run('R')) {
     assert.deepEqual([u.sec, u.flag, u.links, u.enabled], [false, false, 0, false]);
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
+  }
+}
+
+// ═══ SENARYO V: istek-6 ritim tekrarı ekran görüntüleri → docs/tasarim/sonuc-4/ (yalnız ONLY=V ile; yazı tipleri ağdan) ═══
+// Ritim ekranı (kurulum, vurma) ve sonuç ekranı: açık / koyu × masaüstü / telefon.
+if (process.env.ONLY && ONLY.includes('V')) {
+  log('V) istek-6 ekran görüntüleri → docs/tasarim/sonuc-4/');
+  const DOC = path.join(ROOT, 'docs', 'tasarim', 'sonuc-4');
+  fs.mkdirSync(DOC, { recursive: true });
+  const cfg = { ...FAST, RHYTHM: { ...RFAST, ENABLED: true }, MELODY: { EXAM_COUNT: 0 }, AUDIO: { ...FAST.AUDIO, MOBILE_FIX: false } };
+  const sizes = [
+    ['masaustu', { viewport: { width: 1440, height: 900 } }],
+    ['telefon', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }],
+  ];
+  const hide = (page) => page.evaluate(() => { document.getElementById('notice').hidden = true; document.getElementById('alert').hidden = true; });
+  for (const [mode, scheme] of [['acik', 'light'], ['koyu', 'dark']]) {
+    for (const [size, dev] of sizes) {
+      const context = await browser.newContext({ ...dev, colorScheme: scheme, permissions: ['microphone'] });
+      await context.addInitScript(SINGER);
+      await context.addInitScript(`(() => { try { if (!sessionStorage.getItem('__init')) { sessionStorage.setItem('__init', '1'); localStorage.clear();
+        localStorage.setItem('solfejlab.dev.config.v1', ${JSON.stringify(JSON.stringify(cfg))}); } } catch (e) {} })();`);
+      await context.route(/cdn.jsdelivr.net|unpkg.com|esm.sh|tonejs.github.io/, (r) => r.abort());
+      await context.route(/\/ayarlar\.json(\?|$)/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
+      const page = await context.newPage();
+      await page.goto(`${BASE}?debug&seed=31#ritim`);
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'yeni');
+      await page.evaluate(() => document.fonts.ready);
+      await page.addScriptTag({ content: TAPPER });
+      await page.click('#ritimSetup .cx-row:nth-child(1) .cx-chip:nth-child(4)', { force: true });   // İleri
+      await hide(page);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(DOC, `${size}-${mode}-kurulum.png`) });
+      // Vurma ekranı: vurucu kapalıyken (görüntü için), sonra yeniden çal ve vur
+      await page.evaluate(() => { window.__tapper.on = false; });
+      await page.click('#ritimStart', { force: true });
+      await page.waitForFunction(() => window.__dbg.ritim()?.phase === 'tapping', null, { timeout: 40000 });
+      await hide(page);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: path.join(DOC, `${size}-${mode}-vur.png`) });
+      log('  ', `${size}-${mode}-vur`);
+      // Sonuç: bir vuruş eksik, hafif kaymalı, noktalı ritim eşit (açıklamalar görünsün)
+      await page.evaluate(() => Object.assign(window.__tapper, { on: true, jitter: 0.18, speed: 0.9, skip: 4, seed: 11, armed: false }));
+      await page.click('#ritimDone', { force: true });
+      await page.waitForFunction(() => window.__dbg.ritim()?.phase === 'result', null, { timeout: 10000 });
+      await page.click('#ritimRetry', { force: true });
+      await page.waitForFunction(() => window.__dbg.ritim()?.phase === 'result' && window.__dbg.ritim().last.tries === 2, null, { timeout: 40000 });
+      await hide(page);
+      await page.waitForTimeout(400);
+      if (!dev.hasTouch) await page.mouse.move(dev.viewport.width / 2, dev.viewport.height - 4);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: path.join(DOC, `${size}-${mode}-sonuc.png`) });
+      log('  ', `${size}-${mode}-sonuc`);
+      if (size === 'telefon') {
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: path.join(DOC, `${size}-${mode}-sonuc-2.png`) });
+      }
+      await context.close();
+    }
   }
 }
 

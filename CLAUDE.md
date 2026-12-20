@@ -482,7 +482,7 @@ Uçtan uca: senaryo O (Bölüm A).
   seviye ve sayı sağdaki sütunda, dar ekranda kartın üstünde (istekteki "yan panel"; ⋮ çekmecesine taşınmadı). Büyük "▶ Dinle", büyük Vur alanı
   (telefonda ekranın %42'si, vururken görünür bölgeye kaydırılır; çalarken ve vururken "Önceki testlerim" düğmesi gizli: `html[data-ritim-busy]`).
   Sonuç: puan, ritim portesi, zaman çizelgesi (staff.js `drawTapTimeline`: hedef vuruşlar üstte, senin vuruşların altta, öğrencinin temposuyla
-  hizalı; tam yeşil, kısmi sarı, uzak soluk, atlanan boş daire, fazla ×; kırmızı yok), en fazla 3 açıklama, "↻ Aynı ritmi tekrar dene" (en iyi
+  hizalı; tam yeşil, kısmi sarı, uzak soluk, atlanan boş daire, fazla ×; kırmızı yok), en fazla 3 açıklama, "↻ Tekrar dene" (aynı ritim; en iyi
   deneme sayılır, "2. deneme · en iyin 92") ve "Sonraki →". Tek ritim / 5 / 10 / "Ben durdurana kadar"; son kurulum `solfejlab.ui.v1` → `ritim`.
   Geliştirici sitesinde başlıkta tempo ve kalıplar. Tanılama: `__dbg.ritim()`, `__dbg.ritimTap()`.
 - **Sınav**: standart sınavın sonunda (ezgi bölümünden sonra) "Ritim tekrarı", `RHYTHM.EXAM_COUNT` (0 = yok; geliştirici açar), `EXAM_LEVEL` orta.
