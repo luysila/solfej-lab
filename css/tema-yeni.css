@@ -557,3 +557,43 @@ html[data-theme="yeni"] .ezgi-tries { margin: -4px 0 8px; font-size: 14px; }
 @media (min-width: 1100px) {
   html[data-theme="yeni"][data-app-mode="gelistirici"] .top > #menuList a { padding-inline: 9px; font-size: 13.5px; }
 }
+
+/* ── istek-6: ritim tekrarı ──
+   #ritim bölümü (serbest çalışma; geniş ekranda seviye seçimi sağdaki panelde) ve sınavın sonundaki "Ritim tekrarı" (kart sınav
+   bölümüne taşınır; html[data-ritim-exam]). Görünürlük: html[data-ritim] (yeni tema + RHYTHM.ENABLED). Renkler paletten. */
+html:not([data-ritim]) .only-ritim { display: none !important; }
+html[data-theme="yeni"] #sec-ritim:not([hidden]) { display: grid; gap: var(--gap, 16px); max-width: 1080px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+html[data-theme="yeni"] .ritim-layout { display: grid; gap: var(--gap, 16px); align-items: start; }
+@media (min-width: 1100px) {
+  html[data-theme="yeni"] .ritim-layout { grid-template-columns: minmax(0, 1fr) 300px; }
+  html[data-theme="yeni"] .ritim-side { grid-column: 2; grid-row: 1; }
+  html[data-theme="yeni"] .ritim-main { grid-column: 1; grid-row: 1; }
+}
+html[data-theme="yeni"] .ritim-side .ezgi-setup .cx-label { flex-basis: 100%; }
+html[data-theme="yeni"] .ritim-pad-wrap { display: grid; gap: 6px; margin: 4px 0 12px; }
+html[data-theme="yeni"] .ritim-pad-wrap[hidden] { display: none; }
+html[data-theme="yeni"] .ritim-pad {
+  display: grid; place-items: center; min-height: 200px; border-radius: 22px; cursor: pointer; user-select: none; -webkit-user-select: none;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; background: var(--beige); border: 2px solid var(--stroke-strong);
+  font: 800 44px var(--font-head); color: var(--ink); letter-spacing: .02em; transition: background-color 60ms linear, transform 60ms linear;
+}
+html[data-theme="yeni"] .ritim-pad:focus-visible { outline: 3px solid var(--mustard); outline-offset: 3px; }
+html[data-theme="yeni"] .ritim-pad[aria-disabled="true"] { opacity: .45; cursor: default; }
+html[data-theme="yeni"] .ritim-pad.hit { animation: ritim-hit 140ms ease-out; }
+@keyframes ritim-hit { 0% { background: var(--mustard); color: var(--on-mustard); transform: scale(.985); } 100% { background: var(--beige); transform: none; } }
+html[data-theme="yeni"] .ritim-pad-note { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+html[data-theme="yeni"] .ritim-count { font-variant-numeric: tabular-nums; font-weight: 700; }
+html[data-theme="yeni"] .ritim-staff { display: block; width: 100%; min-height: 90px; border-radius: 12px; background: var(--surface); }
+html[data-theme="yeni"] .ritim-timeline { display: block; width: 100%; height: 78px; margin-top: 8px; border-radius: 12px; background: var(--surface); }
+html[data-theme="yeni"] .ritim-tries[hidden] { display: none; }
+/* Telefon: Vur alanı ekranın alt yarısı */
+@media (max-width: 600px) {
+  html[data-theme="yeni"] .ritim-pad { min-height: 42vh; font-size: 40px; }   /* ekranın alt yarısı (vururken görünür bölgeye kaydırılır) */
+}
+/* Çalarken ve vururken "Önceki testlerim" düğmesi gizli (Vur alanının üstüne binip vuruş yutmasın) */
+html[data-theme="yeni"][data-ritim-busy] #historyFab { display: none; }
+/* Sınavın ritim bölümü: sınavın çalışma alanı ve ana düğmeleri yerine ritim kartı */
+html[data-theme="yeni"][data-ritim-exam] #sec-exam > .ws-slot,
+html[data-theme="yeni"][data-ritim-exam] #examControls .mainbar { display: none !important; }
+@media (min-width: 1100px) { html[data-theme="yeni"] #sec-exam > .ritim-card { grid-column: 1; grid-row: 2; } }
+html[data-theme="yeni"] #sec-exam > .ritim-card { margin-bottom: 16px; }

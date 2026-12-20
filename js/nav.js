@@ -12,6 +12,8 @@ import { setExamTab } from './custom.js';
 import { storageGet, storageSet } from './settings.js';
 import { leaveEzgi, render as renderEzgi } from './ezgi.js';
 import { leaveLab, renderLab } from './ezgi-lab.js';
+import { leaveRitim, render as renderRitim } from './ritim.js';
+import { rhythmEnabled } from './pure.js';
 import { IS_DEV } from './config.js';
 
 /** Adres → bölüm. "kendi-sinavim" Sınav bölümünü "Kendi sınavını hazırla" sekmesiyle açar. */
@@ -19,6 +21,7 @@ export const SECTIONS = {
   'ana-sayfa': 'sec-home', sinav: 'sec-exam', 'kendi-sinavim': 'sec-exam', serbest: 'sec-practice', alistirma: 'sec-practice',
   gecmis: 'sec-history', ayarlar: 'sec-settings', yardim: 'sec-help', ezgi: 'sec-ezgi',
   'ezgi-lab': 'sec-lab',                            // yalnız geliştirici sitesinde (istek-5 Aşama 6)
+  ritim: 'sec-ritim',                               // ritim tekrarı (istek-6; yeni tema + RHYTHM.ENABLED)
 };
 export const SECTION_ORDER = ['ana-sayfa', 'sinav', 'serbest', 'gecmis', 'ayarlar', 'yardim'];
 export const UI_STATE_KEY = 'solfejlab.ui.v1';     // arayüz durumu (son bölüm …); kayıt biçimi değişirse sürümü artır
@@ -44,7 +47,9 @@ export function showSection(key) {
   const yeni = isYeniTema();
   if (!yeni && key === 'ezgi') key = 'ana-sayfa';        // ezgi yalnız yeni temada (istek-4 B4)
   if (key === 'ezgi-lab' && !IS_DEV) key = 'ana-sayfa';   // Ezgi laboratuvarı yalnız geliştirici sitesinde
+  if (key === 'ritim' && !rhythmEnabled()) key = 'ana-sayfa';   // ritim tekrarı kapalıysa (kullanıcı sitesi) ana sayfa
   if (key !== 'ezgi') leaveEzgi();                   // serbest ezgi çalışması bölümden çıkınca durur
+  if (key !== 'ritim') leaveRitim();                 // serbest ritim çalışması bölümden çıkınca durur
   if (key !== 'ezgi-lab' && currentSection === 'ezgi-lab') leaveLab();
   if (yeni && key === 'gecmis') { showSection('ana-sayfa'); history.replaceState(null, '', `${location.pathname}${location.search}#ana-sayfa`); toggleHistoryPop(true); return; }
   const home = yeni && key === 'ana-sayfa';
@@ -76,6 +81,7 @@ export function showSection(key) {
   saveUiState({ section: key });
   if (key === 'ezgi') renderEzgi();
   if (key === 'ezgi-lab') renderLab();
+  if (key === 'ritim') renderRitim();
   placeYeniLayout();                                // yeni tema: seçenekler sağda ya da yan panelde (klasikte özgün yerinde)
   closeMenu();
   window.scrollTo(0, 0);

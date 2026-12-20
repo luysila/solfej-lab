@@ -2,6 +2,7 @@
 // Teşhis ekranı (sınav sonucu) ve "Önceki testlerim" (localStorage geçmişi, puan grafiği).
 
 import { CONFIG } from './config.js';
+import { RHYTHM_ISSUE_LABEL, rhythmSummary } from './pure.js';
 import { KINDS, KIND_DETAIL, KIND_LABEL, MELODY_ISSUE_LABEL, MINUS, TENDENCY_LABEL, clamp, isYeniTema, fmtSigned, melodySummary, normalizeHistory, tendencyOf } from './pure.js';
 import { biasRange, dateFmt, el, fmtDuration, lastDiag, nf0, nf1, nf2, nfMax1, prefersReducedMotion, session, setText, shortDay, showNotice, ui } from './ui.js';
 import { T, storageGet, storageRemove, storageSet } from './settings.js';
@@ -122,9 +123,30 @@ export function renderMelodySummary(sess) {
   }
   box.replaceChildren(el('h3', 'set-h3', T('MELODY.title')), head, list);
 }
+/** Teşhis ekranında ritim bölümü (istek-6; sınavda ritim tekrarı yapıldıysa) */
+export function renderRhythmSummary(sess) {
+  const box = document.getElementById('sumRhythm');
+  if (!box) return;
+  const res = sess?.rhythm?.results || [];
+  box.hidden = !res.length || !isYeniTema();
+  if (box.hidden) { box.replaceChildren(); return; }
+  const s = rhythmSummary(res);
+  const head = el('p', 'sum-melody-head', `Puan ${s.total}${s.issue ? ` · en sık: ${RHYTHM_ISSUE_LABEL[s.issue]}` : ''}`);
+  const list = el('ol', 'sum-melody-list');
+  for (const r of res) {
+    const li = el('li');
+    li.append(el('b', null, `${r.title} — ${r.total}`));
+    const fb = el('ul', 'ezgi-feedback');
+    for (const t of r.fb) fb.append(el('li', null, t));
+    li.append(fb);
+    list.append(li);
+  }
+  box.replaceChildren(el('h3', 'set-h3', T('RHYTHM.title')), head, list);
+}
 export function showSummary() {
   renderSummary(lastDiag, session);
   renderMelodySummary(session);
+  renderRhythmSummary(session);
   ui.summaryPanel.hidden = false;
   renderHistory();
   ui.summaryPanel.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
@@ -223,6 +245,11 @@ export function historyItem(e) {
     tags.length = 0;
     tags.push(T('tagMelody'), `${e.answered} ezgi`);
   }
+  if (e.mode === 'ritim') {                         // serbest ritim çalışması (istek-6)
+    tags.length = 0;
+    tags.push(T('RHYTHM.tagRhythm'), `${e.answered} ritim`, ...(e.rhythm?.issue ? [`en sık: ${RHYTHM_ISSUE_LABEL[e.rhythm.issue] ?? e.rhythm.issue}`] : []));
+  }
+  if (e.rhythm && e.mode !== 'ritim') tags.push(`ritim ${e.rhythm.total}`);   // sınavın ritim bölümü (eski kayıtlarda yok)
   if (e.melody) tags.push(`ezgi ${e.melody.total} (perde ${e.melody.pitch} · ritim ${e.melody.rhythm})`);   // eski kayıtlarda yok
   meta.append(...tags.map((t) => el('span', null, t)));
   const score = el('div', 'h-score');

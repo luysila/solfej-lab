@@ -1684,14 +1684,15 @@ if (run('O')) {
     const r = await page.evaluate(() => {
       const v = window.__rms.filter((x) => x > -70).sort((a, b) => a - b);
       return { ...{ done: window.__dbg.session.results.filter((x) => x.status === 'done').length, n: window.__dbg.session.results.length },
-        rmsMedian: v.length ? Math.round(v[Math.floor(v.length / 2)]) : null, interval: Math.round(window.__dbg.diagWin.meanIntervalMs * 10) / 10 };
+        rmsMedian: v.length ? Math.round(v[Math.floor(v.length / 2)]) : null, interval: Math.round(window.__dbg.diagWin.meanIntervalMs * 10) / 10,
+        hopMs: Math.round(window.__dbg.CONFIG.PITCH.WORKLET_HOP / (window.__dbg.sampleRate || 48000) * 10000) / 10 };
     });
     log('mobil algılama:', JSON.stringify({ ...early, ...r }));
     assert.deepEqual([early.mode, early.mobile, early.clarity, early.half], ['worklet', true, 0.72, true], 'AudioWorklet ölçümü, mobil profil, yarı çift yön');
     assert.ok(early.gate <= -50, `otomatik eşik sessiz odada düşük (${early.gate} dBFS)`);
     assert.ok(r.rmsMedian <= -42 && r.rmsMedian >= -48, `şarkıcı ≈ −45 dBFS (${r.rmsMedian})`);
     assert.equal(r.done, r.n, '−45 dBFS ses bütün sorularda doğru algılandı');
-    assert.ok(r.interval > 15 && r.interval < 30, 'sabit ölçüm adımı ≈ 21 ms');
+    assert.ok(Math.abs(r.interval - r.hopMs) < 0.35 * r.hopMs, `sabit ölçüm adımı ≈ WORKLET_HOP / örnekleme hızı (${r.hopMs} ms; 48 kHz'de ≈ 21, 96 kHz'de ≈ 11)`);
     // Tanılama paneli ve kaydı (yalnız sayılar)
     await go(page, 'sinav');
     await page.evaluate(() => { document.getElementById('diagPanel').open = true; });
@@ -1990,6 +1991,170 @@ if (run('Q')) {
     const { context, page } = await openPage('offline', { ...FAST }, { site: 'user', hash: 'ezgi-lab', width: 1280, height: 900 });
     const u = await page.evaluate(() => ({ hash: location.hash, shown: !document.getElementById('sec-lab').hidden, link: getComputedStyle(document.querySelector('a[data-sec="ezgi-lab"]')).display }));
     assert.deepEqual([u.shown, u.link], [false, 'none'], 'kullanıcı sitesinde laboratuvar yok');
+    await context.close();
+  }
+}
+
+// ═══ SENARYO R: Ritim tekrarı (istek-6): dokunarak; masaüstünde Boşluk, telefonda dokunma; sınavın ritim bölümü; kullanıcı sitesi ═══
+const RFAST = { TEMPO_MIN: 100, TEMPO_MAX: 110, PLAY_COUNT: 1, EXAM_PLAY_COUNT: 1, END_SILENCE_MS: 900 };
+/** Sanal vurucu: ritim "vur" aşamasına geçince vuruşları sayfa içinde zamanlar (klavye: Boşluk olayı · dokunma: pointerdown).
+ *  jitter: vuruşun ±kesri (rastgele) · speed: tempo katsayısı (0,8 = %20 hızlı) · skip: atlanan vuruş · extraAt: fazladan vuruş (dörtlük) */
+const TAPPER = `(() => {
+  window.__tapper = { on: true, mode: 'key', jitter: 0, speed: 1, skip: null, extraAt: null, seed: 7, armed: false, fired: 0 };
+  setInterval(() => {
+    const T = window.__tapper, st = window.__dbg?.ritim?.();
+    if (!st || st.phase !== 'tapping') { T.armed = false; return; }
+    if (T.armed || !T.on) return;
+    T.armed = true;
+    let x = T.seed >>> 0; const rnd = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; };
+    const rh = st.rh, msPerQ = 60000 / rh.tempo / rh.beat * T.speed, beatMs = msPerQ * rh.beat;
+    const tap = () => {
+      T.fired++;
+      if (T.mode === 'pointer') document.getElementById('ritimPad').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+      else window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
+    };
+    const times = rh.notes.map((n, i) => (i === T.skip ? null : 400 + n.start * msPerQ + (i ? (rnd() * 2 - 1) * T.jitter * beatMs : 0))).filter((t) => t != null);
+    if (T.extraAt != null) times.push(400 + T.extraAt * msPerQ);
+    for (const t of times) setTimeout(tap, t);
+  }, 20);
+})();`;
+const ritimState = (page) => page.evaluate(() => {
+  const s = window.__dbg.ritim?.(), g = (id) => document.getElementById(id);
+  return { phase: s?.phase ?? null, total: s?.last?.total, fb: [...g('ritimFeedback').children].map((li) => li.textContent), tries: g('ritimTries').hidden ? '' : g('ritimTries').textContent,
+    staffH: g('ritimStaff').clientHeight, lineH: g('ritimTimeline').clientHeight, title: g('ritimTitle').textContent };
+});
+if (run('R')) {
+  log('R) Ritim tekrarı');
+  // 1) Masaüstü: menüde "Ritim"; ±%15 kayma, genel %20 hızlı → yüksek puan; Boşluk tuşu (gerçek klavye) vuruş sayılır
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, RHYTHM: { ...RFAST } }, { theme: 'yeni', hash: 'ritim', width: 1280, height: 900, rhythm: true });
+    await page.addScriptTag({ content: TAPPER });
+    const vis = await page.evaluate(() => ({ sec: !document.getElementById('sec-ritim').hidden, link: getComputedStyle(document.querySelector('#menuList a[data-sec="ritim"]')).display !== 'none',
+      flag: document.documentElement.dataset.ritim !== undefined, hint: document.getElementById('ritimStatus').textContent }));
+    log('ritim bölümü:', JSON.stringify(vis));
+    assert.deepEqual([vis.sec, vis.link, vis.flag], [true, true, true]);
+    assert.equal(vis.hint, 'Dinle, sonra aynı ritmi vur.');
+    await page.click('#ritimSetup .cx-row:nth-child(1) .cx-chip:nth-child(3)');   // Orta (1. çocuk etiket)
+    await page.click('#ritimSetup .cx-row:nth-child(2) .cx-chip:nth-child(5)');   // Ben durdurana kadar
+    await page.evaluate(() => Object.assign(window.__tapper, { jitter: 0.15, speed: 0.8 }));
+    await page.click('#ritimStart');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'playing', null, 10000);
+    const pl = await page.evaluate(() => ({ pad: !document.getElementById('ritimPadWrap').hidden, mic: !!window.__dbg.micStream }));
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'result', null, 30000);
+    const r1 = await ritimState(page);
+    const sc1 = await page.evaluate(() => { const l = window.__dbg.ritim().last; return { missed: window.__dbg.ritim().rh && l, ratio: null }; });
+    const tr = await page.evaluate(() => +(window.__dbg.ritimScore?.()?.tempoRatio ?? 0).toFixed(2));
+    log('ritim (±%15, %20 hızlı):', JSON.stringify({ ...r1, pl, tr }));
+    assert.ok(pl.pad, 'çalarken Vur alanı görünür (soluk)');
+    assert.ok(r1.total >= 80, `kaymalı ve hızlı vuruş yüksek puan (${r1.total})`);
+    assert.ok(r1.staffH > 40 && r1.lineH > 40, 'ritim portesi ve zaman çizelgesi çizildi');
+    assert.ok(tr > 0.7 && tr < 0.92, `tempo oranı ~0,8 (${tr})`);
+    void sc1;
+    await page.screenshot({ path: `${OUT}/r-1-sonuc.png` });
+    // 2) Aynı ritmi tekrar dene: bir vuruş eksik → atlama cümlesi; en iyi deneme sayılır
+    await page.evaluate(() => Object.assign(window.__tapper, { jitter: 0.05, speed: 1, skip: 2 }));
+    await page.click('#ritimRetry');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'result' && window.__dbg.ritim().last.tries === 2, null, 30000);
+    const r2 = await ritimState(page);
+    log('ritim (bir vuruş eksik):', JSON.stringify(r2));
+    assert.ok(r2.fb.includes('3. vuruşu atladın.'), r2.fb.join(' | '));
+    assert.match(r2.tries, /^2\. deneme · en iyin \d+$/);
+    assert.equal(+r2.tries.match(/\d+$/)[0], Math.max(r1.total, r2.total), 'en iyi deneme sayılır');
+    // 3) Gerçek klavye: Boşluk tuşuna basmak vuruş sayılır (kısayol çalışmaz, sayfa kaymaz)
+    await page.evaluate(() => { window.__tapper.on = false; });
+    await page.click('#ritimNext');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'tapping', null, 20000);
+    const nNotes = await page.evaluate(() => window.__dbg.ritim().notes);
+    for (let k = 0; k < 2; k++) { await page.keyboard.press('Space'); await page.waitForTimeout(250); }
+    await page.keyboard.press('Enter');
+    const kb = await page.evaluate(() => ({ taps: window.__dbg.ritim().taps, paused: window.__dbg.paused, y: scrollY, count: document.getElementById('ritimCount').textContent }));
+    log('gerçek klavye:', JSON.stringify(kb));
+    assert.equal(kb.taps, 3, 'Boşluk ve Enter vuruş sayılır');
+    assert.equal(kb.count, `3 / ${nNotes}`);
+    await page.click('#ritimDone');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'result', null, 5000);
+    // 4) Durdur → geçmiş kaydı (her ritmin en iyisi)
+    await page.click('#ritimStop');
+    const h = await page.evaluate(() => JSON.parse(localStorage.getItem(window.__key('history.v1')) || '[]').at(-1));
+    log('ritim geçmiş kaydı:', JSON.stringify({ mode: h?.mode, score: h?.score, rhythm: h?.rhythm }));
+    assert.equal(h.mode, 'ritim');
+    assert.equal(h.answered, 2);
+    assert.equal(h.rhythm.tries, 3);
+    const weak = await page.evaluate(() => JSON.parse(localStorage.getItem(window.__key('zayif.v1')) || '{}'));
+    log('zorlanılan:', JSON.stringify(Object.keys(weak.items || {})));
+    // Kendi sınavını hazırla: ritim satırları (sayı, seviye, çalım, tempo, tolerans) ve özet
+    await page.evaluate(() => { location.hash = 'kendi-sinavim'; });
+    await waitFor(page, () => !document.getElementById('sec-exam').hidden, null, 5000);
+    const plus = page.locator('#cxRhythmCount + button');
+    await plus.click(); await plus.click();
+    await page.click('[data-text="cxRhythmTol"] ~ .chips-row [data-value="siki"]');
+    const cx = await page.evaluate(() => ({ n: document.getElementById('cxRhythmCount').textContent, sum: document.querySelector('.cx-sum')?.textContent,
+      rows: ['cxRhythmCount', 'cxRhythmLevel', 'cxRhythmPlays', 'cxRhythmTempo', 'cxRhythmTol'].every((k) => { const l = document.querySelector(`.cx-label[data-text="${k}"]`); return l && l.offsetParent !== null; }) }));
+    log('kendi sınavı (ritim):', JSON.stringify(cx));
+    assert.equal(cx.n, '2');
+    assert.ok(cx.rows, 'ritim satırları görünür');
+    assert.match(cx.sum, /\+ 2 ritim/);
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 5) Telefon: dokunma (pointerdown), Vur alanı ekranın alt yarısı, taşma yok
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, RHYTHM: { ...RFAST } }, {
+      theme: 'yeni', hash: 'ritim', mobileFix: true, rhythm: true,
+      device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+    });
+    await page.addScriptTag({ content: TAPPER });
+    await page.evaluate(() => Object.assign(window.__tapper, { mode: 'pointer', jitter: 0.1 }));
+    await page.click('#ritimStart');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'tapping', null, 20000);
+    const pad = await page.evaluate(() => { const r = document.getElementById('ritimPad').getBoundingClientRect(), bar = document.querySelector('#ritimCard .mainbar').getBoundingClientRect(); return { h: Math.round(r.height), vh: innerHeight, above: r.bottom <= bar.top + 1, fab: getComputedStyle(document.getElementById('historyFab')).display }; });
+    await page.screenshot({ path: `${OUT}/r-2-telefon-vur.png` });
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'result', null, 30000);
+    const r = await ritimState(page);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    log('ritim (telefon):', JSON.stringify({ ...r, pad, over }));
+    assert.ok(pad.h >= 0.4 * pad.vh, `Vur alanı büyük (${pad.h}/${pad.vh})`);
+    assert.ok(pad.above, 'Vur alanı alttaki düğme çubuğunun üstünde, tamamı görünür');
+    assert.equal(pad.fab, 'none', 'Önceki testlerim düğmesi vururken gizli');
+    assert.ok(r.total >= 85, `dokunarak yüksek puan (${r.total})`);
+    assert.equal(over, 0);
+    await page.screenshot({ path: `${OUT}/r-3-telefon-sonuc.png` });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 6) Standart sınavın sonunda "Ritim tekrarı" → teşhis ekranında ritim sonuçları, geçmiş kaydında ritim
+  {
+    const { context, page, consoleMsgs } = await openPage('offline',
+      { ...FAST, QUESTION_COUNTS: { single: 1, double: 0, triple: 0 }, RHYTHM: { ...RFAST, EXAM_COUNT: 2, EXAM_LEVEL: 'baslangic' } },
+      { theme: 'yeni', hash: 'sinav', width: 1280, height: 900, rhythm: true });
+    await page.addScriptTag({ content: TAPPER });
+    const info = await page.textContent('#examInfo');
+    assert.match(info, /sonunda 2 ritim/);
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.ritim()?.ctx === 'exam', null, 30000);
+    const inExam = await page.evaluate(() => ({ card: document.getElementById('ritimCard').parentElement.id, ws: getComputedStyle(document.querySelector('#sec-exam > .ws-slot')).display, pause: document.getElementById('examPauseBtn').disabled }));
+    assert.equal(inExam.card, 'sec-exam', 'ritim kartı sınav bölümünde');
+    assert.equal(inExam.ws, 'none');
+    await waitFor(page, () => window.__dbg.state === 'SUMMARY' && !window.__dbg.ritim(), null, 60000);
+    const s = await page.evaluate(() => ({ sum: document.getElementById('sumRhythm').textContent, hidden: document.getElementById('sumRhythm').hidden,
+      hist: JSON.parse(localStorage.getItem(window.__key('history.v1')) || '[]').at(-1)?.rhythm, card: document.getElementById('ritimCard').parentElement.id }));
+    log('sınav ritim bölümü:', JSON.stringify(s));
+    assert.equal(s.hidden, false);
+    assert.match(s.sum, /Puan \d+/);
+    assert.ok(s.hist && s.hist.n === 2 && s.hist.total >= 85, 'geçmiş kaydında ritim özeti');
+    assert.equal(s.card, 'ritimMain', 'kart yerine döndü');
+    await page.screenshot({ path: `${OUT}/r-4-sinav-ritim.png`, fullPage: true });
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 7) Kullanıcı sitesi (yeni tema yayında, RHYTHM.ENABLED yok): "Ritim" görünmez, #ritim ana sayfaya döner
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', null, { site: 'user', hash: 'ritim', width: 1280, height: 900, published: { UI: { THEME: 'yeni' } } });
+    const u = await page.evaluate(() => ({ hash: location.hash, sec: !document.getElementById('sec-ritim').hidden, flag: document.documentElement.dataset.ritim !== undefined,
+      links: [...document.querySelectorAll('a[href="#ritim"]')].filter((a) => a.offsetParent !== null).length, enabled: window.__dbg.CONFIG.RHYTHM.ENABLED }));
+    log('kullanıcı sitesi (ritim kapalı):', JSON.stringify(u));
+    assert.deepEqual([u.sec, u.flag, u.links, u.enabled], [false, false, 0, false]);
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
 }

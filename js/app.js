@@ -40,6 +40,8 @@ import { applyColorMode, bindLayout } from './duzen.js';
 import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, listenDelayAfterReopen, melodySummary } from './pure.js';
 import { abortExamPart, bindEzgi, melodyFrame, melodyListening, recordingState, run as ezgiRun, startExamPart } from './ezgi.js';
 import { bindLab } from './ezgi-lab.js';
+import { abortExamPart as abortRhythmPart, bindRitim, onTap as ritimTap, rhythmState, startExamPart as startRhythmPart } from './ritim.js';
+import { rhythmEnabled, rhythmSummary } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { limiter } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
@@ -223,10 +225,17 @@ export function finishSession() {
   if (!session) return;
   // Yeni tema: sınavın sonunda "Ezgi tekrarı" bölümü (istek-4 B4). Bitince bu fonksiyon yeniden çağrılır.
   if (session.melodyRunning) { abortExamPart(); session.melodyRunning = false; }          // "Testi Bitir" ezgi bölümünde
+  else if (session.rhythmRunning) { abortRhythmPart(); session.rhythmRunning = false; }   // "Testi Bitir" ritim bölümünde
   else if (!session.drill && !session.aborted && !session.melodyDone && isYeniTema() && activeCfg().MELODY.EXAM_COUNT > 0) {
     session.melodyRunning = true;
     cancelFlow();
     startExamPart(session, () => { session.melodyRunning = false; session.melodyDone = true; finishSession(); });
+    return;
+  } else if (!session.drill && !session.aborted && !session.rhythmDone && rhythmEnabled(activeCfg()) && activeCfg().RHYTHM.EXAM_COUNT > 0) {
+    // Ritim tekrarı (istek-6): ezgi bölümünden sonra (varsa); bitince bu fonksiyon yeniden çağrılır
+    session.rhythmRunning = true;
+    cancelFlow();
+    startRhythmPart(session, () => { session.rhythmRunning = false; session.rhythmDone = true; finishSession(); });
     return;
   }
   setPausedState(false);
@@ -238,6 +247,7 @@ export function finishSession() {
   if (lastDiag && save && CONFIG.HISTORY.ENABLED && (!session.aborted || CONFIG.HISTORY.SAVE_UNFINISHED || (session.drill && !session.drill.count))) {
     const entry = makeHistoryEntry(session, lastDiag, cfg);
     if (session.melody?.results?.length) entry.melody = melodySummary(session.melody.results);   // ezgi sonuçları (eski kayıtlarda yok)
+    if (session.rhythm?.results?.length) entry.rhythm = rhythmSummary(session.rhythm.results);   // ritim sonuçları (istek-6)
     addHistory(entry);
   }
   recordWeak(session);                              // yeni tema: zorlanılan konular (sınav da kaydedilir; sınav soruları etkilenmez)
@@ -586,6 +596,7 @@ export function bindEvents() {
   bindDiag();                                       // geliştirici: algılama tanılama paneli (istek-4 A5)
   bindEzgi();                                       // yeni tema: ezgi tekrarı (istek-4 B4)
   bindLab();                                        // geliştirici: Ezgi laboratuvarı (istek-5 Aşama 6)
+  bindRitim();                                      // ritim tekrarı (istek-6)
   bindLayout();                                     // yeni tema: düzen (tutamaklar, kart sırası; kişisel düzen okunur)
   bindYeni();                                       // yeni tema: ana ekran "▶ Çal", "Önceki testlerim" paneli
   ui.startBtn.addEventListener('click', () => onStartExam({ repeat: examTab === 'custom' }));   // özel sekmedeki teşhis ekranında aynı özel sınav
@@ -770,7 +781,7 @@ function exposeApis() {
       get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
       get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
       get limiter() { return limiter; }, get halfDuplex() { return halfDuplex(); }, get lastReopenMs() { return lastReopenMs; },
-      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, ezgiRec: recordingState, get diagWin() { return diagWin; },
+      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, ezgiRec: recordingState, ritim: rhythmState, ritimTap, ritimScore: () => rhythmState()?.score, get diagWin() { return diagWin; }, get sampleRate() { return audioCtx?.sampleRate ?? null; },
     };
   }
 }   // exposeApis

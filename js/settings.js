@@ -4,6 +4,7 @@
 import { CONFIG, DEFAULT_CONFIG, IS_DEV, PUBLISHED_CONFIG_FILE, storageKey } from './config.js';
 import { INTERVAL_TYPES, MedianFilter, S, clamp, deepClone, deepFreeze, deepMerge, diffConfig, getPath, isPlainObject, midiName, pickOverrides, resolvePublished, sanitizeOverrides, setPath, textLeaves, textMaxLen, validateConfig } from './pure.js';
 import { refreshEzgi } from './ezgi.js';
+import { refreshRitim } from './ritim.js';
 import { applyOutputChain, audioCtx, masterGain, piano, preparePiano, resetPiano } from './audio.js';
 import { analyser, assignMedianFilter, medianFilter, refreshPitchProfile, settings, setupDetector } from './mic.js';
 import { applyCoachFont, applyTheme, buildTicks, el, examActive, fsm, mode, paintGaugeBackground, renderAll, renderConfigChip, renderDetectorChip, renderEngineChip, selectionChanged, session, setText, showNotice, tracker, ui, uiReady, updateFoldUi, updateHeaderText, updateThresholdUi } from './ui.js';
@@ -652,6 +653,7 @@ export function onConfigChanged(prev) {
   }
   applyOutputChain();                               // ses düzeyi ve sınırlayıcı (istek-4 A4)
   refreshEzgi();                                    // ezgi kurulumu ve adları (istek-4 B4)
+  refreshRitim();                                   // ritim tekrarı: görünürlük, kurulum ve adlar (istek-6)
   paintGaugeBackground();
   buildTicks();
   updateHeaderText();

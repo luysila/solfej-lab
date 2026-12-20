@@ -680,13 +680,14 @@ function drawRest(g, base, x, Y, bottom, color, half) {
  * notalar boş baş, soluk. opts.curve: [{ t, midi }] perde eğrisi. opts.view: 'notes' | 'curve' | 'both'. opts.romans: gizli
  * akorlar portenin altında. Söylenenler öğrencinin temposuyla hedef ritme oturtulur: q = (t − b) / a (scoreMelodyV2'nin
  * msPerQ ve offsetMs değerleri). Satıra sığmayan ölçüler alt satıra geçer.
+ * opts.percussion (ritim tekrarı, istek-6): tek çizgili ritim portesi (vurmalı anahtarı, donanım yok, saplar yukarı).
  */
 export function drawRhythmStaff(cv, mel, opts = {}) {
   if (!cv || !cv.clientWidth || !mel?.notes?.length) return;
   const css = getComputedStyle(document.documentElement);
   const col = (v, d) => css.getPropertyValue(v).trim() || d;
   const ink = col('--ink', '#161616'), okC = col('--ok', '#2E8B57'), midC = col('--mustard', '#F4BE2C'), soft = col('--muted', '#888');
-  const { score = null, segs = [], curve = null, view = 'both', romans = false, fold = true } = opts;
+  const { score = null, segs = [], curve = null, view = 'both', romans = false, fold = true, percussion = false } = opts;
   const nt = melodyNotation(mel), ev = nt.events, L = mel.measureLen;
   const map = makeStaffMap(mel.notes);
   const steps = mel.notes.map(staffStep);
@@ -700,7 +701,7 @@ export function drawRhythmStaff(cv, mel, opts = {}) {
   for (const e of ev) {
     if (e.kind !== 'note' || e.base >= 4) continue;
     const ref = e.beam ? groupAvg[e.beam].reduce((s, v) => s + v, 0) / groupAvg[e.beam].length : steps[e.ni];
-    e.up = ref < bottom + 4;
+    e.up = percussion || ref < bottom + 4;
   }
   // Yatay yerleşim: olay genişliği süreye göre (karekök), satırlara bölme, satırı yaymak (en çok 2,4 kat)
   const left = 6, right = 8, avail = W - left - right;
@@ -784,15 +785,20 @@ export function drawRhythmStaff(cv, mel, opts = {}) {
   for (const ln of lines) {
     const Y = (p) => Yl(ln, p);
     g.strokeStyle = ink; g.globalAlpha = 0.6; g.lineWidth = 1;
-    for (let k = 0; k <= 8; k += 2) { const y = Math.round(Y(bottom + k)) + 0.5; g.beginPath(); g.moveTo(left, y); g.lineTo(ln.xEnd, y); g.stroke(); }
+    // Ritim portesi: tek çizgi; ölçü çizgileri çizginin biraz üstünden altına
+    const [bTop, bBot] = percussion ? [bottom + 6, bottom + 2] : [bottom + 8, bottom];
+    for (let k = percussion ? 4 : 0; k <= (percussion ? 4 : 8); k += 2) { const y = Math.round(Y(bottom + k)) + 0.5; g.beginPath(); g.moveTo(left, y); g.lineTo(ln.xEnd, y); g.stroke(); }
     for (const [k, x] of ln.bars.entries()) {
       const last = ln === lines.at(-1) && k === ln.bars.length - 1;
-      g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x - (last ? 4 : 0)) + 0.5, Y(bottom + 8)); g.lineTo(Math.round(x - (last ? 4 : 0)) + 0.5, Y(bottom)); g.stroke();
-      if (last) { g.globalAlpha = 0.85; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 1, Y(bottom + 8)); g.lineTo(x - 1, Y(bottom)); g.stroke(); g.globalAlpha = 0.6; }
+      g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(x - (last ? 4 : 0)) + 0.5, Y(bTop)); g.lineTo(Math.round(x - (last ? 4 : 0)) + 0.5, Y(bBot)); g.stroke();
+      if (last) { g.globalAlpha = 0.85; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 1, Y(bTop)); g.lineTo(x - 1, Y(bBot)); g.stroke(); g.globalAlpha = 0.6; }
     }
     g.globalAlpha = 0.9; g.fillStyle = g.strokeStyle = ink;
     const cx = left + 2;
-    if (musicGlyphs) {
+    if (percussion) {                              // vurmalı anahtarı: iki kalın dikey çizgi
+      g.fillRect(cx + sp * 0.6, Y(bottom + 6), sp * 0.35, Y(bottom + 2) - Y(bottom + 6));
+      g.fillRect(cx + sp * 1.3, Y(bottom + 6), sp * 0.35, Y(bottom + 2) - Y(bottom + 6));
+    } else if (musicGlyphs) {
       if (treble) fitGlyph(g, '\u{1D11E}', cx, Y(bottom + 11.2), Y(bottom - 2.7));
       else fitGlyph(g, '\u{1D122}', cx, Y(bottom + 8.3), Y(bottom + 1.6));
     } else if (treble) drawTrebleClef(g, cx, Y(bottom + 2), sp);
@@ -909,5 +915,57 @@ export function drawRhythmStaff(cv, mel, opts = {}) {
     g.fillStyle = soft; g.font = `600 ${Math.round(sp * 1.25)}px Georgia, "Times New Roman", serif`;
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
     for (const c of mel.chords) { const { ln, x } = at(c.start); g.fillText(c.sym, x - hs, lineIdx(ln) * lineH + lineH - 6); }
+  }
+}
+
+/**
+ * Ritim tekrarı sonucu (istek-6): zaman çizelgesi. Üst sıra hedef vuruşlar (kısa çizgi), alt sıra senin vuruşların (nokta), öğrencinin
+ * temposuyla hedef zamana oturtulmuş (q = (t − offsetMs) / msPerQ). Renkler yumuşak: tam yeşil, kısmi sarı, uzak soluk; atlanan
+ * hedef boş daire, fazladan vuruş "×" (kırmızı yok). Eşleşen hedef ve vuruş ince çizgiyle bağlı.
+ */
+export function drawTapTimeline(cv, rh, score) {
+  if (!cv || !cv.clientWidth || !rh) return;
+  const css = getComputedStyle(document.documentElement);
+  const col = (v, d) => css.getPropertyValue(v).trim() || d;
+  const ink = col('--ink', '#161616'), okC = col('--ok', '#2E8B57'), midC = col('--mustard', '#F4BE2C'), soft = col('--muted', '#888');
+  const W = cv.clientWidth, H = 78, dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.style.height = `${H}px`;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const left = 14, right = 14, span = rh.totalQ + 0.5;
+  const X = (q) => left + (clamp(q, -0.4, span) / span) * (W - left - right);
+  const yT = 22, yS = 56;
+  const a = score?.msPerQ || 60000 / rh.tempo / rh.beat;
+  const b = score?.offsetMs ?? (score?.taps?.[0] ?? 0);
+  const toQ = (t) => (t - b) / a;
+  // Ölçü ve vuruş çizgileri
+  g.strokeStyle = ink; g.lineWidth = 1;
+  const step = rh.meter === '6/8' ? 1.5 : 1;
+  for (let q = 0; q <= rh.totalQ + 1e-6; q += step) {
+    const bar = Math.abs(q / rh.measureLen - Math.round(q / rh.measureLen)) < 1e-6;
+    g.globalAlpha = bar ? 0.45 : 0.12;
+    g.beginPath(); g.moveTo(Math.round(X(q)) + 0.5, 8); g.lineTo(Math.round(X(q)) + 0.5, H - 6); g.stroke();
+  }
+  g.globalAlpha = 0.35;
+  g.beginPath(); g.moveTo(left, yT); g.lineTo(W - right, yT); g.moveTo(left, yS); g.lineTo(W - right, yS); g.stroke();
+  const per = score?.notes || [];
+  const colorOf = (x) => (x.rhythm == null || x.rhythm >= 1 ? okC : x.rhythm > 0 ? midC : soft);
+  // Eşleşme çizgileri
+  g.globalAlpha = 0.35; g.lineWidth = 1;
+  for (const x of per) if (x.matched) { g.strokeStyle = colorOf(x); g.beginPath(); g.moveTo(X(rh.notes[x.i].start), yT + 7); g.lineTo(X(toQ(x.tap)), yS - 7); g.stroke(); }
+  // Hedef vuruşlar
+  g.globalAlpha = 1; g.strokeStyle = ink; g.lineWidth = 2.5; g.lineCap = 'round';
+  for (const n of rh.notes) { const x = X(n.start); g.beginPath(); g.moveTo(x, yT - 8); g.lineTo(x, yT + 8); g.stroke(); }
+  // Senin vuruşların
+  for (const x of per) {
+    if (x.matched) { g.fillStyle = colorOf(x); g.beginPath(); g.arc(X(toQ(x.tap)), yS, 6, 0, Math.PI * 2); g.fill(); }
+    else { g.strokeStyle = soft; g.lineWidth = 1.6; g.beginPath(); g.arc(X(rh.notes[x.i].start), yS, 6, 0, Math.PI * 2); g.stroke(); }
+  }
+  g.strokeStyle = soft; g.lineWidth = 2;
+  for (const j of score?.extraIdx || []) {
+    const x = X(toQ(score.taps[j]));
+    g.beginPath(); g.moveTo(x - 5, yS - 5); g.lineTo(x + 5, yS + 5); g.moveTo(x + 5, yS - 5); g.lineTo(x - 5, yS + 5); g.stroke();
   }
 }

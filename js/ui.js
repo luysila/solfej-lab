@@ -3,7 +3,7 @@
 // sınav ilerleme şeridi, çipler, dikey akort aleti, yönlendirme satırı.
 
 import { CONFIG, IS_DEV } from './config.js';
-import { INVERSION_LABEL, isYeniTema, orderForSinging } from './pure.js';
+import { INVERSION_LABEL, isYeniTema, orderForSinging, rhythmEnabled } from './pure.js';
 import { ALLOWED, CHORD_TYPES, CoachWindow, Exercise, KINDS, KIND_LABEL, MINUS, ROOTS, S, SustainTracker, TYPE_BY_ID, buildNotes, clamp, createMachine, getPath, midiName, semitoneNeighbors, solfege, spell } from './pure.js';
 import { audioCtx, ensureAudio, piano, playMelodic, stopAllSound } from './audio.js';
 import { detector, explainError, micStream, settings } from './mic.js';
@@ -433,7 +433,7 @@ export function renderAll() {
 export function showAlert(msg) { ui.alert.textContent = msg; ui.alert.hidden = false; }
 export function hideAlert()    { ui.alert.hidden = true; }
 // Sınavın ezgi bölümü sürerken duraklatma yok (ezgi kendi akışını yönetir; js/ezgi.js)
-export const ezgiExamBusy = () => document.documentElement.dataset.ezgiExam !== undefined;
+export const ezgiExamBusy = () => document.documentElement.dataset.ezgiExam !== undefined || document.documentElement.dataset.ritimExam !== undefined;   // ritim bölümü de (istek-6)
 // Yarı çift yönlü ses: '' · 'preparing' (mikrofon yeniden açılıyor) · 'ready' (şimdi söyle)
 export let duplexPhase = '';
 export function assignDuplexPhase(v) { duplexPhase = v; }
@@ -533,7 +533,8 @@ export function updateHeaderText() {
     document.createTextNode(` · ${parts.join(', ')} · ${CONFIG.QUESTION_ORDER === 'grouped' ? 'sıra: tek → iki → üç' : 'karışık sıra'}`
       + ` · ±${CONFIG.TOLERANCE_CENTS} sent · ${sec} sn tutma · register ${midiName(CONFIG.REGISTER.minMidi)}–${midiName(CONFIG.REGISTER.maxMidi)}`
       + (lim > 0 ? ` · soru başına ${lim} sn` : '')
-      + (isYeniTema() && CONFIG.MELODY.EXAM_COUNT > 0 ? ` · sonunda ${CONFIG.MELODY.EXAM_COUNT} ezgi` : '')),   // ezgi tekrarı (istek-4 B4)
+      + (isYeniTema() && CONFIG.MELODY.EXAM_COUNT > 0 ? ` · sonunda ${CONFIG.MELODY.EXAM_COUNT} ezgi` : '')   // ezgi tekrarı (istek-4 B4)
+      + (rhythmEnabled() && CONFIG.RHYTHM.EXAM_COUNT > 0 ? ` · sonunda ${CONFIG.RHYTHM.EXAM_COUNT} ritim` : '')),   // ritim tekrarı (istek-6)
   );
   setText(ui.contourSpan, nf0.format(CONFIG.UI.CONTOUR_SECONDS));
   setText(ui.staffSpan, nf0.format(CONFIG.UI.CONTOUR_SECONDS));

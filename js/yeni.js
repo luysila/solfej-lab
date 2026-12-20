@@ -9,7 +9,8 @@
 // Görünüm farkları css/tema-yeni.css'te; burada yalnız davranış.
 
 import { CONFIG } from './config.js';
-import { bestExam, historyLine, isYeniTema, normalizeDrill, normalizeWeak, updateWeak, weakItems } from './pure.js';
+import { bestExam, historyLine, isYeniTema, normalizeDrill, normalizeWeak, rhythmEnabled, updateWeak, weakItems } from './pure.js';
+import { goSection } from './nav.js';
 import { drillActive, el, examActive, mode, setText, starting } from './ui.js';
 import { onStartDrill } from './app.js';
 import { T, storageGet, storageSet } from './settings.js';
@@ -41,6 +42,12 @@ export function recordWeak(sess) {
   storageSet(WEAK_KEY, updateWeak(loadWeak(), sess.results, CONFIG));
   renderWeakLine();
 }
+/** Ritim tekrarı (istek-6): ritim zorluklarının sonuçları ([{ rkey, ok }]) zorlanılan konulara işlenir */
+export function recordWeakItems(items) {
+  if (!isYeniTema() || !items?.length) return;
+  storageSet(WEAK_KEY, updateWeak(loadWeak(), items, CONFIG));
+  renderWeakLine();
+}
 /** "Üzerinde çalıştıkların: Eksilmiş akor · Triton" + "Bunları çalış" (liste boşsa gizli) */
 export function renderWeakLine() {
   if (!isYeniTema()) return;
@@ -50,8 +57,10 @@ export function renderWeakLine() {
 }
 /** "Bunları çalış": yalnız zorlanılan öğelerden alıştırma (cevap her sorudan sonra) */
 export function onWeakPractice() {
-  const items = weakItems(loadWeak());
-  if (!items.length) return;
+  const all = weakItems(loadWeak());
+  if (!all.length) return;
+  const items = all.filter((i) => i.kind !== 'rhythm');   // ritim konuları ritim bölümünde çalışılır (orada daha sık gelir)
+  if (!items.length) { if (rhythmEnabled()) goSection('ritim'); return; }
   const kinds = [...new Set(items.map((i) => i.kind))];
   const def = normalizeDrill({ kinds, count: CONFIG.WEAK.FOCUS_COUNT, reveal: 'end', playback: CONFIG.AUDIO.PRACTICE_PLAYBACK }, CONFIG);
   onStartDrill({ ...def, weakKeys: items.map((i) => i.key) });
@@ -80,7 +89,7 @@ export function renderHistoryPop() {
   }
   $('histPopEmpty').hidden = list.length > 0;
   $('histPopList').replaceChildren(...[...list].sort((a, b) => b.at - a.at).map((h) => {
-    const li = el('li', h.mode === 'drill' || h.mode === 'ezgi' ? 'drill' : null);
+    const li = el('li', h.mode === 'drill' || h.mode === 'ezgi' || h.mode === 'ritim' ? 'drill' : null);
     setText(li, historyLine(h));
     return li;
   }));

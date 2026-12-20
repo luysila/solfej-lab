@@ -31,6 +31,7 @@ perdeyi ölçer, sesi tolerans içinde yeterince tutunca bir sonrakinin kilidini
   yazı tipi ve yazısı `tests/klasik-izi.json`'daki kayıtla karşılaştırılır (işletim sistemine göre; o sistemde kayıt yoksa oluşturulur).
   Klasik görünümü bilerek değiştirirsen: `KLASIK_IZI=yaz npm run e2e` (ayrıntı `tests/.screenshots/klasik-izi/`).
   `ONLY=S npm run e2e` yeni temanın ekran görüntülerini `docs/tasarim/sonuc/`'a yazar (yazı tipleri ağdan).
+  `ONLY=V npm run e2e` istek-6 ritim ekran görüntüleri (kurulum, vurma, sonuç; açık/koyu × masaüstü/telefon) → `docs/tasarim/sonuc-4/`.
   `ONLY=T npm run e2e` istek-4 ekran görüntüleri (açık/koyu × masaüstü/tablet/telefon; tek ses, sınav, ezgi) → `docs/tasarim/sonuc-2/`.
 - e2e depodaki `ayarlar.json`'u okumaz: her sayfa boş `{}` yayın ayarıyla açılır (senaryo `published` ile kendi dosyasını verir).
   Yayın ayarları değişince uçtan uca beklentiler bozulmaz; depodaki dosyayı birim testi denetler.
@@ -75,6 +76,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/ezgi.js` | Ezgi tekrarı (istek-4 B4; yalnız yeni tema): #ezgi bölümü (kurulum çipleri, `startPractice`), sınavın sonundaki ezgi bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `afterPlay`, `listen`, `melodyFrame` ← measureStep, `finishMelody`), sonuç ve porte (`renderResult`, `drawMelodyStaff`) |
 | `js/repertuvar.js` | Ezgi v2 kamu malı repertuvarı (istek-5 Aşama 2; yalnız veri, `REPERTUVAR`): halk/çocuk şarkıları, Bach koralleri, Klasik temalar; derece:süre yazısı |
 | `js/ezgi-lab.js` | Geliştirici sitesi "Ezgi laboratuvarı" (istek-5 Aşama 6, #ezgi-lab): üretilen ezgiler (seviye, ton, ölçü, tohum; romen rakamları; çal, yavaşlat, "Not al" + JSON), repertuvar onayı (`APPROVED_IDS`), karışım oranı ve `MELODY.V2` (JSON); notlar `solfejlab.lab.v1` |
+| `js/ritim.js` | Ritim tekrarı (istek-6; yeni tema + `RHYTHM.ENABLED`): #ritim bölümü (seviye, sayı; `startPractice`), sınavın sonundaki ritim bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `listen`, `onTap`, `finishTaps`), Vur alanı ve klavye (Boşluk / Enter), sonuç (ritim portesi + zaman çizelgesi) |
 | `js/worklet/olcum.js` | AudioWorklet işlemcisi (import map dışında; `attachWorklet` yükler): her `PITCH.WORKLET_HOP` örnekte bir parçayı ana iş parçacığına yollar |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
 
@@ -288,7 +290,7 @@ Dikkat: geliştiricide yeni tema açıkken başka bir ayar yayınlamak için ind
 
 ## İlgili belgeler
 - `docs/ilk-istek.md`: kullanıcının özellik isteğinin tam metni (gereksinimler).
-- `docs/istek-5.md`: Ezgi v2 (istek-5-ezgi.md'nin kopyası).
+- `docs/istek-5.md`: Ezgi v2 (istek-5-ezgi.md'nin kopyası). `docs/istek-6.md`: Ritim tekrarı (istek-6-ritim.md'nin kopyası).
 - `docs/istek-2.md`: bölüm bölüm sayfa ve Aşama 1–7. `docs/istek-3.md`: iki site (kullanıcı / geliştirici) ve yayın ayarları.
 - 10 haftalık yol haritası, kullanıcının Claude hesabındaki "İşitme Eğitimi Platformu Yol Haritası" belgesinde
   (Claude Code oradan okuyamaz; gerekirse kullanıcıdan ilgili bölümü iste).
@@ -445,3 +447,54 @@ Uçtan uca: senaryo O (Bölüm A).
   `?seed=` ilk çalışmada kullanılır (`nextSeed`); test uygun tohumu sayfa içinde arar (`openPage(…, { seed })`).
   `ONLY=U npm run e2e` → `docs/tasarim/sonuc-3/` (sonuç ekranı açık/koyu × masaüstü/telefon, laboratuvar).
   Geliştirici sitesinde menüde "Laboratuvar" var; ≥ 1100 px'te üst çubuk sığsın diye menü bağlantıları biraz sıkı (yalnız geliştirici).
+
+## Ritim tekrarı (docs/istek-6.md)
+- **Ayar kapısı**: `CONFIG.RHYTHM.ENABLED` (varsayılan false). Geliştirici sitesinde açık (`setPublished`); kullanıcı sitesine ayarlar.json'da
+  `RHYTHM.ENABLED: true` olunca gelir ("Yayın ayarlarını indir" uyarı yazar). Ezgi gibi yalnız yeni temada: `rhythmEnabled()` = yeni tema + ENABLED.
+  Görünürlük `<html data-ritim>` ile (menü bağlantısı, Serbest çalışma sekmesi, bölüm ve özel sınav satırları `.only-ritim`); kapalıyken
+  #ritim ana sayfaya döner. e2e: geliştirici senaryoları ritim kapalı açılır (`openPage(…, { rhythm: true })` ile açık).
+- **Mikrofon yok**: öğrenci DOKUNARAK tekrarlar. Vur alanı (`#ritimPad`, pointerdown; dokunmatik ve fare), klavyede Boşluk ve Enter (pencerenin
+  yakalama evresinde; çalarken ve vururken kısayolları ve odaktaki düğmeyi tetiklemez). Her vuruşta kısa tık (`RHYTHM.TAP_SOUND`), yanıp
+  sönme ve destek varsa titreşim (`VIBRATE_MS`). Basılı tutmak süre değildir; yalnız vuruş anları (olay zamanı) ölçülür. Çalım başında mikrofon
+  açıksa bırakılır (`releaseMic`); yarı çift yönlü kural gerekmez.
+- **Üretici** (js/pure.js `generateRhythm`, `rhythmFromPatterns`): ölçü kalıpları Ezgi v2'ninkiler (`MELODY.V2.RHYTHMS`, `pickRhythmV2` +
+  `rhythmEvents`; ikinci kopya yok). `pickRhythmV2`'ye iki seçenek eklendi, varsayılanda etkisiz (ezgiler değişmez): `maxRepeat` (aynı kalıp üst
+  üste en çok `RHYTHM.MAX_REPEAT` 2) ve `weight` (zorlanılan kalıplar 3 kat sık). Seviyeler `RHYTHM.LEVELS`: başlangıç 2 ölçü, 4/4–3/4, LV 0 ·
+  orta 2 ölçü + 6/8, LV ≤ 1 · ileri 4 ölçü, LV ≤ 2. Son ölçü uzun notayla biter. Ritim nesnesi ezgi biçiminde, notalar Si4 (tek perde) →
+  aynı notalama (`melodyNotation`) ve çizim (`drawRhythmStaff(…, { percussion: true })`: tek çizgi, vurmalı anahtarı, saplar yukarı).
+  Zorluklar (`rhythmFeatureNotes`): nokta (6/8'de noktalı dörtlük vuruştur, sayılmaz) · sus · senkop · bag · onaltilik.
+- **Çalım** (`rhythmPlaybackPlan`, js/audio.js `playRhythm`, `playPercussive`): önce bir ölçü metronom sayımı (ilk vuruş vurgulu; 6/8'de
+  sekizliklerle, 4. sekizlik yarı vurgulu), ritim tahta blok benzeri sentezle (`RHYTHM.SOUND: 'piyano'` ile kısa tek nota). Tekrarlar
+  arasında bir ölçü (tempo sürer). Serbestte `PLAY_COUNT` 2, sınavda `EXAM_PLAY_COUNT` 1; "Tekrar çal" sınavda `EXAM_REPLAYS` 1. Tempo 70–90.
+- **Değerlendirme** (`scoreRhythmTaps`, `rhythmFeedback`), Ezgi v2 ile ortak parçalar: `onsetRhythm` (fitTempo + aralık sapmaları + puan +
+  eğilim; `scoreMelodyV2` de bunu kullanır), eşleme `alignMelodyV2`'nin perdesiz kipi (`targetMidis` null, birleştirme yok, zaman bedeli
+  ağırlığı 3), açıklama listesi `feedbackList` + `fillText`. `alignTaps`: tempo varsayımları (hedef × 0,5…2; ilk vuruş 1. ya da 2. notada)
+  arasından eşleme bedeli en düşük olan, sonra eşleşmelerden tempo kestirip yeniden eşleme. Her vuruşun puanı bir önceki eşleşen vuruştan
+  uzaklığından (ilk vuruş başlangıçtır; son notanın uzunluğu ölçülmez): kayma ≤ `RHYTHM_FULL` (vuruşun %25'i) tam, ≤ `RHYTHM_PARTIAL` (%50)
+  kısmi; atlanan 0; fazla vuruş başına `EXTRA_PENALTY` 5 puan kesinti. Sus ve bağ sonraki vuruşun gecikmesine yansır (bağ tek vuruş, sus vuruş
+  değil). Genel hız cezasız (`tempoRatio`; > `TEMPO_INFO` ise yalnız bilgi). Açıklamalar: atlanan / fazla vuruş, sustan sonra erken/geç
+  ("3. ölçüdeki sustan sonra biraz erken vurdun."), noktalı ritmi eşit vurmak (vuruş aralığı eşit bölmeye noktalıdan yakınsa), bağlı notayı
+  beklememek, tek vuruş erken/geç, hızlanma/yavaşlama (yalnız ≥ 8 eşleşen vuruşta; kısa ritimde gürültülü), hata yoksa övgü.
+- **Bitiş**: beklenen vuruş sayısına ulaşınca (0,25 sn sonra) · son vuruştan sonra sessizlik · "Bitirdim" · hiç vurulmazsa `START_TIMEOUT_MS` 15 sn.
+  Sessizlik en az `END_SILENCE_MS` (2 sn) ama ritmin en uzun vuruş aralığı × 1,3 + 0,5 sn'den kısa değil (istekten farklı: yavaş tempoda
+  birlik ya da noktalı ikilik 2 sn'yi aşar; vuruş beklenirken bitmesin).
+- **Arayüz** (js/ritim.js; tema-yeni.css → "istek-6"): menüde "Ritim" (#ritim), Serbest çalışma sekmelerinde "Ritim". Geniş ekranda (≥ 1100 px)
+  seviye ve sayı sağdaki sütunda, dar ekranda kartın üstünde (istekteki "yan panel"; ⋮ çekmecesine taşınmadı). Büyük "▶ Dinle", büyük Vur alanı
+  (telefonda ekranın %42'si, vururken görünür bölgeye kaydırılır; çalarken ve vururken "Önceki testlerim" düğmesi gizli: `html[data-ritim-busy]`).
+  Sonuç: puan, ritim portesi, zaman çizelgesi (staff.js `drawTapTimeline`: hedef vuruşlar üstte, senin vuruşların altta, öğrencinin temposuyla
+  hizalı; tam yeşil, kısmi sarı, uzak soluk, atlanan boş daire, fazla ×; kırmızı yok), en fazla 3 açıklama, "↻ Aynı ritmi tekrar dene" (en iyi
+  deneme sayılır, "2. deneme · en iyin 92") ve "Sonraki →". Tek ritim / 5 / 10 / "Ben durdurana kadar"; son kurulum `solfejlab.ui.v1` → `ritim`.
+  Geliştirici sitesinde başlıkta tempo ve kalıplar. Tanılama: `__dbg.ritim()`, `__dbg.ritimTap()`.
+- **Sınav**: standart sınavın sonunda (ezgi bölümünden sonra) "Ritim tekrarı", `RHYTHM.EXAM_COUNT` (0 = yok; geliştirici açar), `EXAM_LEVEL` orta.
+  Kart sınav bölümüne taşınır (`html[data-ritim-exam]`; duraklatma yok, `ezgiExamBusy` ikisini de sayar); "Testi Bitir" bölümü keser. Kendi
+  sınavını hazırla: ritim sayısı 0–20, seviye, çalım sayısı, tempo (60–75 / 70–90 / 85–105), tolerans esnek/orta/sıkı (`CUSTOM_RHYTHM`); eski
+  kayıtlarda `rhythm` yoksa varsayılanla tamamlanır. Teşhis ekranında `#sumRhythm` (ortalama, en sık hata türü `RHYTHM_ISSUE_LABEL`, ritim başına
+  açıklamalar); geçmiş kaydına `rhythm: { n, total, issue }`.
+- **Geçmiş**: serbest ritim çalışması bir kez (bitince / durdurunca / bölümden çıkınca) `mode: 'ritim'` ile (`makeRhythmHistoryEntry`; her ritmin en
+  iyi denemesi, `rhythm.tries`); "Önceki testlerim"de "Ritim" etiketi, "En iyin"e girmez. Eski kayıtlar olduğu gibi okunur.
+- **Zorlanılan konular**: ritim öğeleri `ritim:nokta|sus|senkop|bag|onaltilik` ("Noktalı ritim", "Sus sonrası giriş", "Senkop", "Bağ", "Onaltılık");
+  her denemede `rhythmWeakResults` (o zorluğun vuruşları eşleşti ve tam puan aldı mı) → `updateWeak` (`rkey` / `ok`). Ritim serbest çalışmasında
+  bu kalıplar daha sık; ses/aralık/akor alıştırmalarına karışmaz. "Bunları çalış" listede yalnız ritim varsa #ritim'e götürür.
+- **e2e R**: sanal vurucu (`TAPPER`: sayfa içinde zamanlanmış Boşluk olayı ya da pointerdown; jitter, speed, skip, extraAt): ±%15 + %20 hızlı, bir
+  vuruş eksik (en iyi deneme), gerçek klavye (Boşluk / Enter), geçmiş, kendi sınavı satırları, telefon (dokunma; Vur alanı büyük ve görünür), sınavın
+  ritim bölümü, kullanıcı sitesinde (yeni tema, ENABLED yok) "Ritim" yok. `ONLY=V npm run e2e` → `docs/tasarim/sonuc-4/`.

@@ -9,33 +9,34 @@
 <meta name="color-scheme" content="dark">
 <title>Solfej Lab · İşitme Eğitimi · Geliştirici</title>
 
-<link rel="stylesheet" href="../css/style.css?v=202612201826">
+<link rel="stylesheet" href="../css/style.css?v=202612201855">
 <!-- Yeni tema: bütün kuralları html[data-theme="yeni"] altında; klasik temada hiçbir şeyi değiştirmez -->
-<link rel="stylesheet" href="../css/tema-yeni.css?v=202612201826">
+<link rel="stylesheet" href="../css/tema-yeni.css?v=202612201855">
 <!-- Sürüm etiketi (?v=…): yayından sonra tarayıcı önbelleğinde eski ve yeni dosyalar karışmasın.
      Elle değiştirmeyin; dosyaları değiştirdikten sonra: npm run stamp (scripts/stamp.mjs import map'i de yeniden üretir) -->
 <script type="importmap">
 {
   "imports": {
-    "../js/app.js": "../js/app.js?v=202612201826",
-    "../js/audio.js": "../js/audio.js?v=202612201826",
-    "../js/config.js": "../js/config.js?v=202612201826",
-    "../js/custom.js": "../js/custom.js?v=202612201826",
-    "../js/drill.js": "../js/drill.js?v=202612201826",
-    "../js/duzen.js": "../js/duzen.js?v=202612201826",
-    "../js/ezgi-lab.js": "../js/ezgi-lab.js?v=202612201826",
-    "../js/ezgi.js": "../js/ezgi.js?v=202612201826",
-    "../js/keys.js": "../js/keys.js?v=202612201826",
-    "../js/mic.js": "../js/mic.js?v=202612201826",
-    "../js/nav.js": "../js/nav.js?v=202612201826",
-    "../js/pure.js": "../js/pure.js?v=202612201826",
-    "../js/repertuvar.js": "../js/repertuvar.js?v=202612201826",
-    "../js/settings.js": "../js/settings.js?v=202612201826",
-    "../js/staff.js": "../js/staff.js?v=202612201826",
-    "../js/summary.js": "../js/summary.js?v=202612201826",
-    "../js/tanilama.js": "../js/tanilama.js?v=202612201826",
-    "../js/ui.js": "../js/ui.js?v=202612201826",
-    "../js/yeni.js": "../js/yeni.js?v=202612201826"
+    "../js/app.js": "../js/app.js?v=202612201855",
+    "../js/audio.js": "../js/audio.js?v=202612201855",
+    "../js/config.js": "../js/config.js?v=202612201855",
+    "../js/custom.js": "../js/custom.js?v=202612201855",
+    "../js/drill.js": "../js/drill.js?v=202612201855",
+    "../js/duzen.js": "../js/duzen.js?v=202612201855",
+    "../js/ezgi-lab.js": "../js/ezgi-lab.js?v=202612201855",
+    "../js/ezgi.js": "../js/ezgi.js?v=202612201855",
+    "../js/keys.js": "../js/keys.js?v=202612201855",
+    "../js/mic.js": "../js/mic.js?v=202612201855",
+    "../js/nav.js": "../js/nav.js?v=202612201855",
+    "../js/pure.js": "../js/pure.js?v=202612201855",
+    "../js/repertuvar.js": "../js/repertuvar.js?v=202612201855",
+    "../js/ritim.js": "../js/ritim.js?v=202612201855",
+    "../js/settings.js": "../js/settings.js?v=202612201855",
+    "../js/staff.js": "../js/staff.js?v=202612201855",
+    "../js/summary.js": "../js/summary.js?v=202612201855",
+    "../js/tanilama.js": "../js/tanilama.js?v=202612201855",
+    "../js/ui.js": "../js/ui.js?v=202612201855",
+    "../js/yeni.js": "../js/yeni.js?v=202612201855"
   }
 }
 </script>
@@ -82,6 +83,7 @@
       <a href="#serbest" data-sec="serbest"><span data-text="navPractice">Serbest çalışma</span></a>
       <a href="#alistirma" data-sec="alistirma" class="only-yeni"><span data-text="navDrill">Alıştırma</span></a>
       <a href="#ezgi" data-sec="ezgi" class="only-yeni"><span data-text="MELODY.navMelody">Ezgi</span></a>
+      <a href="#ritim" data-sec="ritim" class="only-yeni only-ritim"><span data-text="RHYTHM.navRhythm">Ritim</span></a>
       <a href="#ezgi-lab" data-sec="ezgi-lab" class="only-dev"><span data-text="LAB.nav">Laboratuvar</span></a>
       <a href="#gecmis" data-sec="gecmis"><span data-text="navHistory">Önceki testlerim</span></a>
       <a href="#ayarlar" data-sec="ayarlar"><span data-text="navSettings">Ayarlar</span></a>
@@ -181,6 +183,8 @@
     <!-- Sorular ve cevaplar (nota adları "hiç" değilse; "sınav sonunda" seçeneğinde cevaplar burada açılır) -->
     <!-- Ezgi tekrarı sonuçları (yeni tema; sınavda ezgi bölümü varsa) -->
     <div class="sum-melody" id="sumMelody" hidden></div>
+    <!-- Ritim tekrarı sonuçları (istek-6; sınavda ritim bölümü varsa) -->
+    <div class="sum-melody" id="sumRhythm" hidden></div>
     <details class="answers" id="sumAnswersWrap" hidden>
       <summary data-text="sumAnswersTitle">Sorular ve cevaplar</summary>
       <ol class="answer-list" id="sumAnswers"></ol>
@@ -333,6 +337,7 @@
         <button class="tab" type="button" role="tab" data-ptab="single" aria-selected="true" data-text="practiceTabSingle">Tek soru</button>
         <button class="tab" type="button" role="tab" data-ptab="drill" aria-selected="false" data-text="practiceTabDrill">Alıştırma</button>
         <a class="tab only-yeni" href="#ezgi" data-text="MELODY.navMelody">Ezgi</a>
+        <a class="tab only-yeni only-ritim" href="#ritim" data-text="RHYTHM.navRhythm">Ritim</a>
       </div>
       <div class="fields" id="singleFields" data-card="kontrol">
         <label class="field"><span>Kök ses</span><select id="rootSelect"></select></label>
@@ -499,6 +504,45 @@
     </div>
   </section>
 
+  <!-- ── Ritim tekrarı (istek-6; yalnız yeni tema ve RHYTHM.ENABLED; js/ritim.js). Kart sınavın "Ritim tekrarı" bölümünde sınav bölümüne taşınır ── -->
+  <section class="section only-yeni only-ritim" id="sec-ritim" data-sec="ritim" hidden>
+    <div class="ezgi-head">
+      <h2 class="page-title"><span class="wavy" data-text="RHYTHM.title">Ritim tekrarı</span><span class="spark" aria-hidden="true">✦</span></h2>
+    </div>
+    <div class="ritim-layout">
+      <div class="ritim-side"><div class="cx ezgi-setup" id="ritimSetup"></div></div>
+      <div class="ritim-main" id="ritimMain">
+        <div class="panel ezgi-card ritim-card" id="ritimCard" data-phase="idle">
+          <div class="panel-head"><h2 id="ritimTitle">Ritim tekrarı</h2><span class="muted ezgi-progress" id="ritimProgress"></span></div>
+          <p class="status ezgi-status" id="ritimStatus" role="status" aria-live="polite"></p>
+          <div class="ritim-pad-wrap" id="ritimPadWrap" hidden>
+            <div class="ritim-pad" id="ritimPad" role="button" tabindex="0" aria-disabled="true" data-text="RHYTHM.tapArea">Vur</div>
+            <p class="ritim-pad-note muted"><span data-text="RHYTHM.tapKeys">Ekrana dokun ya da Boşluk / Enter</span><span class="ritim-count" id="ritimCount"></span></p>
+          </div>
+          <div class="ezgi-result" id="ritimResult" hidden>
+            <div class="ezgi-scores" id="ritimScores"></div>
+            <canvas class="ritim-staff" id="ritimStaff" aria-label="Hedef ritim"></canvas>
+            <canvas class="ritim-timeline" id="ritimTimeline" aria-label="Hedef vuruşlar ve senin vuruşların"></canvas>
+            <p class="ezgi-legend muted" id="ritimLegend"></p>
+            <p class="ezgi-tries ritim-tries muted" id="ritimTries" hidden></p>
+            <ul class="ezgi-feedback" id="ritimFeedback"></ul>
+          </div>
+          <div class="ezgi-summary" id="ritimSummary" hidden></div>
+          <div class="actions mainbar ezgi-bar">
+            <button class="btn primary" id="ritimStart" type="button" data-text="RHYTHM.btnPlay">▶ Dinle</button>
+            <button class="btn primary" id="ritimDone" type="button" data-text="RHYTHM.btnDone" hidden>■ Bitirdim</button>
+            <button class="btn primary" id="ritimNext" type="button" data-text="RHYTHM.btnNext" hidden>Sonraki →</button>
+            <button class="btn primary" id="ritimFinish" type="button" hidden>✓ Bitti</button>
+            <button class="btn" id="ritimReplay" type="button" data-text="RHYTHM.btnReplay" hidden>↻ Tekrar çal</button>
+            <button class="btn" id="ritimRetry" type="button" data-text="RHYTHM.btnRetry" hidden>↻ Aynı ritmi tekrar dene</button>
+            <button class="btn ghost" id="ritimStop" type="button" data-text="RHYTHM.btnStop" hidden>■ Durdur</button>
+            <button class="btn ghost" id="ritimEnd" type="button" data-text="btnEnd" hidden>■ Testi Bitir</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="sec-help" data-sec="yardim" hidden>
     <div class="panel help">
       <div class="panel-head"><h2 data-text="panelHelp">Yardım</h2></div>
@@ -563,6 +607,6 @@
     a.hidden = false;
   }
 </script>
-<script type="module" src="../js/app.js?v=202612201826"></script>
+<script type="module" src="../js/app.js?v=202612201855"></script>
 </body>
 </html>

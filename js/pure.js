@@ -534,6 +534,11 @@ export function defaultCustomExam(cfg = CONFIG) {
       tempoMin: cfg.MELODY.TEMPO_MIN, tempoMax: cfg.MELODY.TEMPO_MAX,
       rhythm: Object.keys(CUSTOM_RHYTHM).find((k) => CUSTOM_RHYTHM[k][0] === cfg.MELODY.RHYTHM_FULL) ?? 'orta',
     },
+    rhythm: {                                       // ritim tekrarı (istek-6; yalnız yeni tema + RHYTHM.ENABLED)
+      count: cfg.RHYTHM.EXAM_COUNT, level: cfg.RHYTHM.EXAM_LEVEL, playCount: cfg.RHYTHM.EXAM_PLAY_COUNT,
+      tempoMin: cfg.RHYTHM.TEMPO_MIN, tempoMax: cfg.RHYTHM.TEMPO_MAX,
+      tolerance: Object.keys(CUSTOM_RHYTHM).find((k) => CUSTOM_RHYTHM[k][0] === cfg.RHYTHM.RHYTHM_FULL) ?? 'orta',
+    },
   };
 }
 /** Dışarıdan / kayıttan gelen tanımı varsayılanlarla tamamlar, türleri düzeltir (bilinmeyen değerler atılır) */
@@ -565,6 +570,12 @@ export function normalizeCustomExam(raw, cfg = CONFIG) {
       const modes = list(m.modes, MELODY_MODES, dm.modes);
       return { count: int(m.count, 0, 20, dm.count), level: pick(m.level, MELODY_LEVELS, dm.level), modes: modes.length ? modes : dm.modes,
         playCount: int(m.playCount, 1, 5, dm.playCount), tempoMin: tempo[0], tempoMax: tempo[1], rhythm: pick(m.rhythm, Object.keys(CUSTOM_RHYTHM), dm.rhythm) };
+    })(),
+    rhythm: (() => {                                // eski kayıtlarda yok → varsayılan
+      const r = isPlainObject(x.rhythm) ? x.rhythm : {}, dr = d.rhythm;
+      const tempo = CUSTOM_TEMPOS.find(([a, b]) => a === +r.tempoMin && b === +r.tempoMax) ?? [dr.tempoMin, dr.tempoMax];
+      return { count: int(r.count, 0, 20, dr.count), level: pick(r.level, RHYTHM_LEVELS, dr.level), playCount: int(r.playCount, 1, 5, dr.playCount),
+        tempoMin: tempo[0], tempoMax: tempo[1], tolerance: pick(r.tolerance, Object.keys(CUSTOM_RHYTHM), dr.tolerance) };
     })(),
   };
   if (typeof x.id === 'string') out.id = x.id.slice(0, 40);
@@ -599,6 +610,11 @@ export function customExamToConfig(ex, base = CONFIG) {
       TEMPO_MIN: ex.melody.tempoMin, TEMPO_MAX: ex.melody.tempoMax,
       RHYTHM_FULL: CUSTOM_RHYTHM[ex.melody.rhythm][0], RHYTHM_PARTIAL: CUSTOM_RHYTHM[ex.melody.rhythm][1],
     } : {},
+    RHYTHM: ex.rhythm ? {
+      EXAM_COUNT: ex.rhythm.count, EXAM_LEVEL: ex.rhythm.level, EXAM_PLAY_COUNT: ex.rhythm.playCount,
+      TEMPO_MIN: ex.rhythm.tempoMin, TEMPO_MAX: ex.rhythm.tempoMax,
+      RHYTHM_FULL: CUSTOM_RHYTHM[ex.rhythm.tolerance][0], RHYTHM_PARTIAL: CUSTOM_RHYTHM[ex.rhythm.tolerance][1],
+    } : {},
   });
   if (ex.melody) out.MELODY.MODES = [...ex.melody.modes];   // liste birleştirilmez, değiştirilir
   // Ağırlık sözlükleri birleştirilmez, tümüyle değiştirilir (yoksa standart sınavın seçilmeyen akorları kalırdı)
@@ -631,6 +647,7 @@ export function estimateExamMinutes(ex, audio = CONFIG.AUDIO) {
     sec += n * (per[k] + playbackDuration(ex.playback, voices[k], audio) - audio.CHORD_DURATION_S);
   }
   if (ex.melody?.count > 0 && isYeniTema()) sec += ex.melody.count * (15 + 6 * (ex.melody.playCount || 1));   // ezgi: dinleme + söyleme (yaklaşık)
+  if (ex.rhythm?.count > 0 && rhythmEnabled()) sec += ex.rhythm.count * (10 + 5 * (ex.rhythm.playCount || 1));  // ritim: sayım + dinleme + vurma
   return Math.max(1, Math.round(sec / 60));
 }
 /** Kayıtlı sınav listesi: geçersizleri at, en fazla max tane */
@@ -712,6 +729,7 @@ export function generateDrillChunk(dr, n, base = CONFIG, rng = Math.random, opts
 export const PC_SOLFEGE = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 /** Sonuç ya da sorudan öğe anahtarı */
 export function weakKey(r) {
+  if (r.rkey) return r.rkey;                        // ritim tekrarı: hazır anahtar ('ritim:nokta')
   const typeId = r.typeId ?? r.type?.id, midi = r.notes?.[0]?.midi;
   if (r.kind === 'single') return `ses:${((midi % 12) + 12) % 12}`;
   if (r.kind === 'double') return `aralik:${typeId}`;
@@ -721,12 +739,16 @@ export function weakKey(r) {
 export function weakLabel(key) {
   const [k, id, inv] = key.split(':');
   if (k === 'ses') return `${PC_SOLFEGE[+id] ?? '?'} sesi`;
+  if (k === 'ritim') return CONFIG.TEXTS.RHYTHM[RHYTHM_WEAK_TEXT[id]] ?? id;
   const t = TYPE_BY_ID[id];
   if (k === 'aralik') return t?.label ?? id;
   return `${(t?.label ?? id).replace(/ *[(][^)]*[)]$/, '')} akor${+inv ? ` · ${INVERSION_LABEL(+inv)}` : ''}`;   // "Eksilmiş (°)" → "Eksilmiş akor"
 }
-/** Bir soruda zorlanıldı mı? (tam doğrulanmadı · yavaş · büyük sapma) */
+/** Ritim zorluklarının adları (TEXTS.RHYTHM) */
+export const RHYTHM_WEAK_TEXT = { nokta: 'weakDotted', sus: 'weakRest', senkop: 'weakSync', bag: 'weakTie', onaltilik: 'weakSixteenth' };
+/** Bir soruda zorlanıldı mı? (tam doğrulanmadı · yavaş · büyük sapma); ritim öğesinde ok alanı */
 export function struggled(r, cfg = CONFIG) {
+  if (r.rkey) return !r.ok;
   if (r.status !== 'done') return true;
   const notes = r.noteResults || [];
   const meanTime = notes.length ? notes.reduce((s, n) => s + (n.timeMs || 0), 0) / notes.length : 0;
@@ -739,7 +761,7 @@ export function normalizeWeak(raw) {
   const items = {};
   if (isPlainObject(raw?.items)) {
     for (const [k, v] of Object.entries(raw.items)) {
-      if (!/^(ses:\d{1,2}|aralik:[\w-]+|akor:[\w-]+:[012])$/.test(k) || !isPlainObject(v)) continue;
+      if (!/^(ses:\d{1,2}|aralik:[\w-]+|akor:[\w-]+:[012]|ritim:(nokta|sus|senkop|bag|onaltilik))$/.test(k) || !isPlainObject(v)) continue;
       items[k] = { streak: Math.max(0, Math.floor(+v.streak || 0)), misses: Math.max(1, Math.floor(+v.misses || 1)), at: +v.at || 0 };
     }
   }
@@ -766,7 +788,7 @@ export function updateWeak(store, results, cfg = CONFIG, now = Date.now()) {
 }
 /** Listedeki öğeler (en çok zorlanılan önce); kinds verilirse yalnız o soru tiplerinden */
 export function weakItems(store, kinds = null) {
-  const kindOf = (k) => (k.startsWith('ses:') ? 'single' : k.startsWith('aralik:') ? 'double' : 'triple');
+  const kindOf = (k) => (k.startsWith('ses:') ? 'single' : k.startsWith('aralik:') ? 'double' : k.startsWith('ritim:') ? 'rhythm' : 'triple');
   return Object.entries(normalizeWeak(store).items)
     .filter(([k]) => !kinds || kinds.includes(kindOf(k)))
     .sort((a, b) => b[1].misses - a[1].misses || b[1].at - a[1].at)
@@ -1541,14 +1563,14 @@ const DATE_SHORT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'lo
 const fmtScore = (s) => (Number.isFinite(s) ? String(Math.round(s * 10) / 10).replace('.', ',') : '—');
 /** "6 Aralık 2026 · Sınav · 78/100" (özel sınavda adı, alıştırmada "Alıştırma · 7 soru") */
 export function historyLine(h) {
-  const what = h.mode === 'drill' ? `Alıştırma · ${h.answered ?? 0} soru` : h.mode === 'ezgi' ? `Ezgi · ${h.answered ?? 0} ezgi` : h.name ? h.name : 'Sınav';
+  const what = h.mode === 'drill' ? `Alıştırma · ${h.answered ?? 0} soru` : h.mode === 'ezgi' ? `Ezgi · ${h.answered ?? 0} ezgi` : h.mode === 'ritim' ? `Ritim · ${h.answered ?? 0} ritim` : h.name ? h.name : 'Sınav';
   return `${DATE_LONG.format(new Date(h.at))} · ${what} · ${fmtScore(h.score)}/100`;
 }
 /** En iyi sınav sonucu (alıştırmalar sayılmaz; eşitlikte en yenisi): { score, at, text: "En iyin: 92 · 3 Aralık" } ya da null */
 export function bestExam(list, label = 'En iyin') {
   let best = null;
   for (const h of list || []) {
-    if (h.mode === 'drill' || h.mode === 'ezgi' || !Number.isFinite(h.score)) continue;
+    if (h.mode === 'drill' || h.mode === 'ezgi' || h.mode === 'ritim' || !Number.isFinite(h.score)) continue;
     if (!best || h.score > best.score || (h.score === best.score && h.at > best.at)) best = h;
   }
   return best && { score: best.score, at: best.at, text: `${label}: ${fmtScore(best.score)} · ${DATE_SHORT.format(new Date(best.at))}` };
@@ -2810,7 +2832,7 @@ export function scoreRhythmTaps(rh, taps, R) {
   const total = Math.max(0, Math.round(mean * 100) - extra * R.EXTRA_PENALTY);
   return {
     engine: 'ritim', total, rhythm: total, notes: per, pairs: al.pairs, missed: al.missed, extra, extraIdx: al.extra,
-    msPerQ: ons.fit?.a ?? null, offsetMs: ons.fit?.b ?? null, tempoRatio: ons.fit ? ons.fit.a / targetMsPerQ : null, trend: ons.trend, taps: taps.slice(), nothing: false,
+    msPerQ: ons.fit?.a ?? null, offsetMs: ons.fit?.b ?? null, tempoRatio: ons.fit ? ons.fit.a / targetMsPerQ : null, trend: mi.length >= 8 ? ons.trend : 0, taps: taps.slice(), nothing: false,   // kısa ritimde eğilim söylenmez (gürültülü)
   };
 }
 /** Ritim açıklamaları: en fazla FEEDBACK_MAX kısa, kibar cümle (TEXTS.RHYTHM); hata yoksa övgü */

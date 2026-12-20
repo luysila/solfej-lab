@@ -1678,3 +1678,37 @@ test('istek-6 Aşama 2: dokunarak ritim değerlendirmesi (göreli tempo, eşleme
   assert.ok(w.find((x) => x.rkey === 'ritim:sus').ok);
   assert.equal(P.rhythmMainIssue([P.scoreRhythmTaps(rh, tapsFor(rh, { skip: 5 }), R)]), 'atlama');
 });
+
+test('istek-6 Aşama 3: özel sınavda ritim, zorlanılan ritim konuları, geçmiş kaydı', () => {
+  const D = C.DEFAULT_CONFIG;
+  // Özel sınav: varsayılan, eski kayıt (rhythm yok), oturum ayarı
+  const ex = P.defaultCustomExam(D);
+  assert.deepEqual(ex.rhythm, { count: 0, level: 'orta', playCount: 1, tempoMin: 70, tempoMax: 90, tolerance: 'orta' });
+  const old = P.normalizeCustomExam({ name: 'eski', counts: { single: 1, double: 0, triple: 0 } }, D);
+  assert.deepEqual(old.rhythm, ex.rhythm, 'eski kayıt varsayılanla tamamlanır');
+  const n = P.normalizeCustomExam({ ...ex, rhythm: { count: 4, level: 'ileri', playCount: 2, tempoMin: 85, tempoMax: 105, tolerance: 'siki' } }, D);
+  const cfg = P.customExamToConfig(n, D);
+  assert.deepEqual([cfg.RHYTHM.EXAM_COUNT, cfg.RHYTHM.EXAM_LEVEL, cfg.RHYTHM.EXAM_PLAY_COUNT, cfg.RHYTHM.TEMPO_MIN, cfg.RHYTHM.RHYTHM_FULL], [4, 'ileri', 2, 85, 0.15]);
+  assert.deepEqual(P.validateConfig(cfg), []);
+  assert.equal(P.normalizeCustomExam({ ...ex, rhythm: { count: 99, level: 'x', tolerance: 'y' } }, D).rhythm.count, 20);
+  // Açık mı: yeni tema + ENABLED
+  assert.equal(P.rhythmEnabled(D), false);
+  assert.equal(P.rhythmEnabled(P.deepMerge(D, { RHYTHM: { ENABLED: true } })), false, 'klasik temada kapalı');
+  assert.equal(P.rhythmEnabled(P.deepMerge(D, { RHYTHM: { ENABLED: true }, UI: { THEME: 'yeni' } })), true);
+  // Zorlanılan konular: ritim öğeleri eklenir, art arda başarıyla çıkar; ses/aralık soruları etkilenmez
+  let st = P.updateWeak(null, [{ rkey: 'ritim:nokta', ok: false }, { rkey: 'ritim:sus', ok: true }], D);
+  assert.deepEqual(Object.keys(st.items), ['ritim:nokta']);
+  const it = P.weakItems(st);
+  assert.deepEqual([it[0].kind, it[0].label], ['rhythm', D.TEXTS.RHYTHM.weakDotted]);
+  assert.equal(P.weakItems(st, ['single', 'double', 'triple']).length, 0, 'alıştırmalara karışmaz');
+  assert.deepEqual(P.normalizeWeak(st), st, 'kayıt süzgecinden geçer');
+  for (let k = 0; k < D.WEAK.CLEAR_STREAK; k++) st = P.updateWeak(st, [{ rkey: 'ritim:nokta', ok: true }], D);
+  assert.equal(Object.keys(st.items).length, 0);
+  for (const f of P.RHYTHM_FEATURES) assert.ok(P.weakLabel(`ritim:${f}`).length > 2);
+  // Geçmiş kaydı
+  const h = P.makeRhythmHistoryEntry({ results: [{ total: 90, issue: 'nokta', tries: 2 }, { total: 70, issue: 'nokta' }], startedAt: 1000, finishedAt: 31000, level: 'orta' });
+  assert.deepEqual([h.mode, h.score, h.answered, h.rhythm.tries, h.rhythm.issue], ['ritim', 80, 2, 3, 'nokta']);
+  assert.match(P.historyLine(h), /Ritim · 2 ritim · 80\/100$/);
+  assert.equal(P.bestExam([h]), null);
+  assert.equal(P.normalizeHistory([h]).length, 1);
+});
