@@ -1698,11 +1698,14 @@ if (run('O')) {
     await page.evaluate(() => { document.getElementById('diagPanel').open = true; });
     await page.waitForTimeout(400);
     const diagText = await page.evaluate(() => document.getElementById('diagBody').textContent);
-    assert.match(diagText, /AudioWorklet/);
+    // Sonuç ekranında mikrofon kapalı (istek-7 Aşama 2): ölçüm yolu sınav sırasında denetlendi (early.mode); panelde ses olay günlüğü
+    assert.match(diagText, /Ses olay günlüğü/);
+    assert.match(diagText, /mikrofon kapalı/);
     const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => document.getElementById('diagDownload').click())]);
     const j = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
     log('tanılama kaydı:', JSON.stringify({ keys: Object.keys(j), samples: j.samples.length, mic: j.micSettings }));
-    assert.equal(j.analysis, 'worklet');
+    assert.ok(Array.isArray(j.audioLog) && j.audioLog.some((e) => e.kind === 'play') && j.audioLog.some((e) => e.kind === 'listen' && e.mic), 'ses olay günlüğü kayıtta');
+    assert.ok(j.audioLog.every((e) => Object.keys(e).every((k) => ['t', 'kind', 'ctx', 'session', 'mic', 'ok', 'from', 'settings'].includes(k))), 'günlükte yalnız sayılar ve durumlar');
     assert.ok(j.samples.length > 0 && Object.keys(j.samples[0]).every((k) => ['t', 'rmsDb', 'clarity', 'pitchHz', 'validRatio10s', 'intervalMs'].includes(k)), 'yalnız sayılar');
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
@@ -2226,6 +2229,42 @@ if (run('W')) {
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
+}
+
+// ═══ SENARYO X: mobil ses (istek-7 Aşama 2): telefonda art arda 10 soru; her çalımda bağlam 'running', mikrofon kapalı, oturum 'playback'; her dinlemede mikrofon açık ═══
+if (run('X')) {
+  log('X) mobil ses: art arda 10 soru');
+  const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, QUESTION_COUNTS: { single: 4, double: 3, triple: 3 } }, {
+    theme: 'yeni', hash: 'sinav', mobileFix: true,
+    device: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+  });
+  // Safari 16.4+'teki navigator.audioSession'ın taklidi (Chromium'da yok): oturum türünü gözlemek için
+  await page.evaluate(() => {
+    if (!navigator.audioSession) Object.defineProperty(navigator, 'audioSession', { configurable: true, value: { type: 'auto' } });
+  });
+  await page.click('#startBtn');
+  await waitFor(page, () => window.__dbg.state === 'SUMMARY', null, 120000);
+  const r = await page.evaluate(() => {
+    const L = window.__dbg.audioLog();
+    const plays = L.filter((e) => e.kind === 'play'), listens = L.filter((e) => e.kind === 'listen');
+    return { plays: plays.length, listens: listens.length, playsBad: plays.filter((e) => e.ctx !== 'running' || e.mic || e.session !== 'playback' || !e.ok),
+      listensBad: listens.filter((e) => !e.mic || e.session !== 'play-and-record'), done: window.__dbg.session.results.filter((x) => x.status === 'done').length,
+      micAfter: !!window.__dbg.micStream, sessionAfter: navigator.audioSession.type, kinds: [...new Set(L.map((e) => e.kind))] };
+  });
+  log('mobil ses günlüğü:', JSON.stringify(r));
+  assert.ok(r.plays >= 10, `en az 10 çalım (${r.plays})`);
+  assert.ok(r.listens >= 10, `en az 10 dinleme (${r.listens})`);
+  assert.deepEqual(r.playsBad, [], 'her çalımda bağlam running, mikrofon kapalı, oturum playback');
+  assert.deepEqual(r.listensBad, [], 'her dinlemede mikrofon açık (play-and-record)');
+  assert.equal(r.done, 10, 'bütün sorular doğrulandı');
+  assert.deepEqual([r.micAfter, r.sessionAfter], [false, 'playback'], 'sonuç ekranında mikrofon kapalı');
+  // Beklenmedik askıya alınma: bağlam askıya alınır → sonraki çalım önce sürdürür
+  await page.evaluate(async () => { const P = await import('/js/audio.js'); await P.audioCtx.suspend(); });
+  const st = await page.evaluate(async () => { const M = await import('/js/mic.js'); const ok = await M.preparePlayback(); const A = await import('/js/audio.js'); return { ok, ctx: A.audioCtx.state }; });
+  log('askıdan sürdürme:', JSON.stringify(st));
+  assert.deepEqual(st, { ok: true, ctx: 'running' });
+  assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+  await context.close();
 }
 
 // ═══ SENARYO V: istek-6 ritim tekrarı ekran görüntüleri → docs/tasarim/sonuc-4/ (yalnız ONLY=V ile; yazı tipleri ağdan) ═══

@@ -141,12 +141,62 @@ export function createAudioContext() {
   outMeter = audioCtx.createAnalyser();             // çıkış düzeyi (uçtan uca test ve tanılama; sesi değiştirmez)
   outMeter.fftSize = 2048;
   outBus.connect(outMeter);
-  // Ses bağlamı askıya alınınca (iOS arka plan, arama, Android pil tasarrufu) arayüz "Sesi aç" mesajı gösterir (app.js)
-  audioCtx.addEventListener?.('statechange', () => window.dispatchEvent(new CustomEvent('solfej:audiostate', { detail: audioCtx.state })));
+  // Ses bağlamı askıya alınınca (iOS arka plan, arama, ses oturumu değişimi, Android pil tasarrufu) arayüz "Sesi aç" mesajı gösterir (app.js)
+  const ctx = audioCtx;
+  ctx.addEventListener?.('statechange', () => { if (ctx !== audioCtx) return; logAudio('state'); window.dispatchEvent(new CustomEvent('solfej:audiostate', { detail: ctx.state })); });
   return audioCtx;
 }
 /** Ses bağlamı oluşturulmuş ama çalışmıyor mu (suspended / iOS 'interrupted') */
 export const audioSuspended = () => !!audioCtx && audioCtx.state !== 'running' && audioCtx.state !== 'closed';
+
+// ── Ses olay günlüğü (istek-7 Aşama 2; tanılama paneli ve "Tanılama kaydını indir"; yalnız sayılar ve durumlar, ses kaydı yok) ──
+export const audioLog = [];
+let micOpenFlag = false;
+export function setMicOpenFlag(on) { micOpenFlag = !!on; }
+/** kind: 'play' | 'listen' | 'release' | 'open' | 'state' | 'resume' | 'rebuild' | 'blocked'; extra: { ok, … } */
+export function logAudio(kind, extra = {}) {
+  audioLog.push({ t: Math.round(performance.now()), kind, ctx: audioCtx?.state ?? null, session: navigator.audioSession?.type ?? null, mic: micOpenFlag, ...extra });
+  if (audioLog.length > 300) audioLog.shift();
+}
+/**
+ * Çalımdan önce: AudioContext 'running' olsun (istek-7 Aşama 2). Askıdaysa resume (en fazla 0,8 sn); 'closed' ya da hâlâ 'interrupted'
+ * ise bağlam yeniden kurulur (Tone ve piyano yeni bağlama bağlanır). @returns {Promise<boolean>} çalmaya hazır mı
+ */
+export async function ensureRunning() {
+  createAudioContext();
+  if (audioCtx.state === 'running') return true;
+  const from = audioCtx.state;
+  if (from !== 'closed') await Promise.race([audioCtx.resume().catch(() => {}), sleep(800)]);
+  if (audioCtx.state === 'running') { logAudio('resume', { from, ok: true }); return true; }
+  if (audioCtx.state === 'closed' || audioCtx.state === 'interrupted' || from === 'interrupted') {
+    rebuildAudio();
+    await Promise.race([audioCtx.resume().catch(() => {}), sleep(800)]);
+  }
+  const ok = audioCtx.state === 'running';
+  logAudio('resume', { from, ok });
+  return ok;
+}
+/** Bağlamı baştan kurar (eski bağlam kapanır); piyano hazırsa yeni bağlamda yeniden hazırlanır */
+export function rebuildAudio() {
+  const old = audioCtx, hadPiano = piano.state === 'ready' || piano.state === 'loading';
+  try { old?.close?.(); } catch { /* yoksay */ }
+  audioCtx = null; limiter = null; pianoGate = null; toneContextSet = false; audioUnlocked = false;
+  activeVoices.clear();
+  createAudioContext();
+  logAudio('rebuild', { ok: true });
+  if (hadPiano) { resetPiano(); preparePiano(); }
+}
+/** Bağlam 'running' olana kadar bekler (kullanıcı "Sesi aç"a dokununca); en fazla ms */
+export function waitRunning(ms = 60000) {
+  return new Promise((resolve) => {
+    if (audioCtx?.state === 'running') { resolve(true); return; }
+    const t0 = performance.now();
+    const id = setInterval(() => {
+      if (audioCtx?.state === 'running') { clearInterval(id); resolve(true); }
+      else if (performance.now() - t0 > ms) { clearInterval(id); resolve(false); }
+    }, 100);
+  });
+}
 
 export async function ensureAudio() {
   createAudioContext();
@@ -180,6 +230,7 @@ export function unlockAudio() {
 export function setAudioSession(type) {
   try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { /* yoksay */ }
 }
+export const audioSessionType = () => { try { return navigator.audioSession?.type ?? null; } catch { return null; } };
 
 /** Tone.js + Salamander piyano örneklerini hazırlar. Başarısızlıkta false döner (yedek sentez kullanılır). */
 export function preparePiano() {

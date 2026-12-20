@@ -3,7 +3,7 @@
 
 import { CONFIG } from './config.js';
 import { MedianFilter, YinDetector, autoGateDb, dbToLin, looksLikeHeadphones, pitchProfile, resolveDuplex, rootMeanSquare } from './pure.js';
-import { audioCtx, isTouchDevice, loadPitchy, mobileAudio, setAudioSession, sleep } from './audio.js';
+import { audioCtx, isTouchDevice, loadPitchy, mobileAudio, setAudioSession, sleep, ensureRunning, logAudio, setMicOpenFlag, waitRunning } from './audio.js';
 import { bgPaused, examActive, renderDetectorChip, setMicChip, showAlert, showNotice, tracker, ui, updateLatencyChip, updateThresholdUi } from './ui.js';
 import { assignRafId, frame, hardReset, onAnalysisChunk, rafId } from './app.js';
 
@@ -118,6 +118,8 @@ export async function startMic(deviceId) {
   micSettings = track?.getSettings?.() || null;     // tarayıcının gerçekten uyguladığı ayarlar (tanılama)
   micStream = stream;
   setAudioSession('play-and-record');               // iOS: mikrofon + çalım aynı oturumda (destek varsa)
+  setMicOpenFlag(true);
+  logAudio('open', { settings: micSettings ? { ec: micSettings.echoCancellation ?? null, ns: micSettings.noiseSuppression ?? null, agc: micSettings.autoGainControl ?? null } : null });
   micSource = audioCtx.createMediaStreamSource(stream);
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = analysisSize(audioCtx.sampleRate);
@@ -139,6 +141,20 @@ export async function startMic(deviceId) {
 export let micReleased = false, lastReopenMs = 0, headphonesLikely = false;
 export const halfDuplex = () => CONFIG.AUDIO.MOBILE_FIX
   && resolveDuplex(CONFIG.AUDIO.DUPLEX, { touch: isTouchDevice(), headphones: headphonesLikely }) === 'yari';
+/**
+ * Çalımdan hemen önce (istek-7 Aşama 2): mikrofon izleri bırakılmış (track.stop, kaynak ayrılmış), ses oturumu 'playback', AudioContext
+ * 'running' (değilse sürdürülür / yeniden kurulur). Bağlam açılamazsa "Sesi aç" beklenir (dokununca sürer). @returns {Promise<boolean>}
+ */
+export async function preparePlayback() {
+  if (micStream) releaseMic();
+  setAudioSession('playback');
+  let ok = await ensureRunning();
+  if (!ok) { logAudio('blocked', { ok: false }); window.dispatchEvent(new CustomEvent('solfej:audiostate', { detail: audioCtx?.state })); ok = await waitRunning(); }
+  logAudio('play', { ok });
+  return ok;
+}
+/** Dinleme bittiğinde / soru aralarında (yarı çift yönlü): mikrofon hemen bırakılır, oturum 'playback' */
+export function releaseIfHalf() { if (halfDuplex() && micStream) releaseMic(); }
 /** Çalım başında: mikrofonu bırak, oturumu 'playback' yap */
 export function releaseMic() {
   if (!micStream) return;
@@ -148,6 +164,8 @@ export function releaseMic() {
   micStream = null; micSource = null; analyser = null;
   micReleased = true;
   setAudioSession('playback');
+  setMicOpenFlag(false);
+  logAudio('release');
   setMicChip(false, 'Mikrofon beklemede');
 }
 /** Çalım sonunda: mikrofonu yeniden aç; açılma süresini (ms) döndürür */
@@ -236,6 +254,7 @@ export function stopMic() {
   if (micSource) micSource.disconnect();
   micStream = null; micSource = null; analyser = null;
   setMicChip(false, 'Mikrofon kapalı');
+  setMicOpenFlag(false);
 }
 
 export async function ensureMic() {

@@ -44,9 +44,9 @@ import { abortExamPart as abortRhythmPart, bindRitim, haltRitim, onTap as ritimT
 import { rhythmEnabled, rhythmSummary } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { limiter } from './audio.js';
-import { audioStats, outputLevel } from './audio.js';
+import { audioLog, audioStats, logAudio, outputLevel } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
-import { analysisMode, calibrateGate, halfDuplex, lastReopenMs, prof, releaseMic, reopenMic } from './mic.js';
+import { analysisMode, calibrateGate, halfDuplex, lastReopenMs, prof, releaseMic, reopenMic, preparePlayback, releaseIfHalf } from './mic.js';
 import { bindDiag, diagLive, diagRecord, diagWin } from './tanilama.js';
 import { analyser, assignRmsLinear, detector, ensureMic, explainError, medianFilter, micStream, refreshDevices, rmsLinear, settings, setupDetector, startMic, timeBuf } from './mic.js';
 import { assignDuplexPhase, flowToken } from './ui.js';
@@ -113,15 +113,22 @@ export function onStateChange(next, prev, payload) {
       // Ne çalınacak: tek ses (kutuya tıklandı) · sınavda EXAM.PLAYBACK · serbest çalışmada "Çalım biçimi"
       const single = Number.isInteger(payload?.single) ? payload.single : null;
       const how = single !== null ? 'melodic' : session ? activeCfg().EXAM.PLAYBACK : (payload?.playback ?? 'harmonic');
-      const total = playMelodic(single !== null ? [exercise.notes[single]] : exercise.notes, how, audioCtx.currentTime + 0.06);
-      markContour(performance.now(), single !== null ? `♪${single + 1}` : session ? `▶${session.index + 1}` : '▶');
-      // Dinleme çalım bitince başlar (ilerleme korunur: yalnızca fresh çalımda baştan)
-      if (half) after(total * 1000 + 60, reopenAndListen);   // yarı çift yönlü: mikrofon açılınca dinle
-      else after(total * 1000 + 60 + CONFIG.AUDIO.LISTEN_DELAY_MS, () => fsm.go(S.LISTENING));
+      const play = () => {
+        const total = playMelodic(single !== null ? [exercise.notes[single]] : exercise.notes, how, audioCtx.currentTime + 0.06);
+        markContour(performance.now(), single !== null ? `♪${single + 1}` : session ? `▶${session.index + 1}` : '▶');
+        // Dinleme çalım bitince başlar (ilerleme korunur: yalnızca fresh çalımda baştan)
+        if (half) after(total * 1000 + 60, reopenAndListen);   // yarı çift yönlü: mikrofon açılınca dinle
+        else after(total * 1000 + 60 + CONFIG.AUDIO.LISTEN_DELAY_MS, () => fsm.go(S.LISTENING));
+      };
+      if (half) {                                   // telefon (istek-7 Aşama 2): mikrofon bırakıldı, oturum 'playback', bağlam 'running' → çal
+        const tok = flowToken;
+        preparePlayback().then(() => { if (tok === flowToken && !paused && fsm.state === S.PLAYING) play(); });
+      } else { logAudio('play', { ok: audioCtx.state === 'running' }); play(); }
       break;
     }
 
     case S.LISTENING:                               // sıradaki nota için dinleme
+      if (prev !== S.LISTENING && prev !== S.VERIFIED) logAudio('listen', { ok: !!micStream });
       tracker.reset();
       medianFilter.reset();
       octaveVotes.clear();
@@ -149,6 +156,7 @@ export function onStateChange(next, prev, payload) {
         const reason = payload?.reason ?? 'done';
         if (reason !== 'done') exercise.abandon();
         session.finishQuestion(reason);
+        releaseIfHalf();                            // telefon: soru aralarında mikrofon kapalı (istek-7 Aşama 2)
         after(activeCfg().EXAM.NEXT_QUESTION_DELAY_MS, nextQuestion);
       } else {
         playReward(exercise.notes);
@@ -157,6 +165,7 @@ export function onStateChange(next, prev, payload) {
 
     case S.SUMMARY:
       keepAwake(false);
+      releaseIfHalf();                              // sonuç ekranında mikrofon kapalı
       clearReadouts();
       stopAllSound();
       if (session?.drill) showDrillResult(session);  // alıştırma: soru listesi · sınav: teşhis ekranı
@@ -201,6 +210,7 @@ export function pauseFlow() {
   if (!canPauseNow()) return false;
   cancelFlow();
   stopAllSound();
+  releaseIfHalf();                                  // telefon: duraklatınca (menü, başka bölüm) mikrofon kapalı; Devam yeniden açar
   setPausedState(true);
   tracker.reset();
   medianFilter.reset();
@@ -210,6 +220,19 @@ export function pauseFlow() {
   return true;
 }
 export function resumeFlow() {
+  if (!paused) return;
+  // Telefon: duraklatınca bırakılan mikrofon, dinlemeye dönülecekse önce yeniden açılır (istek-7 Aşama 2)
+  if (halfDuplex() && !micStream && [S.LISTENING, S.VERIFIED].includes(fsm.state)) {
+    const tok = flowToken;
+    assignDuplexPhase('preparing');
+    renderAll();
+    reopenMic().then(() => setupDetector()).then(() => { if (tok === flowToken && paused) { assignDuplexPhase('ready'); resumeFlowNow(); } })
+      .catch((err) => { console.error(err); showAlert(explainError(err)); });
+    return;
+  }
+  resumeFlowNow();
+}
+function resumeFlowNow() {
   if (!paused) return;
   setPausedState(false);
   const st = fsm.state;
@@ -683,6 +706,8 @@ export function bindEvents() {
   window.addEventListener('pagehide', () => { if (pauseFlow() || paused) assignBgPaused(true); haltAll(); });
   ui.resumeBtn.addEventListener('click', onResumeBanner);
   window.addEventListener('solfej:audiostate', () => refreshResumeBanner());   // ses bağlamı askıya alındı / sürdü
+  // Beklenmedik askıya alınmada sonraki dokunuşta sessizce sürdür (istek-7 Aşama 2; iOS kullanıcı jesti ister)
+  document.addEventListener('pointerdown', () => { if (audioSuspended()) unlockAudio(); }, true);
   document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });   // iOS: ses ilk dokunuşta açılır
   window.addEventListener('orientationchange', () => setTimeout(() => drawContour(performance.now()), 300));
   navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (micStream) refreshDevices(); });
@@ -793,7 +818,7 @@ function exposeApis() {
       get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
       get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
       get limiter() { return limiter; }, get halfDuplex() { return halfDuplex(); }, get lastReopenMs() { return lastReopenMs; },
-      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, ezgiRec: recordingState, ritim: rhythmState, ritimTap, audio: () => ({ level: outputLevel(), ...audioStats, ctx: audioCtx?.state ?? null }), ritimScore: () => rhythmState()?.score, get diagWin() { return diagWin; }, get sampleRate() { return audioCtx?.sampleRate ?? null; },
+      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, ezgiRec: recordingState, ritim: rhythmState, ritimTap, audio: () => ({ level: outputLevel(), ...audioStats, ctx: audioCtx?.state ?? null }), audioLog: () => audioLog.slice(), get micStream() { return micStream; }, ritimScore: () => rhythmState()?.score, get diagWin() { return diagWin; }, get sampleRate() { return audioCtx?.sampleRate ?? null; },
     };
   }
 }   // exposeApis

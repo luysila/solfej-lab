@@ -5,7 +5,7 @@
 
 import { CONFIG, IS_DEV } from './config.js';
 import { DiagWindow } from './pure.js';
-import { audioCtx, isTouchDevice, mobileAudio } from './audio.js';
+import { audioCtx, audioLog, audioSessionType, isTouchDevice, mobileAudio } from './audio.js';
 import { analysisMode, autoGate, halfDuplex, lastReopenMs, micSettings, prof, settings } from './mic.js';
 import { el } from './ui.js';
 
@@ -42,6 +42,7 @@ function report() {
     sampleRate: audioCtx?.sampleRate ?? null, analysis: analysisMode, hop: CONFIG.PITCH.WORKLET_HOP,
     touch: isTouchDevice(), mobileProfile: mobileAudio(), halfDuplex: halfDuplex(), lastReopenMs,
     gateDb: settings.rmsDb, autoGate, profile: { ...prof }, micSettings: ms,
+    audioState: audioCtx?.state ?? null, audioSession: audioSessionType(),
     live: snapshotNumbers(performance.now()),
   };
 }
@@ -60,16 +61,23 @@ function render() {
     ['Kare aralığı', `${r.live.intervalMs} ms`],
     ['Profil', r.mobileProfile ? `mobil (netlik ${r.profile.MIN_CLARITY}, medyan ${r.profile.MEDIAN_FRAMES}, pay ${r.profile.SUSTAIN_DROPOUT_GRACE_MS} ms)` : 'masaüstü'],
     ['Çift yön', r.halfDuplex ? `yarı · açılma ${r.lastReopenMs} ms` : 'tam'],
+    ['Ses bağlamı', `${r.audioState ?? '—'} · oturum ${r.audioSession ?? 'desteklenmiyor'}`],
     ['Mikrofon ayarları', r.micSettings ? MIC_KEYS.filter((k) => k in r.micSettings).map((k) => `${k}: ${r.micSettings[k]}`).join(' · ') : '—'],
   ];
   const dl = el('dl', 'diag-list');
   for (const [k, v] of rows) dl.append(el('dt', null, k), el('dd', null, v));
   const processing = r.micSettings && ['echoCancellation', 'noiseSuppression', 'autoGainControl'].filter((k) => r.micSettings[k] === true);
   const warn = processing?.length ? el('p', 'diag-warn', `Uyarı: tarayıcı şu işlemleri kapatmadı: ${processing.join(', ')}`) : null;
-  box.replaceChildren(dl, ...(warn ? [warn] : []));
+  // Ses olay günlüğü (istek-7 Aşama 2): son 12 olay; zaman, bağlam durumu, oturum, mikrofon, sonuç
+  const KIND = { play: 'çalım', listen: 'dinleme', release: 'mikrofon kapandı', open: 'mikrofon açıldı', state: 'bağlam', resume: 'sürdürme', rebuild: 'yeniden kurma', blocked: 'ses kapalı (dokunuş bekleniyor)' };
+  const log = el('ol', 'diag-log');
+  for (const e of audioLog.slice(-12).reverse()) {
+    log.append(el('li', e.ok === false ? 'diag-warn' : null, `${(e.t / 1000).toFixed(1)} sn · ${KIND[e.kind] ?? e.kind} · bağlam ${e.ctx ?? '—'} · oturum ${e.session ?? '—'} · mikrofon ${e.mic ? 'açık' : 'kapalı'}${e.ok === false ? ' · başarısız' : ''}`));
+  }
+  box.replaceChildren(dl, ...(warn ? [warn] : []), el('p', 'diag-sub', 'Ses olay günlüğü'), log);
 }
 function download() {
-  const data = { kind: 'solfej-lab-tanilama', v: 1, created: new Date().toISOString(), ...report(), samples };
+  const data = { kind: 'solfej-lab-tanilama', v: 2, created: new Date().toISOString(), ...report(), samples, audioLog };
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
   const a = el('a');
   a.href = url;

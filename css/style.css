@@ -647,6 +647,8 @@ html { --gutter: 12px; }
 .diag-panel > summary { cursor: pointer; font-weight: 600; }
 .diag-list { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; font-variant-numeric: tabular-nums; }
 .diag-list dt { color: var(--muted); }
+.diag-sub { margin: 10px 0 4px; font-weight: 700; font-size: 13px; }
+.diag-log { margin: 0 0 8px; padding-left: 18px; font-size: 12px; font-variant-numeric: tabular-nums; max-height: 200px; overflow: auto; }
 .diag-list dd { margin: 0; overflow-wrap: anywhere; }
 .diag-warn { color: var(--red); margin: 4px 0 8px; }
 

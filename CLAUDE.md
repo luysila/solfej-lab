@@ -509,3 +509,17 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   Testi Bitir / Durdur, sayfa gizlenmesi (pagehide dahil) çağırır; bölüm değişimi sınavın ezgi/ritim bölümünü durdurur (nav.js `haltParts`).
   Durdurulan ezgi/ritim sorusu `'halted'` aşamasında: "Durduruldu…" + "▶ Devam" (o soru baştan çalar, tekrar sayılmaz). Önceden sınavın ezgi bölümü
   duraklatılamadığı için sayfa gizlenince sürüyordu. Test için `__dbg.audio()` (çıkış düzeyi `outputLevel`, `audioStats.started`). e2e W.
+- **Aşama 2 mobil ses ("görüşme modu", birkaç çalımdan sonra sessizlik)**. Bulunan neden (kodda): yarı çift yönlüde her soruda mikrofon
+  bırakılıp açılıyor ve ses oturumu 'playback' ↔ 'play-and-record' değişiyordu; iOS bu değişimlerde (ve mikrofon açılınca) AudioContext'i
+  'interrupted'/'suspended' yapabilir. Kod bağlamı yalnız "Başlat" dokunuşunda sürdürüyor, sonraki çalımlardan önce durumunu hiç denetlemiyordu:
+  askıdaki bağlamın saati durur, zamanlanan notalar hiç çalmaz (ilk 2–3 çalım duyulur, sonra sessizlik). Ayrıca mikrofon soru aralarında, sonuç
+  ekranında ve duraklatınca açık kalıyordu (Android bu sürede "iletişim" kipinde kalır: ses ahizeden/kısık). Gerçek cihazda doğrulanmadı.
+  Çözüm: her çalımdan önce `preparePlayback()` (js/mic.js): mikrofon izleri bırakılır (track.stop, kaynak ayrılır), oturum 'playback',
+  `ensureRunning()` (js/audio.js: askıdaysa resume en fazla 0,8 sn; 'closed' ya da 'interrupted' ise `rebuildAudio()`: yeni AudioContext, Tone ve
+  piyano yeni bağlama); açılamazsa "Sesi aç" mesajı ve dokunuş beklenir (`waitRunning`). Ses sorusu (app.js PLAYING), ezgi (`playPhase`) ve ritim
+  (her cihazda) bunu bekler. Mikrofon yalnız dinlerken açık (yarı çift yönlüde): soru sonu (COMPLETE), sonuç ekranı (SUMMARY), duraklatma (menü,
+  başka bölüm) ve ezgi dinlemesinin sonu `releaseIfHalf()`; Devam dinlemeye dönerken önce yeniden açar. Beklenmedik askıya alınmada sonraki
+  dokunuşta sessizce sürdürülür (belgede pointerdown → unlockAudio). Mikrofon kısıtları (echoCancellation / noiseSuppression / autoGainControl
+  kapalı) değişmedi; uygulanan değerler günlükte ve tanılamada. Ses olay günlüğü `audioLog` (`logAudio`: zaman, olay, bağlam durumu, oturum,
+  mikrofon, sonuç; en fazla 300): tanılama panelinde son 12 olay, "Tanılama kaydını indir" (v2) tamamını içerir; `__dbg.audioLog()`.
+  e2e X: telefonda 10 soru (navigator.audioSession taklidiyle), askıya alınmış bağlamın sürdürülmesi.

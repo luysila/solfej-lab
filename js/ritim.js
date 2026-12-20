@@ -8,7 +8,7 @@
 import { CONFIG, IS_DEV } from './config.js';
 import { MELODY_LEVEL_LABEL, RHYTHM_LEVELS, generateRhythm, isYeniTema, makeRhythmHistoryEntry, mulberry32, rhythmEnabled, rhythmFeedback, rhythmMainIssue, rhythmWeakResults, scoreRhythmTaps, weakItems } from './pure.js';
 import { audioCtx, ensureAudio, playPercussive, playRhythm, preparePiano, stopAllSound } from './audio.js';
-import { micStream, releaseMic } from './mic.js';
+import { preparePlayback } from './mic.js';
 import { drawRhythmStaff, drawTapTimeline } from './staff.js';
 import { el, setText } from './ui.js';
 import { T } from './settings.js';
@@ -130,15 +130,18 @@ function playPhase({ replay = false }) {
   const tok = ++token;
   clearTimers();
   stopAllSound();
-  if (micStream) releaseMic();                      // ritimde mikrofon yok: açıksa çalarken bırakılır
   run.phase = 'playing';
   run.taps = [];
-  const count = replay ? 1 : run.ctx === 'exam' ? R().EXAM_PLAY_COUNT : R().PLAY_COUNT;
-  const p = playRhythm(run.rh, { count, countIn: true, cfg: R() }, audioCtx.currentTime + 0.08);
   run.counting = true;
   render();
-  statusTimer = setTimeout(() => { if (tok === token) { run.counting = false; render(); } }, (p.startAt + 0.08) * 1000);
-  timer = setTimeout(() => { if (tok === token) listen(); }, (p.total + 0.08) * 1000 + 200);
+  const count = replay ? 1 : run.ctx === 'exam' ? R().EXAM_PLAY_COUNT : R().PLAY_COUNT;
+  // Ritimde mikrofon yok: açıksa bırakılır; oturum 'playback', bağlam 'running' olmadan çalınmaz (istek-7 Aşama 2)
+  preparePlayback().then(() => {
+    if (tok !== token) return;
+    const p = playRhythm(run.rh, { count, countIn: true, cfg: R() }, audioCtx.currentTime + 0.08);
+    statusTimer = setTimeout(() => { if (tok === token) { run.counting = false; render(); } }, (p.startAt + 0.08) * 1000);
+    timer = setTimeout(() => { if (tok === token) listen(); }, (p.total + 0.08) * 1000 + 200);
+  });
 }
 function listen() {
   Object.assign(run, { phase: 'tapping', taps: [], t0: performance.now(), lastTap: 0 });

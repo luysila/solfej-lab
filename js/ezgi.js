@@ -9,7 +9,7 @@
 import { CONFIG, IS_DEV } from './config.js';
 import { MELODY_LEVELS, MELODY_LEVEL_LABEL, MELODY_MODES, MELODY_MODE_LABEL, clamp, makeMelodyHistoryEntry, freqToMidi, generateEzgi, isYeniTema, makeStaffMap, melodyFeedback, melodyMainIssue, mulberry32, scoreMelody, segmentNotes, staffStep, melodyFeedbackV2, scoreMelodyV2, segmentNotesV2 } from './pure.js';
 import { audioCtx, playMelody, preparePiano, stopAllSound } from './audio.js';
-import { detector, halfDuplex, medianFilter, micStream, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector } from './mic.js';
+import { detector, halfDuplex, medianFilter, micStream, prof, releaseMic, reopenMic, rmsLinear, settings, setupDetector, preparePlayback, releaseIfHalf } from './mic.js';
 import { drawRhythmStaff } from './staff.js';
 import { el, setText } from './ui.js';
 import { T } from './settings.js';
@@ -123,6 +123,7 @@ export function haltEzgi() {
   clearTimeout(timer);
   stopAllSound();
   dropRecording();
+  releaseIfHalf();
   run.frames = [];
   run.haltedFrom = ph;
   run.phase = 'halted';
@@ -154,12 +155,16 @@ function playPhase({ replay = false }) {
   stopAllSound();
   dropRecording();                                  // yeni çalım: önceki denemenin kaydı silinir
   run.phase = 'playing';
-  if (halfDuplex()) releaseMic();                   // telefonda çalarken mikrofon kapalı (istek-4 A4)
   const speed = playSpeed();
   run.playedSpeed = speed;
-  const total = playMelody(run.mel, replay ? { count: 1, chord: false, cfg: M(), speed } : { cfg: M(), speed }, audioCtx.currentTime + 0.08);
   render();
-  timer = setTimeout(() => { if (tok === token) afterPlay(tok); }, total * 1000 + 150);
+  const go = () => {
+    if (tok !== token) return;
+    const total = playMelody(run.mel, replay ? { count: 1, chord: false, cfg: M(), speed } : { cfg: M(), speed }, audioCtx.currentTime + 0.08);
+    timer = setTimeout(() => { if (tok === token) afterPlay(tok); }, total * 1000 + 150);
+  };
+  // Telefon (istek-7 Aşama 2): çalımdan önce mikrofon bırakılır, oturum 'playback', bağlam 'running'
+  if (halfDuplex()) preparePlayback().then(go); else go();
 }
 async function afterPlay(tok) {
   if (halfDuplex() || !detector) {
@@ -209,6 +214,7 @@ function finishMelody() {
   const curve = v2 ? run.frames.filter((f) => Number.isFinite(f.midi)).map((f) => ({ t: Math.round(f.t), midi: f.midi })) : null;
   const res = { title: run.mel.title, mel: run.mel, segs, score, fb, curve };
   run.frames = [];                                  // ölçümler değerlendirmeden sonra bırakılır
+  releaseIfHalf();                                  // telefon: dinleme bitti → mikrofon hemen kapalı (istek-7 Aşama 2)
   if (v2) {                                         // Ezgi v2: aynı ezginin denemeleri; sayılan en iyisi (istek-5 Aşama 5)
     res.tries = run.tries || 1;
     const prev = run.attempt ? run.results.at(-1) : null;
