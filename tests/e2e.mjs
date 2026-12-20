@@ -2159,6 +2159,75 @@ if (run('R')) {
   }
 }
 
+// ═══ SENARYO W: merkezi durdurma (istek-7 Aşama 1): akor, ezgi ve ritim çalarken "Testi Bitir" → 300 ms içinde sessizlik ═══
+/** "Testi Bitir"den sonra: 300 ms içinde çıkış düzeyi ~0, sonraki 1,5 sn'de yeni ses başlamıyor */
+async function expectSilenceAfter(page, endSel, label) {
+  const before = await page.evaluate(() => window.__dbg.audio());
+  assert.ok(before.started > 0, `${label}: ses çalıyordu`);
+  await page.click(endSel);
+  await page.waitForTimeout(300);
+  const a = await page.evaluate(() => window.__dbg.audio());
+  await page.waitForTimeout(1500);
+  const b = await page.evaluate(() => window.__dbg.audio());
+  log(`${label}:`, JSON.stringify({ before: before.started, level300: +a.level.toFixed(5), started300: a.started, started1800: b.started, level1800: +b.level.toFixed(5) }));
+  assert.ok(a.level < 0.002, `${label}: 300 ms içinde ses çıkışı sıfır (${a.level})`);
+  assert.equal(b.started, a.started, `${label}: yeni nota başlamıyor`);
+  assert.ok(b.level < 0.002, `${label}: sessiz kalıyor`);
+}
+if (run('W')) {
+  log('W) merkezi durdurma');
+  // 1) Akor çalarken (üç ses, ayrı ayrı + birlikte)
+  {
+    const { context, page, consoleMsgs } = await openPage('offline', { ...FAST, QUESTION_COUNTS: { single: 0, double: 0, triple: 2 }, EXAM: { ...FAST.EXAM, PLAYBACK: 'both' } }, { theme: 'yeni', hash: 'sinav', width: 1280, height: 900 });
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.state === 'PLAYING' && window.__dbg.audio().started > 0, null, 15000);
+    await page.waitForTimeout(250);
+    await expectSilenceAfter(page, '#endBtn', 'akor çalarken Testi Bitir');
+    assert.equal(await page.evaluate(() => window.__dbg.state), 'SUMMARY');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 2) Sınavın ezgi bölümünde ezgi çalarken; 3) sayfa gizlenince ezgi durur ("Durduruldu", dönünce Devam)
+  {
+    const { context, page, consoleMsgs } = await openPage('offline',
+      { ...FAST, QUESTION_COUNTS: { single: 1, double: 0, triple: 0 }, MELODY: { ENGINE: 'v1', EXAM_COUNT: 2, PLAY_COUNT: 2, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 70, TEMPO_MAX: 75 } },
+      { theme: 'yeni', hash: 'sinav', width: 1280, height: 900, melody: true });
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'playing', null, 30000);
+    await page.waitForTimeout(900);
+    // Sayfa gizlenir → ezgi durur
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(300);
+    const h = await page.evaluate(() => ({ phase: window.__dbg.ezgi?.phase, a: window.__dbg.audio(), resume: !document.getElementById('ezgiResume').hidden }));
+    await page.waitForTimeout(1200);
+    const h2 = await page.evaluate(() => window.__dbg.audio());
+    log('sayfa gizlenince ezgi:', JSON.stringify({ phase: h.phase, level: +h.a.level.toFixed(5), started: h.a.started, later: h2.started, resume: h.resume }));
+    assert.equal(h.phase, 'halted');
+    assert.ok(h.a.level < 0.002 && h2.started === h.a.started, 'gizlenince ses durdu, yeni nota yok');
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+    assert.ok(h.resume, '"▶ Devam" görünür');
+    await page.click('#ezgiResume');
+    await waitFor(page, () => window.__dbg.ezgi?.phase === 'playing', null, 5000);
+    await page.waitForTimeout(700);
+    await expectSilenceAfter(page, '#ezgiEnd', 'ezgi çalarken Testi Bitir');
+    assert.equal(await page.evaluate(() => window.__dbg.state), 'SUMMARY');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+  // 4) Sınavın ritim bölümünde ritim (sayım + ritim) çalarken
+  {
+    const { context, page, consoleMsgs } = await openPage('offline',
+      { ...FAST, QUESTION_COUNTS: { single: 1, double: 0, triple: 0 }, RHYTHM: { EXAM_COUNT: 1, EXAM_PLAY_COUNT: 2, TEMPO_MIN: 70, TEMPO_MAX: 72 } },
+      { theme: 'yeni', hash: 'sinav', width: 1280, height: 900, rhythm: true });
+    await page.click('#startBtn');
+    await waitFor(page, () => window.__dbg.ritim()?.phase === 'playing', null, 30000);
+    await page.waitForTimeout(1200);
+    await expectSilenceAfter(page, '#ritimEnd', 'ritim çalarken Testi Bitir');
+    assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
+    await context.close();
+  }
+}
+
 // ═══ SENARYO V: istek-6 ritim tekrarı ekran görüntüleri → docs/tasarim/sonuc-4/ (yalnız ONLY=V ile; yazı tipleri ağdan) ═══
 // Ritim ekranı (kurulum, vurma) ve sonuç ekranı: açık / koyu × masaüstü / telefon.
 if (process.env.ONLY && ONLY.includes('V')) {

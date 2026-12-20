@@ -111,6 +111,27 @@ export function abortExamPart() {
   placeCard('ezgi');
   render();
 }
+/**
+ * Merkezi durdurma (istek-7 Aşama 1; app.js haltAll): çalım, dinleme ve kayıt anında durur, bekleyen zamanlayıcılar iptal.
+ * Etkin bir soru varsa aşama 'halted' olur; "▶ Devam" o soruyu baştan çalar (tekrar sayılmaz). Sınavda da (bölüm değişince, sayfa gizlenince).
+ */
+export function haltEzgi() {
+  if (!run) return;
+  const ph = run.phase;
+  if (!['playing', 'preparing', 'listening', 'between'].includes(ph)) return;
+  token++;
+  clearTimeout(timer);
+  stopAllSound();
+  dropRecording();
+  run.frames = [];
+  run.haltedFrom = ph;
+  run.phase = 'halted';
+  render();
+}
+function onResume() {
+  if (run?.phase !== 'halted') return;
+  if (run.haltedFrom === 'between') nextMelody(); else playPhase({});
+}
 /** Bölümden ayrılınca serbest çalışma durur */
 export function leaveEzgi() {
   dropRecording();                                  // kayıt bölümden çıkınca silinir
@@ -344,7 +365,7 @@ export function render() {
   const prog = !run || ph === 'summary' ? '' : `${ctx === 'exam' ? `${tx.title} · ` : ''}Ezgi ${run.index}${n ? ` / ${n}` : ''}`;
   setText($('ezgiProgress'), prog);
   setText($('ezgiTitle'), ph === 'result' && run.last ? run.last.title + devSource(run.last.mel) : ph === 'summary' ? tx.title : run?.mel ? `${MELODY_LEVEL_LABEL[run.level]} · ${run.mel.meter}${devSource(run.mel)}` : tx.title);
-  const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: tx.playing, preparing: T('micPreparing'), listening: tx.listening, between: 'Kaydedildi ✓', result: '', summary: '' }[ph] ?? '';
+  const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: tx.playing, preparing: T('micPreparing'), listening: tx.listening, between: 'Kaydedildi ✓', halted: T('haltedNote'), result: '', summary: '' }[ph] ?? '';
   setText($('ezgiStatus'), status);
   card.dataset.phase = ph;
   show('ezgiMeterWrap', ph === 'listening');
@@ -366,6 +387,7 @@ export function render() {
   show('ezgiStart', ctx === 'practice' && (ph === 'idle' || ph === 'summary' || ph === 'starting'));
   $('ezgiStart').disabled = ph === 'starting';
   show('ezgiDone', ph === 'listening');
+  show('ezgiResume', ph === 'halted');
   const replayOk = ph === 'listening' && (ctx === 'practice' || run.replays < MM.EXAM_REPLAYS);
   show('ezgiReplay', replayOk);
   show('ezgiRetry', ph === 'result');
@@ -500,6 +522,7 @@ export function bindEzgi() {
   $('ezgiNext').addEventListener('click', onNext);
   $('ezgiFinish').addEventListener('click', () => { if (run?.phase === 'result') finishRun(); });
   $('ezgiStop').addEventListener('click', onStop);
+  $('ezgiResume').addEventListener('click', onResume);
   $('ezgiEnd').addEventListener('click', () => $('endBtn').click());
   window.addEventListener('resize', () => { if (run?.phase === 'result') drawResultStaff(run.last); });
   // Renk modu değişince portenin renkleri yeniden okunur

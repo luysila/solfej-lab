@@ -498,3 +498,14 @@ Uçtan uca: senaryo O (Bölüm A).
 - **e2e R**: sanal vurucu (`TAPPER`: sayfa içinde zamanlanmış Boşluk olayı ya da pointerdown; jitter, speed, skip, extraAt): ±%15 + %20 hızlı, bir
   vuruş eksik (en iyi deneme), gerçek klavye (Boşluk / Enter), geçmiş, kendi sınavı satırları, telefon (dokunma; Vur alanı büyük ve görünür), sınavın
   ritim bölümü, kullanıcı sitesinde (yeni tema, ENABLED yok) "Ritim" yok. `ONLY=V npm run e2e` → `docs/tasarim/sonuc-4/`.
+
+## İstek 7 (docs/istek-7.md): düzeltmeler, menü, mobil ses, ezgi ve ritim iyileştirmeleri
+Kullanıcının kararları (başlarken soruldu): menü ve görünüm değişiklikleri (Aşama 6–7) yalnız geliştirici sitesinde (ayar kapısı, kullanıcıya
+ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim bölümlerinde; ezgi tam puan sınırı sarı bandı (WARNING_CENTS) izler.
+- **Aşama 1 merkezi durdurma** (js/audio.js): ses en fazla 0,15 sn önceden Web Audio'ya zamanlanır (`deferAudio`; daha ilerisi bir zamanlayıcıyla
+  bekler). `stopAllSound()` çalım kimliğini (`audioEpoch`) artırır, bekleyen ses zamanlayıcılarını iptal eder, sentez seslerini susturur, piyanoyu
+  bırakır ve piyano kapısını (`pianoGate`) kapatır (önceden zamanlanmış örnekler de duyulmaz; yeni çalımda açılır). Hata buydu: ezgi/akor notaları
+  saniyeler önceden zamanlanıyordu ve Tone `releaseAll()` yalnız çalanları bırakıyordu. app.js `haltAll()` = stopAllSound + `haltEzgi` + `haltRitim`;
+  Testi Bitir / Durdur, sayfa gizlenmesi (pagehide dahil) çağırır; bölüm değişimi sınavın ezgi/ritim bölümünü durdurur (nav.js `haltParts`).
+  Durdurulan ezgi/ritim sorusu `'halted'` aşamasında: "Durduruldu…" + "▶ Devam" (o soru baştan çalar, tekrar sayılmaz). Önceden sınavın ezgi bölümü
+  duraklatılamadığı için sayfa gizlenince sürüyordu. Test için `__dbg.audio()` (çıkış düzeyi `outputLevel`, `audioStats.started`). e2e W.

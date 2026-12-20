@@ -92,6 +92,23 @@ export function abortExamPart() {
   placeCard('ritim');
   render();
 }
+/** Merkezi durdurma (istek-7 Aşama 1; app.js haltAll): çalım ve vurma anında durur; "▶ Devam" o ritmi baştan çalar */
+export function haltRitim() {
+  if (!run) return;
+  const ph = run.phase;
+  if (!['playing', 'tapping', 'between'].includes(ph)) return;
+  token++;
+  clearTimers();
+  stopAllSound();
+  run.taps = [];
+  run.haltedFrom = ph;
+  run.phase = 'halted';
+  render();
+}
+function onResume() {
+  if (run?.phase !== 'halted') return;
+  if (run.haltedFrom === 'between') nextRhythm(); else playPhase({});
+}
 /** Bölümden ayrılınca serbest çalışma durur (geçmişe bir kez yazılır) */
 export function leaveRitim() {
   if (run?.ctx === 'practice' && run.phase !== 'summary') { saveRunHistory(); token++; clearTimers(); stopAllSound(); run = null; keepAwake(false); render(); }
@@ -249,7 +266,7 @@ export function render() {
   const n = run?.count || 0;
   setText($('ritimProgress'), !run || ph === 'summary' ? '' : `${ctx === 'exam' ? `${tx.title} · ` : ''}${tx.navRhythm} ${run.index}${n ? ` / ${n}` : ''}`);
   setText($('ritimTitle'), ph === 'result' && run.last ? run.last.title + devInfo(run.last.rh) : run?.rh && ph !== 'summary' ? `${MELODY_LEVEL_LABEL[run.level]} · ${run.rh.meter}${devInfo(run.rh)}` : tx.title);
-  const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: run?.counting ? tx.countIn : tx.playing, tapping: tx.tapNow, between: tx.between, result: '', summary: '' }[ph] ?? '';
+  const status = { idle: tx.hint, starting: 'Hazırlanıyor…', playing: run?.counting ? tx.countIn : tx.playing, tapping: tx.tapNow, between: tx.between, halted: T('haltedNote'), result: '', summary: '' }[ph] ?? '';
   setText($('ritimStatus'), status);
   card.dataset.phase = ph;
   if (ph === 'playing' || ph === 'tapping') document.documentElement.dataset.ritimBusy = ''; else delete document.documentElement.dataset.ritimBusy;
@@ -264,6 +281,7 @@ export function render() {
   show('ritimStart', ctx === 'practice' && (ph === 'idle' || ph === 'summary' || ph === 'starting'));
   $('ritimStart').disabled = ph === 'starting';
   show('ritimDone', ph === 'tapping');
+  show('ritimResume', ph === 'halted');
   show('ritimReplay', ph === 'tapping' && (ctx === 'practice' || run.replays < RR.EXAM_REPLAYS));
   show('ritimRetry', ph === 'result');
   show('ritimNext', ph === 'result' && !(n && run.index >= n));
@@ -311,6 +329,7 @@ export function bindRitim() {
   $('ritimNext').addEventListener('click', onNext);
   $('ritimFinish').addEventListener('click', () => { if (run?.phase === 'result') finishRun(); });
   $('ritimStop').addEventListener('click', onStop);
+  $('ritimResume').addEventListener('click', onResume);
   $('ritimEnd').addEventListener('click', () => $('endBtn').click());
   // Vur alanı: pointerdown (dokunmatik ve fare); basılı tutmak süre sayılmaz
   $('ritimPad').addEventListener('pointerdown', (e) => { if (run?.phase !== 'tapping') return; e.preventDefault(); onTap(e.timeStamp); });

@@ -102,6 +102,14 @@ export function applyOutputChain() {
   }
 }
 export let voiceWave = null;
+let outMeter = null;
+/** Çıkış düzeyi (RMS, doğrusal; sentez ve ana zincir): uçtan uca test "ses sustu mu" diye okur */
+export function outputLevel() {
+  if (!outMeter) return 0;
+  const b = new Float32Array(outMeter.fftSize);
+  outMeter.getFloatTimeDomainData(b);
+  return Math.sqrt(b.reduce((t, v) => t + v * v, 0) / b.length);
+}
 export const activeVoices = new Set();         // susturma için çalan sentez sesleri
 export const piano = { state: 'off', sampler: null, promise: null, error: null };   // off · loading · ready · failed
 export let toneContextSet = false;
@@ -130,6 +138,9 @@ export function createAudioContext() {
   masterGain.connect(outBus);
   applyOutputChain();
   voiceWave = createVoiceWave(audioCtx);
+  outMeter = audioCtx.createAnalyser();             // çıkış düzeyi (uçtan uca test ve tanılama; sesi değiştirmez)
+  outMeter.fftSize = 2048;
+  outBus.connect(outMeter);
   // Ses bağlamı askıya alınınca (iOS arka plan, arama, Android pil tasarrufu) arayüz "Sesi aç" mesajı gösterir (app.js)
   audioCtx.addEventListener?.('statechange', () => window.dispatchEvent(new CustomEvent('solfej:audiostate', { detail: audioCtx.state })));
   return audioCtx;
@@ -195,8 +206,11 @@ export function preparePiano() {
         onerror: (e) => { clearTimeout(timer); reject(e instanceof Error ? e : new Error(String(e))); },
       });
       // Piyano da ana çıkış zincirinden geçer (ses düzeyi, sınırlayıcı); Tone eski sürümse doğrudan hoparlöre
-      if (typeof s.connect === 'function' && (CONFIG.AUDIO.MOBILE_FIX || CONFIG.AUDIO.VOLUME !== 1)) s.connect(outBus);
-      else s.toDestination();
+      if (typeof s.connect === 'function') {
+        pianoGate = audioCtx.createGain();             // durdurma kapısı (stopAllSound)
+        pianoGate.connect(CONFIG.AUDIO.MOBILE_FIX || CONFIG.AUDIO.VOLUME !== 1 ? outBus : audioCtx.destination);
+        s.connect(pianoGate);
+      } else s.toDestination();
       s.volume.value = mobileAudio() ? CONFIG.AUDIO.MOBILE_PIANO_DB : P.VOLUME_DB;
     });
     piano.sampler = sampler;
@@ -244,10 +258,35 @@ export function playVoice(freq, when, holdSec, peak) {
   osc.onended = () => { osc.disconnect(); env.disconnect(); activeVoices.delete(voice); };
 }
 
-/** Sesleri AYNI ANDA (armonik) çalar: piyano hazırsa piyano, değilse yedek sentez */
+// ── Çalım kimliği ve merkezi durdurma (istek-7 Aşama 1) ──
+// Sesler Web Audio saatinde en fazla LOOKAHEAD_S önceden zamanlanır; daha ilerisi bir zamanlayıcıyla bekler. stopAllSound() çalım
+// kimliğini (audioEpoch) artırır: bekleyen zamanlayıcılar iptal edilir, geç kalanlar kimlik tutmadığı için hiçbir şey çalmaz.
+// Piyano çıkışı bir kapıdan (pianoGate) geçer: durdurunca kapanır (önceden zamanlanmış örnekler de susar), yeni çalımda açılır.
+const LOOKAHEAD_S = 0.15;
+export let audioEpoch = 0;
+const pendingAudio = new Set();
+let gateClosedAt = -1;
+/** Uçtan uca test ve tanılama: başlatılan ses sayısı ve son başlama zamanı (AudioContext saati) */
+export const audioStats = { started: 0, lastStart: 0, stops: 0 };
+let pianoGate = null;
+function deferAudio(when, fn) {
+  const lead = when - audioCtx.currentTime;
+  if (lead <= LOOKAHEAD_S) { fn(); return; }
+  const ep = audioEpoch;
+  const id = setTimeout(() => { pendingAudio.delete(id); if (ep === audioEpoch) fn(); }, (lead - LOOKAHEAD_S + 0.03) * 1000);
+  pendingAudio.add(id);
+}
+/** Sesleri AYNI ANDA (armonik) çalar: piyano hazırsa piyano, değilse yedek sentez. Uzak gelecekteki ses bekletilir (çalım kimliği) */
 export function playHarmonic(notes, durationSec, when) {
   if (!notes.length) return 'none';
+  const usePiano = CONFIG.AUDIO.INSTRUMENT === 'piano' && piano.state === 'ready';
+  deferAudio(when, () => playHarmonicNow(notes, durationSec, Math.max(when, audioCtx.currentTime)));
+  return usePiano ? 'piano' : 'synth';
+}
+function playHarmonicNow(notes, durationSec, when) {
+  audioStats.started++; audioStats.lastStart = when;
   if (CONFIG.AUDIO.INSTRUMENT === 'piano' && piano.state === 'ready') {
+    if (pianoGate && gateClosedAt >= 0) { pianoGate.gain.cancelScheduledValues(when - 0.01); pianoGate.gain.setValueAtTime(1, when - 0.005); gateClosedAt = -1; }
     try {
       piano.sampler.triggerAttackRelease(notes.map((n) => n.freq), durationSec, when, CONFIG.AUDIO.PIANO.VELOCITY);
       return 'piano';
@@ -291,6 +330,8 @@ export function playMelody(mel, opts = {}, when = audioCtx.currentTime + 0.08) {
  */
 export function playPercussive(kind, when, accent = 0) {
   if (!audioCtx) return;
+  if (when - audioCtx.currentTime > LOOKAHEAD_S) { deferAudio(when, () => playPercussive(kind, Math.max(when, audioCtx.currentTime), accent)); return; }
+  audioStats.started++; audioStats.lastStart = when;
   const f = kind === 'block' ? 820 : kind === 'tap' ? 1650 : accent === 2 ? 1500 : accent === 1 ? 1250 : 1000;
   const peak = kind === 'block' ? 0.75 : kind === 'tap' ? 0.28 : accent ? 0.5 : 0.32;
   const decay = kind === 'block' ? 0.07 : 0.035;
@@ -353,7 +394,23 @@ export function stopAllVoices() {
     } catch { /* zaten durmuş olabilir */ }
   }
 }
+/**
+ * Merkezi "hepsini durdur" (istek-7 Aşama 1): çalım kimliği değişir, bekleyen ses zamanlayıcıları iptal, sentez sesleri susar,
+ * piyano bırakılır ve kapısı kapanır (önceden zamanlanmış örnekler de duyulmaz). Akış zamanlayıcılarını (soru, dinleme, ezgi,
+ * ritim) sahipleri durdurur: app.js haltAll().
+ */
 export function stopAllSound() {
+  audioEpoch++;
+  audioStats.stops++;
+  for (const id of pendingAudio) clearTimeout(id);
+  pendingAudio.clear();
   stopAllVoices();
   try { piano.sampler?.releaseAll?.(); } catch { /* yoksay */ }
+  if (pianoGate && audioCtx) {
+    const now = audioCtx.currentTime;
+    pianoGate.gain.cancelScheduledValues(now);
+    pianoGate.gain.setTargetAtTime(0, now, 0.01);
+    pianoGate.gain.setValueAtTime(1, now + LOOKAHEAD_S + 0.6);   // önceden zamanlanmış örnekler geçtikten sonra yeniden açık
+    gateClosedAt = now;
+  }
 }

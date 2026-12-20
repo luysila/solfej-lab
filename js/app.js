@@ -38,12 +38,13 @@ import { CONFIG, DEFAULT_CONFIG, IS_DEV } from './config.js';
 import { bindYeni, loadWeak, recordWeak } from './yeni.js';
 import { applyColorMode, bindLayout } from './duzen.js';
 import { customExamToConfig, drillToConfig, generateDrillChunk, isYeniTema, listenDelayAfterReopen, melodySummary } from './pure.js';
-import { abortExamPart, bindEzgi, melodyFrame, melodyListening, recordingState, run as ezgiRun, startExamPart } from './ezgi.js';
+import { abortExamPart, bindEzgi, haltEzgi, melodyFrame, melodyListening, recordingState, run as ezgiRun, startExamPart } from './ezgi.js';
 import { bindLab } from './ezgi-lab.js';
-import { abortExamPart as abortRhythmPart, bindRitim, onTap as ritimTap, rhythmState, startExamPart as startRhythmPart } from './ritim.js';
+import { abortExamPart as abortRhythmPart, bindRitim, haltRitim, onTap as ritimTap, rhythmState, startExamPart as startRhythmPart } from './ritim.js';
 import { rhythmEnabled, rhythmSummary } from './pure.js';
 import { ExamSession, Exercise, PLAYBACK_MODES, ROOTS, S, TYPE_BY_ID, clamp, coachMessage, compareToTarget, computeDiagnostics, dbToLin, deepClone, deepMerge, freqToMidi, generateSession, isPlainObject, makeHistoryEntry, midiToFreq, mulberry32, nearestNoteName, octaveModeFor, recordPitchFrame, rootMeanSquare, zoneOf } from './pure.js';
 import { limiter } from './audio.js';
+import { audioStats, outputLevel } from './audio.js';
 import { audioCtx, audioSuspended, createAudioContext, ensureAudio, loadPitchy, piano, playMelodic, playReward, preparePiano, sleep, stopAllSound, unlockAudio } from './audio.js';
 import { analysisMode, calibrateGate, halfDuplex, lastReopenMs, prof, releaseMic, reopenMic } from './mic.js';
 import { bindDiag, diagLive, diagRecord, diagWin } from './tanilama.js';
@@ -186,6 +187,16 @@ export function nextQuestion() {
 // ── Duraklat / Devam ──
 // Duraklatınca bekleyen zamanlayıcılar iptal edilir, ses susar, ölçüm ve soru süresi durur (durum makinesi olduğu yerde kalır).
 // Devam edince durum yerinden sürer: çalım yarıda kaldıysa sesler yeniden çalınır (tekrar sayılmaz).
+/**
+ * Merkezi "hepsini durdur" (istek-7 Aşama 1): bütün sesler ve ses zamanlayıcıları (stopAllSound), ezgi ve ritim akışı (çalım,
+ * dinleme, kayıt; soru 'durduruldu' olur). Ses sorusu akışı pauseFlow ile (duraklatılabiliyorsa) ayrıca durur.
+ * Çağıranlar: Testi Bitir / Durdur (onEndExam), Duraklat (pauseFlow), bölüm değişimi (nav.js), sayfa gizlenmesi (onVisibility).
+ */
+export function haltAll() {
+  stopAllSound();
+  haltEzgi();
+  haltRitim();
+}
 export function pauseFlow() {
   if (!canPauseNow()) return false;
   cancelFlow();
@@ -293,6 +304,7 @@ export function headphoneHint() {
 export function onVisibility() {
   if (document.hidden) {
     if (pauseFlow() || paused) assignBgPaused(true);   // elle duraklatılmışsa da: dönüşte mikrofon yeniden açılmalı
+    haltAll();                                      // ezgi / ritim (duraklatılamayan sınav bölümleri dahil) ve bütün sesler
     tracker.reset();
     medianFilter.reset();
   } else {
@@ -421,7 +433,7 @@ export function onSkip() {
 export function onEndExam() {                      // sınavda "Testi Bitir", alıştırmada "Durdur"
   if (!examActive() && !drillActive()) return;
   cancelFlow();
-  stopAllSound();
+  haltAll();
   const r = session.result;
   if (r && r.status === 'pending' && (r.listenMs > 0 || r.noteResults.some((n) => n.verified))) session.finishQuestion('skipped');
   session.abort();
@@ -668,7 +680,7 @@ export function bindEvents() {
   window.addEventListener('resize', positionEditor);
 
   document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('pagehide', () => { if (pauseFlow() || paused) assignBgPaused(true); });
+  window.addEventListener('pagehide', () => { if (pauseFlow() || paused) assignBgPaused(true); haltAll(); });
   ui.resumeBtn.addEventListener('click', onResumeBanner);
   window.addEventListener('solfej:audiostate', () => refreshResumeBanner());   // ses bağlamı askıya alındı / sürdü
   document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });   // iOS: ses ilk dokunuşta açılır
@@ -781,7 +793,7 @@ function exposeApis() {
       get piano() { return piano; }, get diag() { return lastDiag; }, get staff() { return staffView; },
       get overrides() { return configOverrides; }, get contour() { return contour; }, get paused() { return paused; }, get viewMode() { return viewMode; }, fsm, CONFIG,
       get limiter() { return limiter; }, get halfDuplex() { return halfDuplex(); }, get lastReopenMs() { return lastReopenMs; },
-      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, ezgiRec: recordingState, ritim: rhythmState, ritimTap, ritimScore: () => rhythmState()?.score, get diagWin() { return diagWin; }, get sampleRate() { return audioCtx?.sampleRate ?? null; },
+      get analysisMode() { return analysisMode; }, get prof() { return prof; }, get gateDb() { return settings.rmsDb; }, get diagLive() { return diagLive; }, get ezgi() { return ezgiRun; }, ezgiRec: recordingState, ritim: rhythmState, ritimTap, audio: () => ({ level: outputLevel(), ...audioStats, ctx: audioCtx?.state ?? null }), ritimScore: () => rhythmState()?.score, get diagWin() { return diagWin; }, get sampleRate() { return audioCtx?.sampleRate ?? null; },
     };
   }
 }   // exposeApis

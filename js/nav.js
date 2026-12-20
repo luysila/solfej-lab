@@ -10,9 +10,11 @@ import { placeYeniLayout, setHomeMode, toggleHistoryPop } from './yeni.js';
 import { pauseFlow, setMode } from './app.js';
 import { setExamTab } from './custom.js';
 import { storageGet, storageSet } from './settings.js';
-import { leaveEzgi, render as renderEzgi } from './ezgi.js';
+import { haltEzgi, leaveEzgi, render as renderEzgi, run as ezgiRun } from './ezgi.js';
 import { leaveLab, renderLab } from './ezgi-lab.js';
-import { leaveRitim, render as renderRitim } from './ritim.js';
+import { haltRitim, leaveRitim, render as renderRitim, run as ritimRun } from './ritim.js';
+/** Sınavın ezgi / ritim bölümü sürüyorsa durdur (serbest çalışma leaveEzgi / leaveRitim ile biter) */
+function haltParts() { if (ezgiRun?.ctx === 'exam') haltEzgi(); if (ritimRun?.ctx === 'exam') haltRitim(); }
 import { rhythmEnabled } from './pure.js';
 import { IS_DEV } from './config.js';
 
@@ -48,6 +50,8 @@ export function showSection(key) {
   if (!yeni && key === 'ezgi') key = 'ana-sayfa';        // ezgi yalnız yeni temada (istek-4 B4)
   if (key === 'ezgi-lab' && !IS_DEV) key = 'ana-sayfa';   // Ezgi laboratuvarı yalnız geliştirici sitesinde
   if (key === 'ritim' && !rhythmEnabled()) key = 'ana-sayfa';   // ritim tekrarı kapalıysa (kullanıcı sitesi) ana sayfa
+  // Merkezi durdurma (istek-7): sınavın ezgi/ritim bölümü başka bölüme geçince durur (dönünce "▶ Devam")
+  if (SECTIONS[key] !== 'sec-exam') haltParts();
   if (key !== 'ezgi') leaveEzgi();                   // serbest ezgi çalışması bölümden çıkınca durur
   if (key !== 'ritim') leaveRitim();                 // serbest ritim çalışması bölümden çıkınca durur
   if (key !== 'ezgi-lab' && currentSection === 'ezgi-lab') leaveLab();

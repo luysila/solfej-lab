@@ -597,6 +597,9 @@ export const CONFIG = {
       weakSixteenth: 'Onaltılık',
       tagRhythm: 'Ritim',
     },
+    // Merkezi durdurma (istek-7 Aşama 1): ezgi/ritim sorusu durdurulunca (bölüm değişti, sayfa gizlendi)
+    haltedNote: 'Durduruldu. Devam edince bu soru baştan çalınır.',
+    btnResumeHalted: '▶ Devam',
     // Yarı çift yönlü ses (istek-4 A4)
     micPreparing: 'Hazırlanıyor…',
     singNow: 'Şimdi söyle',
