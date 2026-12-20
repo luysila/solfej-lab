@@ -436,8 +436,12 @@ export function buildSettingsForm() {
 }
 export function buildField(f) {
   const node = buildFieldInner(f);
-  if (f.help) { const h = el('small', 'field-help', f.help); node.append(h); }   // kısa açıklama (istek-7 Aşama 8)
-  return node;
+  if (!f.help) return node;
+  const h = el('small', 'field-help', f.help);       // kısa açıklama (istek-7 Aşama 8)
+  if (f.type !== 'bool') { node.append(h); return node; }
+  const wrap = el('div', 'field');                  // onay kutusunda açıklama etiketin dışında (sütun sıkışmasın)
+  wrap.append(node, h);
+  return wrap;
 }
 function buildFieldInner(f) {
   if (f.type === 'pair') {                          // [en az, en çok] (istek-7 Aşama 8: seviyelerin ölçü / nota aralığı)
