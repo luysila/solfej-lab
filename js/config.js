@@ -278,7 +278,9 @@ export const CONFIG = {
       // Seviyeler: ölçü sayısı [en az, en çok], nota sayısı [en az, en çok] (bağlı notalar tek, suslar sayılmaz), ölçüler, tonlar,
       // en büyük sıçrama ve ezginin çevresi (dizi adımı: 3'lü = 2, 5'li = 4, 6'lı = 5, oktav = 7), arpej olasılığı
       LEVELS: {
-        baslangic: { MEASURES: [2, 2], NOTES: [5, 7], METERS: ['4/4', '3/4'], MODES: ['major', 'minor'], MAX_LEAP: 2, AMBITUS: 4, ARPEGGIO: 0 },
+        // başlangıç (istek-7): bugünkü başlangıç ile orta arası: 6–8 nota, sıçrama ≤ 4'lü, tonik arpeji olabilir; MIX: her ezgide 1–2 ölçüde
+        // LV1 öğesi (sekizlik çifti ya da noktalı dörtlük + sekizlik; sus, bağ, onaltılık yok)
+        baslangic: { MEASURES: [2, 2], NOTES: [6, 8], METERS: ['4/4', '3/4'], MODES: ['major', 'minor'], MAX_LEAP: 3, AMBITUS: 5, ARPEGGIO: 0.3, MIX: { LV: 1, MIN: 1, MAX: 2 } },
         orta:      { MEASURES: [3, 4], NOTES: [8, 10], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 4, AMBITUS: 5, ARPEGGIO: 0.5 },
         ileri:     { MEASURES: [4, 4], NOTES: [10, 16], METERS: ['4/4', '3/4', '6/8'], MODES: ['major', 'minor', 'harmonic'], MAX_LEAP: 5, AMBITUS: 7, ARPEGGIO: 0.5 },
       },
@@ -335,7 +337,8 @@ export const CONFIG = {
     // Seviyeler: ölçü sayısı, ölçüler, kalıp seviyesi (MELODY.V2.RHYTHMS'teki LV: 0 dörtlük/ikilik/birlik · 1 sekizlik, noktalı
     // dörtlük, dörtlük sus · 2 noktalı sekizlik + onaltılık, senkop, bağ, sekizlik sus)
     LEVELS: {
-      baslangic: { MEASURES: 2, METERS: ['4/4', '3/4'], LV: 0 },
+      // başlangıç (istek-7): her ritimde en az bir LV1 öğesi (sekizlik çifti ya da noktalı dörtlük + sekizlik; sus yok), aynı ölçü üst üste gelmez
+      baslangic: { MEASURES: 2, METERS: ['4/4', '3/4'], LV: 0, MIX: { LV: 1, MIN: 1, MAX: 2 }, MAX_REPEAT: 1 },
       orta:      { MEASURES: 2, METERS: ['4/4', '3/4', '6/8'], LV: 1 },
       ileri:     { MEASURES: 4, METERS: ['4/4', '3/4', '6/8'], LV: 2 },
     },

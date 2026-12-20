@@ -534,3 +534,9 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   (ayarlar.json, kişisel) `migrateOverrides` (sanitizeOverrides başında) onu `REPLAYS`'e taşır. Soru sırasında başlıkta yalnız "Ezgi tekrarı ·
   Başlangıç" / "Ritim tekrarı · Başlangıç" ve soru sırası; ölçü, nota/vuruş sayısı, tempo, kalıplar yalnız sonuçta (çalışmada her sorunun
   sonucunda, sınavda test bitince teşhis ekranında). Ritimdeki vuruş sayacı kaldırıldı. Sınavda soru sonuçları gösterilmez ("Kaydedildi ✓").
+- **Aşama 5 başlangıç biraz daha zor**: seviyelerde isteğe bağlı `MIX: { LV, MIN, MAX }` (validateConfig): `pickRhythmV2(…, { mix })` üst seviyeden
+  (≤ LV) yalnız uygun kalıpları (`mixPatternOk`: sus, bağ, onaltılık, senkop yok; sekizlik çifti ya da noktalı dörtlük + sekizlik var) havuza
+  katar ve bunlardan MIN–MAX ölçü ister. Ezgi başlangıç: 2 ölçü, 6–8 nota, `MIX` LV1 1–2 ölçü, sıçrama ≤ 4'lü (`MAX_LEAP` 3), çevre ≤ 6'lı,
+  tonik arpeji olasılığı 0,3 (en fazla bir). Ritim başlangıç: `MIX` LV1 1–2 ölçü, sus yok, seviyeye özel `MAX_REPEAT` 1 (aynı ölçü üst üste
+  gelmez). Orta ve ileri değişmedi. (Repertuvarın başlangıç kayıtları eski 5–7 aralığıyla yazılmıştı; Aşama 9'da repertuvar kaldırıldı.)
+- e2e Q'daki "sus yerine uzatma" adımı zamanlamaya duyarlı (yük altında bir kez kesinti görülmedi; tek başına geçer).

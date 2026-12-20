@@ -1876,9 +1876,19 @@ function rhythmEnds(toks, meter) {
  * Ritim iskeleti: ölçü başına kalıp; toplam nota sayısı [lo, hi] aralığında. copy[k] = j → k. ölçü j. ölçünün ritmini alır (motif).
  * Ölçü sonu bağı yalnız sonraki ölçü son ölçü değilse ve noBarTie'de yoksa. Aralığa uyan bulunamazsa en yakını (sonsuz döngü yok).
  */
-export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy = [], noBarTie = [], rng, cfg = CONFIG, maxRepeat = 0, weight = null }) {
+/** MIX için uygun üst seviye kalıbı (istek-7): sus, bağ, onaltılık ve senkop yok; sekizlik çifti ya da noktalı dörtlük + sekizlik var */
+function mixPatternOk(toks) {
+  if (toks.some((t) => t.rest || t.tie || ![0.5, 1, 1.5, 2, 3, 4].some((d) => near(d, t.dur)))) return false;
+  let x = 0;
+  for (const t of toks) { if (t.dur >= 1 && !near(x, Math.round(x))) return false; x += t.dur; }   // vuruş arasında başlayan uzun nota (senkop) yok
+  return toks.some((t) => near(t.dur, 0.5));
+}
+export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy = [], noBarTie = [], rng, cfg = CONFIG, maxRepeat = 0, weight = null, mix = null }) {
   const len = METERS[meter].len;
-  const all = (cfg.MELODY.V2.RHYTHMS[meter] || []).filter((p) => (p.LV ?? 0) <= levelIdx).map((p) => parseRhythm(p.R, len)).filter(Boolean);
+  const base = (cfg.MELODY.V2.RHYTHMS[meter] || []).filter((p) => (p.LV ?? 0) <= levelIdx).map((p) => parseRhythm(p.R, len)).filter(Boolean);
+  // mix (istek-7): üst seviyeden (≤ mix.LV) uygun kalıplar da; ezgide/ritimde bu kalıplardan mix.MIN–MAX ölçü
+  const mixPool = mix ? (cfg.MELODY.V2.RHYTHMS[meter] || []).filter((p) => (p.LV ?? 0) > levelIdx && (p.LV ?? 0) <= mix.LV).map((p) => parseRhythm(p.R, len)).filter((t) => t && mixPatternOk(t)) : [];
+  const all = [...base, ...mixPool];
   // Ritim tekrarı (istek-6): aynı kalıp üst üste en fazla maxRepeat kez; weight(toks) seçim ağırlığı (zorlanılan kalıplar daha sık)
   const pick = (pool) => {
     if (!weight) return pool[Math.floor(rng() * pool.length)];
@@ -1905,7 +1915,9 @@ export function pickRhythmV2({ meter, levelIdx, measures, notes: [lo, hi], copy 
     // Kopyalanan ölçünün sonundaki bağ, ardından son ölçü geliyorsa geçersiz
     if (ms.some((t, k) => t.at(-1).tie && !(k + 1 < measures - 1 && !noBarTie.includes(k)))) continue;
     const count = ms.reduce((s, t) => s + t.filter((x) => !x.rest).length, 0) - ms.reduce((s, t) => s + t.filter((x, i) => x.tie).length, 0);
-    const dist = count < lo ? lo - count : count > hi ? count - hi : 0;
+    const nMix = mixPool.length ? ms.filter((t) => mixPool.includes(t)).length : 0;
+    const mixOff = mix && mixPool.length ? (nMix < mix.MIN ? mix.MIN - nMix : nMix > mix.MAX ? nMix - mix.MAX : 0) : 0;
+    const dist = (count < lo ? lo - count : count > hi ? count - hi : 0) + 10 * mixOff;
     if (!best || dist < best.dist) best = { ms, dist, count };
     if (!dist) break;
   }
@@ -2059,7 +2071,7 @@ export function generateMelodyV2(opts = {}) {
     const copy = [], noBarTie = [];
     if (li === 1 && measures >= 3) copy[1] = 0;
     if (li >= 2 && measures === 4) { copy[2] = 0; noBarTie.push(1); }
-    const rh = pickRhythmV2({ meter, levelIdx: li, measures, notes: L.NOTES, copy, noBarTie, rng, cfg });
+    const rh = pickRhythmV2({ meter, levelIdx: li, measures, notes: L.NOTES, copy, noBarTie, rng, cfg, mix: L.MIX || null });
     if (!rh || rh.dist) continue;
     const { notes: ev, rests } = rhythmEvents(rh.ms, meter);
     const chords = harmonyPlan({ level, mode, measures, meter, rng, cfg });
@@ -2743,7 +2755,8 @@ export function generateRhythm(opts = {}) {
   const meter = opts.meter && METERS[opts.meter] ? opts.meter : meters[Math.floor(rng() * meters.length)];
   const focus = new Set(opts.focus || []);
   const weight = focus.size ? (toks) => ([...patternFeatures(toks, meter)].some((f) => focus.has(f)) ? 3 : 1) : null;
-  const r = pickRhythmV2({ meter, levelIdx: L.LV, measures: L.MEASURES, notes: [1, 999], rng, cfg, maxRepeat: R.MAX_REPEAT, weight });
+  const r = pickRhythmV2({ meter, levelIdx: L.LV, measures: L.MEASURES, notes: [1, 999], rng, cfg, maxRepeat: L.MAX_REPEAT ?? R.MAX_REPEAT, weight, mix: L.MIX || null });
+  if (r?.dist) return null;                                  // MIX kuralı sağlanamadı (olmamalı; birim testi denetler)
   if (!r) return null;
   const tempo = Math.round(R.TEMPO_MIN + rng() * (R.TEMPO_MAX - R.TEMPO_MIN));
   return rhythmFromPatterns(r.ms, meter, { tempo, level, seed });
@@ -2925,6 +2938,11 @@ export function validateConfig(cfg) {
     if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) errs.push(`${name}: ${lo}–${hi} arasında olmalı`);
   };
   const oneOf = (v, list, name) => { if (!list.includes(v)) errs.push(`${name}: ${list.join(' | ')} olmalı`); };
+  // Seviyenin isteğe bağlı MIX'i (istek-7): { LV: üst kalıp seviyesi 1–2, MIN–MAX: bu kalıplardan ölçü sayısı }
+  const mixCheck = (X, p) => {
+    if (X === undefined || X === null) return;
+    if (!isPlainObject(X) || ![1, 2].includes(X.LV) || !Number.isInteger(X.MIN) || !Number.isInteger(X.MAX) || X.MIN < 0 || X.MAX > 8 || X.MIN > X.MAX) errs.push(`${p}.MIX: { LV: 1–2, MIN ≤ MAX (0–8) } olmalı`);
+  };
 
   num(cfg.TOLERANCE_CENTS, 1, 200, 'TOLERANCE_CENTS');
   num(cfg.WARNING_CENTS, 1, 600, 'WARNING_CENTS');
@@ -3021,6 +3039,7 @@ export function validateConfig(cfg) {
     num(L.MAX_LEAP, 1, 5, `${p}.MAX_LEAP`);
     num(L.AMBITUS, 2, 9, `${p}.AMBITUS`);
     num(L.ARPEGGIO, 0, 1, `${p}.ARPEGGIO`);
+    mixCheck(L.MIX, p);
   }
   for (const key of ['major', 'minor']) {
     const list = V2.PROGRESSIONS?.[key];
@@ -3050,6 +3069,8 @@ export function validateConfig(cfg) {
     if (!isPlainObject(L)) { errs.push(`${p}: eksik`); continue; }
     if (!Number.isInteger(L.MEASURES) || L.MEASURES < 1 || L.MEASURES > 8) errs.push(`${p}.MEASURES: 1–8 tam sayı olmalı`);
     num(L.LV, 0, 2, `${p}.LV`);
+    mixCheck(L.MIX, p);
+    if (L.MAX_REPEAT !== undefined) num(L.MAX_REPEAT, 1, 8, `${p}.MAX_REPEAT`);
     if (!Array.isArray(L.METERS) || !L.METERS.length || L.METERS.some((m) => !METERS[m])) errs.push(`${p}.METERS: ${Object.keys(METERS).join(' | ')} listesi olmalı`);
     else if (!L.METERS.some((m) => (MM.V2?.RHYTHMS?.[m] || []).some((r) => (r.LV ?? 0) <= L.LV))) errs.push(`${p}: bu ölçüler ve kalıp seviyesi için MELODY.V2.RHYTHMS'te kalıp yok`);
   }
