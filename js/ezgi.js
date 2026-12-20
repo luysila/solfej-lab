@@ -383,8 +383,7 @@ function placeCard(where) {
 }
 
 // ── Görünüm ──
-/** Gerçek eserin adı yalnız geliştirici sitesinde (öğrenciye gösterilmez; istek-5) */
-const devSource = (mel) => (IS_DEV && mel?.source ? ` · ${mel.source.composer}: ${mel.source.work}` : '');
+const devSource = () => '';                        // repertuvar kaldırıldı (istek-7 Aşama 9): eser adı yok
 const show = (id, on) => { const n = $(id); if (n) n.hidden = !on; };
 export function render() {
   const card = $('ezgiCard');

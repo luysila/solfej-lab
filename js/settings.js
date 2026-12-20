@@ -720,8 +720,7 @@ export function onPublishDownload() {
     + (out.AUDIO?.MOBILE_FIX ? ' Dikkat: mobil ses düzeltmeleri (MOBILE_FIX) kullanıcı sitesinde de açılır.' : '')
     + (out.MELODY?.ENGINE === 'v2' ? ' Dikkat: Ezgi v2 (ENGINE) kullanıcı sitesinde de açılır.' : '')
     + (out.UI?.YENI_DUZEN ? ' Dikkat: sade menü ve tam genişlik düzen (UI.YENI_DUZEN) kullanıcı sitesinde de açılır.' : '')
-    + (out.RHYTHM?.ENABLED ? ' Dikkat: Ritim tekrarı (RHYTHM.ENABLED) kullanıcı sitesinde de açılır.' : '')
-    + (out.MELODY?.APPROVED_IDS?.length ? ` Onaylı repertuvar: ${out.MELODY.APPROVED_IDS.length} kayıt.` : '');
+    + (out.RHYTHM?.ENABLED ? ' Dikkat: Ritim tekrarı (RHYTHM.ENABLED) kullanıcı sitesinde de açılır.' : '');
   showSettingsMsg((n ? `ayarlar.json indirildi (${n} ayar varsayılandan farklı).` : 'ayarlar.json indirildi (boş: bütün ayarlar varsayılan).') + theme);
 }
 /** Geliştirici: yayındaki ayarlar.json'u panele yükler (bu tarayıcıdaki geliştirici değişiklikleri silinir) */

@@ -274,7 +274,7 @@ export const CONFIG = {
     TREND: 0.15,                  // ikinci yarı ilkinden %15'ten fazla hızlı/yavaşsa "Ritim genel olarak hızlandı/yavaşladı"
     FEEDBACK_MAX: 3,              // en fazla bu kadar açıklama
     // ── Ezgi v2 (istek-5; docs/istek-5.md) ──
-    ENGINE: 'v1',                 // 'v1' (istek-4 ezgisi, bugünkü davranış) | 'v2' (müzikal üretim + repertuvar + yeni değerlendirme).
+    ENGINE: 'v1',                 // 'v1' (istek-4 ezgisi, bugünkü davranış) | 'v2' (müzikal üretim + yeni değerlendirme).
                                   // Geliştirici sitesinde varsayılan 'v2'; kullanıcı sitesine ayarlar.json'da 'v2' olunca geçer
     V2: {
       // Seviyeler: ölçü sayısı [en az, en çok], nota sayısı [en az, en çok] (bağlı notalar tek, suslar sayılmaz), ölçüler, tonlar,
@@ -323,11 +323,9 @@ export const CONFIG = {
       },
       SEQUENCE_P: 0.5,            // orta: ikinci ölçüde motif aynen değil sekansla (bir derece aşağı/yukarı) gelme olasılığı
     },
-    REPERTOIRE_RATIO: 0.3,        // v2: soruların yaklaşık bu kadarı kamu malı eserlerden (js/repertuvar.js; her yerde, sınav dahil); 0 = yalnız üretim
     SPEEDS: [1, 0.75, 0.5],       // v2 serbest çalışma "Yavaşlat": çalım temposu katsayıları (puanlama göreli, etkilenmez)
     RECORD: true,                 // v2 serbest çalışma: "Sesini dinle" için ses yalnız bellekte, o ezgi boyunca kaydedilir (sınavda yok)
     INTERVAL_CREDIT: 0.6,         // v2: kayan öğrenci için nota puanı = en iyisi(mutlak perde, bu × aralık puanı); tek hata ezgiyi sıfırlamaz
-    APPROVED_IDS: [],             // v2: öğretmenin onayladığı repertuvar kayıtları (Ezgi laboratuvarı → ayarlar.json); onaysızlar öğrenciye çıkmaz
   },
 
   // ══ 7c. RİTİM TEKRARI (istek-6; docs/istek-6.md; yalnız yeni temada) ═══════════════════
@@ -753,29 +751,13 @@ export const CONFIG = {
       nav: 'Laboratuvar',
       title: 'Ezgi laboratuvarı',
       genTitle: 'Üretilen ezgiler',
-      genNote: 'Seviye, ton türü, ölçü ve tohum seç; gizli akorlar portenin altında. Beğenmediğin ezgiyi nedeniyle not al.',
-      level: 'Seviye', mode: 'Ton', meter: 'Ölçü', meterAuto: 'Otomatik', seed: 'Tohum', speed: 'Hız',
-      btnNewSeed: '⟳ Yeni tohum', btnPlay: '▶ Çal', btnStop: '■ Durdur', btnNote: '✎ Not al', btnRemove: 'Notu sil',
-      notePlaceholder: 'Neden beğenmedin? (ör. 3. ölçüde sıçrama sert)',
-      notesTitle: 'Notlar', btnDownloadNotes: '⤓ Notları indir (JSON)',
+      genNote: 'Seviye, ton türü, ölçü ve tohum seç; gizli akorlar portenin altında.',
+      level: 'Seviye', mode: 'Ton', meter: 'Ölçü', meterAuto: 'Otomatik', seed: 'Tohum',
+      btnGenerate: '♪ Ezgi üret', btnNewSeed: '⟳ Yeni tohum', btnPlay: '▶ Çal', btnStop: '■ Durdur',
       meterNotInLevel: 'Bu ölçü seçili seviyede öğrenciye çıkmaz (yalnız deneme).',
       modeNotInLevel: 'Bu ton türü seçili seviyede öğrenciye çıkmaz; majör üretildi.',
       fellBack: 'Kurallar sağlanamadı, v1 ezgisi üretildi.',
       staffLabel: 'Ezginin portesi',
-      repTitle: 'Repertuvar onayı',
-      repNote: 'Bellekten yazıldı; dinleyip portede kontrol et. Yalnız onaylananlar öğrenciye çıkar (Do majör / La minör gösterilir; öğrenciye rastgele tonda).',
-      filter: 'Göster', filterAll: 'Hepsi', filterPending: 'Bekleyen', filterApproved: 'Onaylı', filterFix: 'Düzeltme',
-      groupHalk: 'halk / çocuk', groupKoral: 'Bach korali', groupKlasik: 'Klasik tema', notesWord: 'nota',
-      status_pending: 'bekliyor', status_approved: 'onaylı', status_fix: 'düzeltme gerekli',
-      btnApprove: '✓ Onayla', btnUnapprove: 'Onayı kaldır', btnFix: 'Düzeltme gerekli',
-      fixPlaceholder: 'Düzeltme notu (ör. 2. ölçü 3. nota Re olmalı)',
-      approvedCount: 'Onaylı: {n} / {total}',
-      btnPublish: '⤓ Yayın ayarlarını indir',
-      publishedNote: 'ayarlar.json indirildi ({n} onaylı kayıt). Proje köküne koy, npm test, kaydet ve gönder.',
-      setTitle: 'Ayarlar',
-      setNote: 'Karışım oranı ve Ezgi v2 kuralları; "Uygula" ile bu tarayıcıda, "Yayın ayarlarını indir" ile ayarlar.json\'a.',
-      ratio: 'Gerçek eser oranı', intervalCredit: 'Aralık kredisi', sequenceP: 'Sekans olasılığı (orta)', v2Json: 'MELODY.V2 (JSON)',
-      btnApply: 'Uygula', btnResetV2: 'Varsayılana dön', applied: 'Uygulandı.', notApplied: 'Uygulanmadı', jsonError: 'JSON hatalı',
     },
     resumeBackground: 'Uygulama arka plana geçtiği için durakladı; mikrofon ve ses durdu.',
     resumeAudio: 'Ses kapalı (askıda). Sesi açmak için dokun.',

@@ -3,7 +3,6 @@
 // sustain, yönlendirme, durum makinesi, kilitli ilerleme, sınav oturumu, teşhis, geçmiş kaydı, doğrulama.
 // DOM'a ve Web Audio'ya dokunmaz; Node birim testleri bu dosyayı doğrudan içe aktarır.
 
-import { REPERTUVAR } from './repertuvar.js';   // Ezgi v2 repertuvarı (yalnız veri)
 import { CONFIG, DEFAULT_CONFIG } from './config.js';
 
 // ───────────────────────────────────────────────────────────────────────
@@ -2209,90 +2208,13 @@ export function melodyNotation(mel) {
   for (const e of events) if (e.beam && size[e.beam] < 2) delete e.beam;
   return { keyAcc, keySig, events };
 }
-// ── Ezgi v2: kamu malı repertuvar (istek-5 Aşama 2; veri js/repertuvar.js) ──
-/** Repertuvar ölçüsünü çözer: "d:s", sus "r:s", bağ "d:s_" → [{deg|null, dur, tie}]; bozuksa null */
-export function parseRepMeasure(str) {
-  if (typeof str !== 'string' || !str.trim()) return null;
-  const toks = str.trim().split(/\s+/).map((t) => {
-    const m = /^(r|-?\d+):(\d*\.?\d+)(_)?$/.exec(t);
-    return m ? { deg: m[1] === 'r' ? null : +m[1], dur: +m[2], tie: !!m[3] } : null;
-  });
-  return toks.some((t) => !t || !(t.dur > 0) || (t.deg === null && t.tie)) ? null : toks;
-}
-/** Kaydın notaları ve susları (dereceyle; bağlı notalar birleşir). Ölçüler tam değilse ya da bozuksa null */
-export function repertoireEvents(entry) {
-  const meter = METERS[entry?.meter];
-  if (!meter || !Array.isArray(entry.measures) || !entry.measures.length) return null;
-  const notes = [], rests = [];
-  let x = 0, tie = false;
-  for (const [m, str] of entry.measures.entries()) {
-    const toks = parseRepMeasure(str);
-    if (!toks || Math.abs(toks.reduce((s, t) => s + t.dur, 0) - meter.len) > 1e-6) return null;
-    for (const t of toks) {
-      if (t.deg === null) rests.push({ start: x, dur: t.dur, measure: m });
-      else if (tie && notes.at(-1).deg === t.deg) { const n = notes.at(-1); n.dur += t.dur; (n.parts ||= [{ start: n.start, dur: n.dur - t.dur }]).push({ start: x, dur: t.dur }); }
-      else notes.push({ deg: t.deg, start: x, dur: t.dur, measure: m });
-      tie = t.tie;
-      x += t.dur;
-    }
-  }
-  for (const n of notes) { const local = n.start - n.measure * meter.len; n.strong = V2_STRONG[entry.meter].some((p) => near(p, local)); }
-  return { notes, rests, measures: entry.measures.length, totalQ: x };
-}
-/** Öğrenciye çıkabilecek kayıtlar: dosyada onaylı ya da yayındaki onay listesinde (MELODY.APPROVED_IDS); seviye ve ton türü uyan */
-export function eligibleRepertoire(list, { level, modes, cfg = CONFIG } = {}) {
-  const ok = new Set(cfg.MELODY.APPROVED_IDS || []);
-  return (list || []).filter((e) => (e.onaylandi === true || ok.has(e.id)) && (!level || e.level === level) && (!modes || modes.includes(e.mode)));
-}
 /**
- * Repertuvar kaydını register içinde rastgele uygun bir tona aktarır (ezginin ortası register'ın ortasına en yakın oktav).
- * Dönen ezgi v2 biçiminde; eserin adı yalnız `source` alanında (arayüz yalnız geliştiricide gösterir). Sığmazsa null.
- */
-export function transposeRepertoire(entry, { rng = Math.random, register, tonic: fixed, cfg = CONFIG } = {}) {
-  const ev = repertoireEvents(entry);
-  if (!ev) return null;
-  register ||= cfg.REGISTER;
-  const mode = entry.mode, mid = (register.minMidi + register.maxMidi) / 2;
-  const keys = fixed ? [[fixed.letter, fixed.acc]] : shuffle([...MELODY_KEYS[mode]], rng);
-  for (const [letter, acc] of keys) {
-    const tonic = { letter, acc };
-    let best = null;
-    for (let o = 1; o <= 6; o++) {
-      const ns = ev.notes.map((n) => scaleNote(tonic, o, n.deg, mode, cfg.A4_HZ));
-      if (!ns.every((x) => x.midi >= register.minMidi && x.midi <= register.maxMidi && Math.abs(x.acc) <= 1)) continue;
-      const c = (Math.min(...ns.map((x) => x.midi)) + Math.max(...ns.map((x) => x.midi))) / 2;
-      if (!best || Math.abs(c - mid) < best.dist) best = { o, ns, dist: Math.abs(c - mid) };
-    }
-    if (!best) continue;
-    const notes = ev.notes.map((n, i) => ({ ...best.ns[i], index: i, measure: n.measure, start: n.start, dur: n.dur, strong: n.strong, ...(n.parts ? { parts: n.parts } : {}) }));
-    const M = cfg.MELODY, tempo = Math.round(M.TEMPO_MIN + rng() * (M.TEMPO_MAX - M.TEMPO_MIN));
-    const tonicName = spell(letter, acc);
-    return {
-      engine: 'v2', repertoire: entry.id, source: { ...entry.source }, level: entry.level, mode, meter: entry.meter, beat: METERS[entry.meter].beat,
-      measureLen: METERS[entry.meter].len, tempo, tonic: { ...tonic, name: tonicName }, tonicOctave: best.o, notes, rests: ev.rests, chords: [],
-      measures: ev.measures, totalQ: ev.totalQ, half: -1, title: `${tonicName} ${MELODY_MODE_LABEL[mode]} · ${entry.meter} · ${notes.length} nota`,
-    };
-  }
-  return null;
-}
-/**
- * Ayardaki sürüme göre bir ezgi (MELODY.ENGINE: 'v1' | 'v2'). Ezgi bölümü yalnız bunu çağırır.
- * v2: soruların ~REPERTOIRE_RATIO'su onaylı repertuvardan (seviye ve ton türü uyan; yoksa üretim), kalanı generateMelodyV2.
+ * Ayardaki sürüme göre bir ezgi (MELODY.ENGINE: 'v1' | 'v2'). Ezgi bölümü yalnız bunu çağırır. Ezgiler yalnız üreticiden
+ * (istek-7 Aşama 9: kamu malı repertuvar ve onay akışı kaldırıldı).
  */
 export function generateEzgi(opts = {}) {
-  const cfg = opts.cfg || CONFIG, M = cfg.MELODY;
-  if (M.ENGINE !== 'v2') return generateMelody(opts);
-  const seed = (opts.seed ?? 1) >>> 0;
-  const pick = mulberry32((seed ^ 0x9e3779b9) >>> 0);            // karışım kararı ayrı tohumdan (üretilen ezgi aynı kalır)
-  const level = MELODY_LEVELS.includes(opts.level) ? opts.level : M.LEVEL;
-  if (pick() < (M.REPERTOIRE_RATIO ?? 0)) {
-    const list = eligibleRepertoire(opts.repertoire ?? REPERTUVAR, { level, modes: opts.modes || M.MODES, cfg });
-    if (list.length) {
-      const mel = transposeRepertoire(list[Math.floor(pick() * list.length)], { rng: pick, register: opts.register, cfg });
-      if (mel) return { ...mel, seed };
-    }
-  }
-  return generateMelodyV2(opts);
+  const cfg = opts.cfg || CONFIG;
+  return cfg.MELODY.ENGINE === 'v2' ? generateMelodyV2(opts) : generateMelody(opts);
 }
 // ── Ezgi değerlendirme (istek-4 B3): ölçüm kareleri → notalar → hedefle eşleme → perde + ritim puanı → kısa açıklamalar ──
 // Kare: { t (ms), midi (medyan süzgeçten geçmiş; geçersizse NaN), db (seviye, isteğe bağlı) }. Ses kaydı tutulmaz; yalnızca bu sayılar.
@@ -3058,11 +2980,9 @@ export function validateConfig(cfg) {
     list.forEach((r, i) => { if (!parseRhythm(r?.R, METERS[meter].len)) errs.push(`MELODY.V2.RHYTHMS.${meter}[${i}]: "${r?.R}" ölçüyü tam doldurmuyor ya da biçimi bozuk`); });
   }
   num(V2.SEQUENCE_P, 0, 1, 'MELODY.V2.SEQUENCE_P');
-  num(MM.REPERTOIRE_RATIO, 0, 1, 'MELODY.REPERTOIRE_RATIO');
   num(MM.INTERVAL_CREDIT, 0, 1, 'MELODY.INTERVAL_CREDIT');
   if (typeof MM.RECORD !== 'boolean') errs.push('MELODY.RECORD: açık/kapalı olmalı');
   if (!Array.isArray(MM.SPEEDS) || !MM.SPEEDS.length || MM.SPEEDS.length > 5 || MM.SPEEDS.some((x) => !(x >= 0.25 && x <= 1.5))) errs.push('MELODY.SPEEDS: 1–5 katsayı, her biri 0,25–1,5');
-  if (!Array.isArray(MM.APPROVED_IDS) || MM.APPROVED_IDS.some((x) => typeof x !== 'string' || x.length > 80)) errs.push('MELODY.APPROVED_IDS: kayıt kimliklerinin listesi olmalı');
   // Ritim tekrarı (istek-6)
   const RR = cfg.RHYTHM || {};
   if (typeof RR.ENABLED !== 'boolean') errs.push('RHYTHM.ENABLED: açık/kapalı olmalı');

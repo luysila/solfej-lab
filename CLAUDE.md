@@ -74,8 +74,7 @@ düzeni olarak anla (PURE = `js/pure.js`); "Yer:" satırlarındaki fonksiyon ve 
 | `js/duzen.js` | Yeni tema düzeni (istek-4 A1): panel ve porte tutamakları (`bindPanelResizer`, `bindStaffResizer`), `applyLayout` (CSS değişkenleri, kart sırası), Ayarlar → Görünüm → Düzen (`buildLayoutIntro`), geliştirici düzenleme modu (`setEditMode`, `bindReorder`); kişisel düzen `solfejlab.layout.v1` |
 | `js/tanilama.js` | Geliştirici sitesi "Algılama tanılama" paneli (istek-4 A5): `bindDiag`, `diagRecord` (measureStep çağırır), `DiagWindow` özeti, "Tanılama kaydını indir" (yalnız sayılar, JSON) |
 | `js/ezgi.js` | Ezgi tekrarı (istek-4 B4; yalnız yeni tema): #ezgi bölümü (kurulum çipleri, `startPractice`), sınavın sonundaki ezgi bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `afterPlay`, `listen`, `melodyFrame` ← measureStep, `finishMelody`), sonuç ve porte (`renderResult`, `drawMelodyStaff`) |
-| `js/repertuvar.js` | Ezgi v2 kamu malı repertuvarı (istek-5 Aşama 2; yalnız veri, `REPERTUVAR`): halk/çocuk şarkıları, Bach koralleri, Klasik temalar; derece:süre yazısı |
-| `js/ezgi-lab.js` | Geliştirici sitesi "Ezgi laboratuvarı" (istek-5 Aşama 6, #ezgi-lab): üretilen ezgiler (seviye, ton, ölçü, tohum; romen rakamları; çal, yavaşlat, "Not al" + JSON), repertuvar onayı (`APPROVED_IDS`), karışım oranı ve `MELODY.V2` (JSON); notlar `solfejlab.lab.v1` |
+| `js/ezgi-lab.js` | Geliştirici sitesi "Ezgi laboratuvarı" (#ezgi-lab; istek-7 Aşama 9'da sadeleşti): yalnız üretilen ezgiler (seviye, ton, ölçü, tohum, "Ezgi üret", porte + gizli akorlar, çal, "Yeni tohum"); son seçimler `solfejlab.lab.v1` |
 | `js/ritim.js` | Ritim tekrarı (istek-6; yeni tema + `RHYTHM.ENABLED`): #ritim bölümü (seviye, sayı; `startPractice`), sınavın sonundaki ritim bölümü (`startExamPart`, `abortExamPart`), akış (`playPhase`, `listen`, `onTap`, `finishTaps`), Vur alanı ve klavye (Boşluk / Enter), sonuç (ritim portesi + zaman çizelgesi) |
 | `js/worklet/olcum.js` | AudioWorklet işlemcisi (import map dışında; `attachWorklet` yükler): her `PITCH.WORKLET_HOP` örnekte bir parçayı ana iş parçacığına yollar |
 | `js/app.js` | Giriş noktası: **6)** `onStateChange` · **7)** ana döngü `frame` · **8)** `bindEvents`, `init`, `window.solfejLab`, `?debug` → `window.__dbg` |
@@ -394,7 +393,7 @@ Uçtan uca: senaryo O (Bölüm A).
   en fazla bir sus); son ölçüye yalnız son notası güçlü vuruşta uzun olanlar. Ölçü sonu bağı son ölçüye ve ileride sorudan cevaba
   geçmez. Ezgi nesnesi v1 biçiminde + `engine`, `seed`, `rests`, `chords`, `half`; bağlı nota tek nota, `parts` bağın parçaları.
   Ezgi register'ın ortasına en yakın oktava yerleşir. Kurallar sağlanamazsa v1 ezgisi (birim testi bunun olmadığını denetler).
-- **Aşama 2 repertuvar** (js/repertuvar.js; js/pure.js `parseRepMeasure`, `repertoireEvents`, `eligibleRepertoire`, `transposeRepertoire`,
+- **Aşama 2 repertuvar — istek-7 Aşama 9'da KALDIRILDI** (aşağıdaki not tarihçe içindir) (js/repertuvar.js; js/pure.js `parseRepMeasure`, `repertoireEvents`, `eligibleRepertoire`, `transposeRepertoire`,
   `generateEzgi`): 30 bölüm (12 halk/çocuk, 10 Bach korali sopranosu, 8 Klasik tema), bellekten yazıldı → hepsi `onaylandi: false`
   ve öğrenciye çıkmaz. Öğrenciye çıkan: dosyada onaylı ya da `MELODY.APPROVED_IDS`'te (yayındaki onay listesi; dosyadaki alan
   elle değiştirilmez), seviyesi ve ton türü uyan. Yazı: ölçü başına "d:s" (derece:süre, 0 = tonik, 7 = oktav üstü, eksi aşağı),
@@ -564,3 +563,8 @@ ayarlar.json ile açılır); sınavda sonuçları gizleme yalnız ezgi ve ritim 
   ([en az, en çok]) ve sayı değerli seçim (`num`). Her sekmenin başında "Bu sekmeyi varsayılana dön" (yalnız MELODY ya da RHYTHM kişisel
   ayarlarını siler → temele, geliştiricide v2 / ritim açık). Eski "Ezgi tekrarı" ve "Ritim tekrarı" grupları Standart sınav sekmesinden
   kaldırıldı. Değişiklikler "Kaydet ve uygula" + "Yayın ayarlarını indir" ile ayarlar.json'a. e2e N.
+- **Aşama 9 repertuvar kaldırıldı, laboratuvar sadeleşti**: js/repertuvar.js, `parseRepMeasure`, `repertoireEvents`, `eligibleRepertoire`,
+  `transposeRepertoire`, `MELODY.REPERTOIRE_RATIO`, `MELODY.APPROVED_IDS`, onay akışı ve laboratuvardaki repertuvar / notlar / ayarlar bölümleri
+  silindi. `generateEzgi` yalnız üreticiyi çağırır (v2 → generateMelodyV2, v1 → generateMelody; ezgiler değişmedi). Eski ayarlar.json ya da
+  kişisel ayarda bu anahtarlar varsa `sanitizeOverrides` "bilinmeyen ayar" uyarısıyla atar (yayın bozulmaz). Laboratuvar: seviye, ton türü, ölçü,
+  tohum, "♪ Ezgi üret", porte (gizli akorlar), "▶ Çal" / "■ Durdur", "⟳ Yeni tohum"; ezgi ayarları Ayarlar → Ezgi sekmesinde. `TEXTS.LAB` kısaldı.

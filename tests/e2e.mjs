@@ -1874,7 +1874,7 @@ if (run('P')) {
 }
 
 // ═══ SENARYO Q: Ezgi v2 (istek-5): değerlendirme, sonuç ekranı (porte + eğri), kendi sesini dinleme, telefon ═══
-const V2FAST = { ENGINE: 'v2', REPERTOIRE_RATIO: 0, PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 100, TEMPO_MAX: 110, END_SILENCE_MS: 900 };
+const V2FAST = { ENGINE: 'v2', PLAY_COUNT: 1, CHORD_S: 0.4, CHORD_GAP_S: 0.2, TEMPO_MIN: 100, TEMPO_MAX: 110, END_SILENCE_MS: 900 };
 const ezgiV2State = (page) => page.evaluate(() => {
   const e = window.__dbg.ezgi, g = (id) => document.getElementById(id);
   return { phase: e?.phase ?? null, engine: e?.last?.mel?.engine, total: e?.last?.score.total, pitch: e?.last?.score.pitch, rhythm: e?.last?.score.rhythm,
@@ -2044,30 +2044,24 @@ if (run('Q')) {
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
   }
-  // Ezgi laboratuvarı (geliştirici): üret, tohum, not al; repertuvar onayı → APPROVED_IDS → yayın ayarları; kullanıcı sitesinde yok
+  // Ezgi laboratuvarı (geliştirici; istek-7 Aşama 9'da sadeleşti): yalnız üretilen ezgiler (seviye, ton, ölçü, tohum, üret, porte, çal,
+  // Yeni tohum); repertuvar, onay listesi, notlar ve ayarlar yok; kullanıcı sitesinde yok
   {
     const { context, page, consoleMsgs } = await openPage('offline', { ...FAST }, { theme: 'yeni', hash: 'ezgi-lab', width: 1280, height: 900, engine: 'v2' });
-    await waitFor(page, () => document.querySelectorAll('#labRep .lab-rep').length === 30, null, 5000);
+    await waitFor(page, () => !!document.querySelector('#labGen .lab-info b'), null, 5000);
     const g0 = await page.evaluate(() => document.querySelector('#labGen .lab-info').textContent);
     await page.fill('#labGen .lab-seed', '4242');
-    await page.dispatchEvent('#labGen .lab-seed', 'change');
+    await page.click('#labGen .lab-controls .btn.primary');                    // "Ezgi üret"
     const g1 = await page.evaluate(() => document.querySelector('#labGen .lab-info').textContent);
     assert.ok(/Tohum 4242/.test(g1) && g1 !== g0, 'tohumla üretim');
-    await page.fill('#labGen .lab-note-in', 'deneme notu');
-    await page.click('#labGen .lab-note-row .btn');
-    assert.equal(await page.locator('#labGen .lab-notes li').count(), 1, 'not listesi');
-    // Onayla → APPROVED_IDS
-    const id = 'halk-frere-jacques';
-    await page.click(`#labRep .lab-rep[data-id="${id}"] .btn.primary`);
-    const ap = await page.evaluate(() => window.__dbg.CONFIG.MELODY.APPROVED_IDS);
-    assert.deepEqual(ap, [id], 'onay listesine girdi');
-    assert.match(await page.textContent('#labRep .lab-count'), /Onaylı: 1 \/ 30/);
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#labRep > .btn')]);
-    const pub = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
-    assert.deepEqual(pub.MELODY.APPROVED_IDS, [id], 'yayın ayarlarında onay listesi');
-    // Onaylı kayıt v2'de seçilir (oran 1)
-    const pick = await page.evaluate(async () => { const P = await import('/js/pure.js'); const cfg = P.deepMerge(window.__dbg.CONFIG, { MELODY: { REPERTOIRE_RATIO: 1, ENGINE: 'v2' } }); return P.generateEzgi({ level: 'orta', seed: 5, modes: ['major'], cfg }).repertoire; });
-    assert.equal(pick, id);
+    const lab = await page.evaluate(() => ({ panels: document.querySelectorAll('#sec-lab .lab-panel').length, rep: !!document.getElementById('labRep'), set: !!document.getElementById('labSet'),
+      notes: !!document.querySelector('.lab-note-in, .lab-notes'), staff: document.querySelector('#labGen .lab-staff').clientHeight, buttons: [...document.querySelectorAll('#labGen .btn')].map((b) => b.textContent) }));
+    log('laboratuvar:', JSON.stringify(lab));
+    assert.deepEqual([lab.panels, lab.rep, lab.set, lab.notes], [1, false, false, false], 'yalnız üretilen ezgiler');
+    assert.ok(lab.staff > 40, 'portede gösterilir');
+    assert.deepEqual(lab.buttons, ['♪ Ezgi üret', '⟳ Yeni tohum', '▶ Çal', '■ Durdur']);
+    await page.click('#labGen .lab-controls .btn:not(.primary)');               // "Yeni tohum"
+    assert.notEqual(await page.evaluate(() => document.querySelector('#labGen .lab-info').textContent), g1, 'yeni tohumla yeni ezgi');
     await page.screenshot({ path: `${OUT}/q-lab.png` });
     assert.deepEqual(consoleMsgs.filter((m) => /PAGEERROR/.test(m)), []);
     await context.close();
