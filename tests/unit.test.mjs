@@ -1597,3 +1597,84 @@ test('istek-6 Aşama 1: ritim üretici (ölçü doluluğu, seviye kuralları, te
   assert.match(errs, /RHYTHM\.LEVELS\.baslangic/); assert.match(errs, /RHYTHM\.TEMPO_MAX/); assert.match(errs, /RHYTHM\.ENABLED/);
 });
 
+/** Yapay vuruşlar: hedef başlangıçlar × msPerQ (+ kayma, hız, eksik/fazla vuruş) */
+function tapsFor(rh, { msPerQ = 60000 / rh.tempo / rh.beat, jitter = 0, seed = 1, skip = null, extraAt = null, move = {} } = {}) {
+  const rng = P.mulberry32(seed), beatMs = msPerQ * rh.beat;
+  const out = [];
+  rh.notes.forEach((n, i) => {
+    if (i === skip) return;
+    let t = 1000 + n.start * msPerQ + (i ? (rng() * 2 - 1) * jitter * beatMs : 0);
+    if (move[i] != null) t += move[i] * msPerQ;
+    out.push(t);
+  });
+  if (extraAt != null) out.push(1000 + extraAt * msPerQ);
+  return out.sort((a, b) => a - b);
+}
+test('istek-6 Aşama 2: dokunarak ritim değerlendirmesi (göreli tempo, eşleme, açıklamalar)', () => {
+  const R = C.DEFAULT_CONFIG.RHYTHM, TX = C.DEFAULT_CONFIG.TEXTS.RHYTHM;
+  const mk = (meter, pats, tempo = 80) => P.rhythmFromPatterns(pats, meter, { tempo });
+  const rh = mk('4/4', ['1 .5 .5 1 1', '1.5 .5 1 1', '1 1 r1 1', '2 2']);
+  const run = (taps, r = rh) => { const s = P.scoreRhythmTaps(r, taps, R); return { s, fb: P.rhythmFeedback(s, TX, R, r) }; };
+  // Kusursuz
+  let { s, fb } = run(tapsFor(rh));
+  assert.equal(s.total, 100);
+  assert.ok([TX.praise.a, TX.praise.b].includes(fb[0]), fb.join(' | '));
+  // Tümü %20 hızlı: ceza yok, yalnız tempo oranı
+  ({ s, fb } = run(tapsFor(rh, { msPerQ: 0.8 * 60000 / 80 })));
+  assert.equal(s.total, 100, 'genel hız cezasız');
+  assert.ok(Math.abs(s.tempoRatio - 0.8) < 0.02, `tempo oranı ${s.tempoRatio}`);
+  // Çok yavaş: yalnız bilgi cümlesi
+  ({ s, fb } = run(tapsFor(rh, { msPerQ: 1.6 * 60000 / 80 })));
+  assert.equal(s.total, 100);
+  assert.ok(fb.includes(TX.tempoSlow), fb.join(' | '));
+  // ±%15 rastgele kayma: yüksek puan (birkaç tohum)
+  for (const seed of [1, 2, 3, 4, 5]) {
+    ({ s } = run(tapsFor(rh, { jitter: 0.15, seed })));
+    assert.ok(s.total >= 85, `±%15 kayma → ${s.total} (tohum ${seed})`);
+    assert.equal(s.missed.length + s.extra, 0);
+  }
+  // Noktalı ritim eşit vurulmuş: 2. ölçüdeki 1,5 + 0,5 → 1 + 1
+  const dot = rh.notes.findIndex((n) => n.measure === 1 && n.dur === 1.5);
+  ({ s, fb } = run(tapsFor(rh, { move: { [dot + 1]: -0.5 } })));
+  assert.ok(fb.includes(TX.dottedEven), fb.join(' | '));
+  assert.ok(s.total < 100 && s.total >= 80, `noktalı eşit → ${s.total}`);
+  // Sus atlanmış (erken giriş): 3. ölçüdeki sustan sonraki vuruş bir dörtlük erken
+  const afterRest = rh.notes.findIndex((n) => n.measure === 2 && n.local === 3);
+  ({ s, fb } = run(tapsFor(rh, { move: { [afterRest]: -1 } })));
+  assert.ok(fb.includes(TX.restEarly.replace('{m}', '3')), fb.join(' | '));
+  // Bir vuruş eksik: tek hata ritmi sıfırlamaz
+  ({ s, fb } = run(tapsFor(rh, { skip: 5 })));
+  assert.deepEqual(s.missed, [5]);
+  assert.ok(fb.includes(TX.missed.replace('{n}', '6')), fb.join(' | '));
+  assert.ok(s.total >= 80 && s.total < 100, `bir eksik → ${s.total}`);
+  // Bir vuruş fazla
+  ({ s, fb } = run(tapsFor(rh, { extraAt: 2.25 })));
+  assert.equal(s.extra, 1);
+  assert.equal(s.total, 100 - R.EXTRA_PENALTY);
+  assert.ok(fb.includes(TX.extra), fb.join(' | '));
+  // İlk vuruş atlanmış ve %20 hızlı: eşleme yine doğru
+  ({ s } = run(tapsFor(rh, { skip: 0, msPerQ: 0.8 * 60000 / 80 })));
+  assert.deepEqual(s.missed, [0]);
+  // Hiç vuruş yok
+  ({ s, fb } = run([]));
+  assert.ok(s.nothing && s.total === 0 && fb[0] === TX.nothing);
+  // Hızlanma eğilimi
+  const accel = tapsFor(rh).map((t, k, a) => 1000 + (t - 1000) * (1 - 0.25 * (t - 1000) / (a.at(-1) - 1000)));
+  ({ s, fb } = run(accel));
+  assert.ok(fb.includes(TX.faster), fb.join(' | '));
+  // Bağ: 6/8 ve bağlı nota (bağ tek vuruş; süresi sonraki vuruşa yansır)
+  const tie = mk('4/4', ['1 1 1 1_', '2 2']);
+  assert.equal(tie.notes.length, 5, 'bağlı nota tek vuruş');
+  ({ s } = run(tapsFor(tie), tie));
+  assert.equal(s.total, 100);
+  ({ s, fb } = run(tapsFor(tie, { move: { 4: -1 } }), tie));
+  assert.ok(fb.includes(TX.tieShort.replace('{m}', '1')), fb.join(' | '));
+  const r68 = mk('6/8', ['1 .5 1 .5', '.5 .5 .5 1.5'], 70);
+  ({ s } = run(tapsFor(r68, { jitter: 0.1 }), r68));
+  assert.ok(s.total >= 90, `6/8 → ${s.total}`);
+  // Zorlanılan konular ve en sık hata
+  const w = P.rhythmWeakResults(rh, P.scoreRhythmTaps(rh, tapsFor(rh, { move: { [dot + 1]: -0.5 } }), R), R);
+  assert.deepEqual(w.find((x) => x.rkey === 'ritim:nokta'), { rkey: 'ritim:nokta', ok: false });
+  assert.ok(w.find((x) => x.rkey === 'ritim:sus').ok);
+  assert.equal(P.rhythmMainIssue([P.scoreRhythmTaps(rh, tapsFor(rh, { skip: 5 }), R)]), 'atlama');
+});
