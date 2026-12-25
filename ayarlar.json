@@ -10,11 +10,15 @@
     "MOBILE_FIX": true
   },
   "UI": {
+    "YENI_DUZEN": true,
     "THEME": "yeni",
     "COACH_FONT_PX": 23
   },
   "MELODY": {
-    "PLAY_COUNT": 1,
-    "EXAM_COUNT": 2
+    "EXAM_COUNT": 2,
+    "ENGINE": "v2"
+  },
+  "RHYTHM": {
+    "ENABLED": true
   }
 }
